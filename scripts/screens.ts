@@ -5,12 +5,13 @@ import type { Browser, Page } from 'playwright'
 import { dropOffset } from '../client/src/render/geometry.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
-import { distance, MERCHANT, SPAWN } from '../shared/src/map.js'
-import type { Point } from '../shared/src/map.js'
+import { maxHp } from '../shared/src/content.js'
+import { distance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
+import type { MapId, Point } from '../shared/src/map.js'
 import type { DropView, MonsterView, ServerMessage } from '../shared/src/protocol.js'
 
 type State = Extract<ServerMessage, { type: 'state' }>
-type ClickTarget = MonsterView['kind'] | DropView['kind'] | 'merchant'
+type ClickTarget = MonsterView['kind'] | DropView['kind'] | 'merchant' | 'portal'
 
 async function waitFor<T>(read: () => T | undefined, label: string, timeout = 12_000): Promise<T> {
   const end = performance.now() + timeout
@@ -68,7 +69,7 @@ class Traveler {
     const next = this.samples.find(sample => sample.at > stateAt)
     const view = (state: State) => {
       const player = this.player(state)
-      const monster = kind && kind !== 'gold' && kind !== 'item' && kind !== 'merchant'
+      const monster = kind && kind !== 'gold' && kind !== 'item' && kind !== 'merchant' && kind !== 'portal'
         ? state.monsters.find(actor => actor.id === (point as MonsterView).id) : undefined
       const target = monster ?? point
       return { x: (target.x - target.y - player.x + player.y) * 32,
@@ -94,15 +95,37 @@ class Traveler {
     else await this.page.mouse.click(at.x, at.y)
   }
 
+  async enter(point: Point, map: MapId) {
+    await this.click(point, 'portal')
+    await this.wait(state => state.map === map, `${map} 이동`)
+    await this.page.waitForTimeout(320)
+    const expected = MAPS[map].name
+    for (const id of ['area-name', 'map-name']) {
+      if (await this.page.locator(`#${id}`).textContent() !== expected) throw new Error(`지역 이름 오류: ${map}`)
+    }
+  }
+
   async visitShop() {
+    const at = this.screen(MERCHANT, 'merchant')
     await this.click(MERCHANT, 'merchant')
-    await this.wait(state => state.self.shop, '상점 도착')
+    try {
+      await this.wait(state => state.self.shop, '상점 도착', 5000)
+    } catch (error) {
+      await this.page.screenshot({ path: '.scratch/shop-debug.png' })
+      throw new Error(`상점 실패 ${JSON.stringify({ at, player: this.player(), sent: this.outbound })}`, { cause: error })
+    }
     await this.page.getByRole('heading', { name: MERCHANT.name }).waitFor()
   }
 
   async walk(tile: Point) {
+    const at = this.screen(tile)
     await this.click(tile)
-    await this.wait(state => distance(tile, this.player(state)) === 0, `이동 ${tile.x},${tile.y}`)
+    try {
+      await this.wait(state => distance(tile, this.player(state)) === 0, `이동 ${tile.x},${tile.y}`, 5000)
+    } catch (error) {
+      await this.page.screenshot({ path: '.scratch/walk-debug.png' })
+      throw new Error(`이동 실패 ${JSON.stringify({ tile, at, player: this.player(), sent: this.outbound })}`, { cause: error })
+    }
     await this.page.waitForTimeout(220)
   }
 
@@ -136,7 +159,23 @@ const store = new ProgressStore(dataDir)
 for (const name of [desktopName, phoneName]) store.write(name, {
   ...freshProgress(), gold: 460, gear: [{ id: 1, item: 'bronzeSplinter', level: 6 }], nextGearId: 2,
 })
-const server = await startServer({ port: 0, dataDir })
+const expeditions = [
+  { mode: 'desktop', names: ['돌문검객', '잿층검객', '먹돌검객'] },
+  { mode: 'phone', names: ['돌문여행자', '잿층여행자', '먹돌여행자'] },
+] as const
+for (const { names } of expeditions) {
+  const level = 18
+  const template = { ...freshProgress(), level, hp: maxHp(level), nextGearId: 3,
+    gear: [{ id: 1, item: 'sootSaber', level: 0 }, { id: 2, item: 'basaltMantle', level: 22 }] as const,
+    equipped: { weapon: 1, armor: 2 }, inventory: { emberTonic: 8, pinewind: 2, homeSeal: 1 },
+  }
+  const progress = { ...template, gear: [...template.gear] }
+  store.write(names[0], { ...progress, tile: MAPS.hollow.exits[0].arrival })
+  store.write(names[1], { ...progress, map: 'hollow', tile: MAPS.vault.exits[0].arrival })
+  store.write(names[2], { ...progress, map: 'vault', tile: { x: 31, y: 32 } })
+}
+
+const server = await startServer({ port: 0, dataDir, random: () => .2 })
 const url = `http://127.0.0.1:${server.port}`
 let browser: Browser | undefined
 try {
@@ -186,13 +225,17 @@ try {
       '가방에서 약수 사용')
   }
   await phonePage.getByRole('button', { name: '가방 닫기' }).tap()
-  await phonePage.setViewportSize({ width: 844, height: 390 })
-  await phonePage.waitForTimeout(300)
   await phone.walk({ x: 36, y: 32 })
-  await phone.walk({ x: 30, y: 33 })
-  await phonePage.screenshot({ path: 'docs/screens/04-town-phone-landscape.png' })
-  await phonePage.setViewportSize({ width: 390, height: 844 })
-  await phonePage.waitForTimeout(300)
+  await phone.walk({ x: 34, y: 32 })
+  await phone.walk(SPAWN)
+  const landscapePage = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1,
+    isMobile: true, hasTouch: true })
+  landscapePage.on('pageerror', error => errors.push(error))
+  const landscape = new Traveler(landscapePage, true)
+  await landscape.join(url, '솔등길잡이')
+  await landscape.walk({ x: 30, y: 33 })
+  await landscapePage.screenshot({ path: 'docs/screens/04-town-phone-landscape.png' })
+  await landscapePage.close()
 
   for (const [traveler, mode] of [[desktop, 'desktop'], [phone, 'phone']] as const) {
     const { page } = traveler
@@ -262,8 +305,47 @@ try {
   await desktopPage.getByRole('button', { name: '채팅 보내기' }).click()
   await phonePage.locator('#chat-lines').getByText(literal, { exact: true }).waitFor()
   if (await phonePage.locator('#chat-lines b').count()) throw new Error('채팅을 HTML로 해석했습니다.')
+  for (const { mode, names } of expeditions) {
+    const traveler = mode === 'desktop' ? desktop : phone
+    const { page } = traveler
+    const act = (target: ReturnType<Page['getByRole']>) => mode === 'desktop' ? target.click() : target.tap()
+    const capture = (number: number, scene: string) => page.screenshot({ path: `docs/screens/${String(number).padStart(2, '0')}-${scene}-${mode}.png` })
+    const base = mode === 'desktop' ? 9 : 13
+    await traveler.join(url, names[0])
+    await traveler.enter(MAPS.field.exits[0].at, 'hollow')
+    await capture(base + 2, 'hollow')
+    const toggle = page.getByRole('button', { name: '자동', exact: true })
+    if (mode === 'desktop') {
+      await page.locator('#join-button').evaluate(button => button.blur())
+      await page.keyboard.press('a')
+    } else await act(toggle)
+    await traveler.wait(state => state.self.auto.action === 'attack' && !!state.self.buffs.wind, '던전 자동 공격 시작')
+    await page.waitForTimeout(220)
+    if (await toggle.getAttribute('aria-pressed') !== 'true') throw new Error('자동사냥 토글 표시 오류')
+    await capture(base, 'auto')
+    await act(page.getByRole('button', { name: '자동 설정', exact: true }))
+    const settings = page.getByRole('dialog', { name: '자동사냥 설정' })
+    await settings.waitFor()
+    await capture(base + 1, 'auto-settings')
+    await settings.getByLabel('사냥 반경 (칸)').fill('9')
+    await settings.getByLabel('줍기 대상').selectOption('gold')
+    await act(settings.getByRole('button', { name: '저장', exact: true }))
+    await traveler.wait(state => state.self.auto.settings.radius === 9 && state.self.auto.settings.pickup === 'gold', '서버 자동 설정 저장')
+    await act(toggle)
+    await traveler.wait(state => state.self.auto.action === null, '자동사냥 토글 정지')
+
+    await traveler.join(url, names[1])
+    await traveler.enter(MAPS.hollow.exits[1].at, 'vault')
+    await traveler.join(url, names[2])
+    await traveler.wait(state => state.map === 'vault' && state.monsters.some(actor => actor.kind === 'vaultKnight'), '2층 보스 표시')
+    await capture(base + 3, 'vault')
+    await act(page.getByRole('button', { name: '가방', exact: true }))
+    await act(page.getByRole('button', { name: '솔등 길매듭 사용' }))
+    await traveler.wait(state => state.map === 'field', '던전에서 마을 귀환')
+  }
+
   if (errors.length) throw new AggregateError(errors, '브라우저 예외')
-  console.log('Chromium: PC·폰 사냥, 줍기, 가방, 채팅, 상점 거래, 퀵바 배치·사용, 강화 확인창 검사, 화면 8장 저장')
+  console.log('Chromium: PC·폰 사냥·줍기·가방·채팅·상점·퀵바·강화, 자동 설정·던전 이동·귀환 확인, 화면 16장 저장')
 } finally {
   await browser?.close()
   await server.close()

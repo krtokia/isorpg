@@ -1,0 +1,71 @@
+import { AUTO_LIMITS, DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
+import type { AutoAction } from '../../shared/src/auto.js'
+import type { ClientMessage, SelfView } from '../../shared/src/protocol.js'
+
+const ACTION_TEXT: Record<AutoAction, string> = {
+  search: '대상 찾는 중', attack: '공격 중', pickup: '줍는 중', return: '귀환 중',
+}
+
+function input(id: string) {
+  return document.getElementById(id) as HTMLInputElement
+}
+
+export class AutoUi {
+  readonly dialog = document.querySelector<HTMLDialogElement>('#auto-dialog')!
+  private toggle = document.querySelector<HTMLButtonElement>('#auto-toggle')!
+  private action = document.getElementById('auto-action')!
+  private numbers = {
+    radius: input('auto-radius'), healHp: input('auto-heal'),
+    returnHp: input('auto-return'), pickupRadius: input('auto-pickup-radius'),
+  }
+  private pickup = document.querySelector<HTMLSelectElement>('#auto-pickup')!
+  private boss = input('auto-boss')
+  private haste = input('auto-haste')
+  private settings = DEFAULT_AUTO
+
+  constructor(private send: (message: ClientMessage) => void) {
+    this.toggle.addEventListener('click', () => this.toggleHunt())
+    document.getElementById('auto-options')!.addEventListener('click', () => {
+      for (const [key, field] of this.numericFields()) field.valueAsNumber = this.settings[key]
+      this.pickup.value = this.settings.pickup
+      this.boss.checked = this.settings.boss
+      this.haste.checked = this.settings.haste
+      this.dialog.showModal()
+    })
+    for (const [key, field] of this.numericFields()) {
+      field.min = String(AUTO_LIMITS[key].min)
+      field.max = String(AUTO_LIMITS[key].max)
+    }
+    document.getElementById('auto-form')!.addEventListener('submit', event => {
+      event.preventDefault()
+      const settings = parseAutoSettings({
+        radius: this.numbers.radius.valueAsNumber, healHp: this.numbers.healHp.valueAsNumber,
+        returnHp: this.numbers.returnHp.valueAsNumber, pickupRadius: this.numbers.pickupRadius.valueAsNumber,
+        pickup: this.pickup.value, boss: this.boss.checked, haste: this.haste.checked,
+      })
+      if (!settings) return
+      this.send({ type: 'autoSettings', settings })
+      this.dialog.close()
+    })
+  }
+
+  private numericFields() {
+    return Object.entries(this.numbers) as [keyof typeof this.numbers, HTMLInputElement][]
+  }
+
+  update({ settings, action }: SelfView['auto']) {
+    this.settings = settings
+    this.toggle.setAttribute('aria-pressed', String(action !== null))
+    const text = action ? ACTION_TEXT[action] : ''
+    if (this.action.textContent !== text) this.action.textContent = text
+  }
+
+  toggleHunt() {
+    this.send({ type: 'autoToggle' })
+  }
+
+  reset() {
+    this.dialog.close()
+    this.update({ settings: DEFAULT_AUTO, action: null })
+  }
+}

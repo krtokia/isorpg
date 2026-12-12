@@ -1,11 +1,12 @@
 import { isGear, isScroll, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
 import type { ItemId } from '../../shared/src/content.js'
-import { MAP_SIZE } from '../../shared/src/map.js'
+import { parseAutoSettings } from '../../shared/src/auto.js'
+import { MAX_MAP_SIZE } from '../../shared/src/map.js'
 import { CHAT_MAX_LENGTH, cleanName } from '../../shared/src/protocol.js'
 import type { ClientMessage } from '../../shared/src/protocol.js'
 
 function isCoordinate(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAP_SIZE
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_MAP_SIZE
 }
 
 function isItem(value: unknown): value is ItemId {
@@ -56,6 +57,12 @@ export function parseMessage(text: string): ClientMessage | undefined {
     case 'quickUse':
       if (isQuickSlot(slot)) return { type, slot }
       break
+    case 'autoSettings': {
+      const settings = parseAutoSettings(value.settings)
+      if (settings) return { type, settings }
+      break
+    }
+    case 'autoToggle':
     case 'shopOpen':
     case 'shopClose':
       return { type }

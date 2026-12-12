@@ -187,8 +187,32 @@ progress::-moz-progress-bar { background: #c86b54; }
 .entry-card button { display: flex; justify-content: space-between; align-items: center; padding: 9px 11px; background: #c58f54; color: #201a12; border: 1px solid #e8b978; font-weight: 750; }
 .entry-card button:hover { background: #e0ad70; }
 .entry-card .entry-error { color: #f0af8d; font-size: 11px; min-height: 1.3em; margin: 7px 0 0; }
+.auto-control {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-width: 0;
+}
+#auto-action { margin-right: auto; color: #dbca9c; font-size: 11px; white-space: nowrap; }
+.auto-control button, #auto-form button {
+  min-height: 28px; border: 1px solid #826847; background: #332a20; color: #eddbb8; padding: 0 8px; font-size: 11px;
+}
+.auto-control button:hover, #auto-form button:hover { background: #574129; border-color: #c49a5f; }
+#auto-toggle[aria-pressed=true] { color: #e5edbd; background: #374632; border-color: #a3ae77; }
+#auto-options { color: #c9ba9a; }
+#auto-dialog { width: min(335px, calc(100% - 24px)); max-height: calc(100% - 22px); padding: 15px; color: var(--paper); pointer-events: auto; }
+#auto-dialog::backdrop { background: #101610a8; }
+#auto-dialog h2 { margin: 0; font-size: 18px; }
+#auto-form { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding-top: 12px; }
+#auto-form label { font-size: 12px; color: #dfceb0; }
+#auto-form select, #auto-form input[type=number] {
+  width: 100%; min-height: 32px; padding: 3px 7px; border: 1px solid #6d5c43; background: #191e18; color: #f0dfb9;
+}
+#auto-form .auto-check, #auto-form button { grid-column: 1 / -1; }
+.auto-check { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.auto-check input { accent-color: #aeb485; }
+#auto-form button { min-height: 35px; justify-self: end; padding: 0 18px; }
+
+
 @media (max-width: 1050px) {
-  .chat { bottom: 154px; }
+  .chat { bottom: 184px; }
 }
 @media (max-width: 720px) {
   .topbar { top: 8px; left: 8px; right: 8px; min-height: 49px; padding: 4px 7px; }
@@ -207,7 +231,9 @@ progress::-moz-progress-bar { background: #c86b54; }
   .online { font-size: 9px; gap: 3px; }
   .online i { width: 4px; height: 4px; }
   .tool-button { min-height: 41px; padding: 0 6px; gap: 4px; font-size: 11px; }
-  .tool-button kbd { display: none; }
+  .tool-button kbd, #auto-toggle kbd { display: none; }
+  .auto-control button { min-height: 36px; }
+  #auto-form select, #auto-form input[type=number] { font-size: 16px; }
   .navigation { top: 64px; right: 8px; padding: 5px; }
   #minimap { width: 82px; height: 64px; }
   .map-footer { font-size: 8px; }
@@ -215,7 +241,7 @@ progress::-moz-progress-bar { background: #c86b54; }
   .target { top: 64px; width: 132px; left: 8px; transform: none; }
   .status { width: min(365px, calc(100% - 16px)); bottom: max(8px, env(safe-area-inset-bottom)); }
   .quickbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .chat { left: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 153px); width: min(215px, 54vw); padding: 4px 5px; }
+  .chat { left: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 200px); width: min(215px, 54vw); padding: 4px 5px; }
   .chat-heading { display: none; }
   .chat-lines { height: 27px; margin-bottom: 3px; gap: 0; }
   .chat-form input { font-size: 16px; }
@@ -229,7 +255,7 @@ progress::-moz-progress-bar { background: #c86b54; }
   .status { width: min(420px, calc(100% - 16px)); bottom: 8px; }
   .quickbar { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .inventory { max-height: calc(100% - 72px); }
-  .chat { bottom: 122px; width: min(195px, 26vw); }
+  .chat { bottom: 154px; width: min(195px, 26vw); }
   .chat-lines { height: 32px; }
   .controls { display: none; }
 }

@@ -3,8 +3,10 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isGear, ITEM_IDS, ITEMS, maxHp, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
 import type { BuffId, BuffTimes, ConsumableId, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
-import { isWalkable, SPAWN } from '../../shared/src/map.js'
-import type { Point } from '../../shared/src/map.js'
+import { DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
+import type { AutoSettings } from '../../shared/src/auto.js'
+import { FIELD_MAP, isMapId, isWalkable, SPAWN } from '../../shared/src/map.js'
+import type { MapId, Point } from '../../shared/src/map.js'
 
 export interface Progress {
   level: number
@@ -16,6 +18,8 @@ export interface Progress {
   nextGearId: number
   quickbar: (ConsumableId | null)[]
   buffs: BuffTimes
+  map: MapId
+  autoSettings: AutoSettings
   tile: Point
   hp: number
 }
@@ -25,7 +29,7 @@ export function freshProgress(): Progress {
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
     equipped: { weapon: null, armor: null }, nextGearId: 1,
     quickbar: Array.from({ length: QUICKBAR_SIZE }, (_, index) => index === 0 ? 'emberTonic' : null),
-    buffs: {}, tile: SPAWN, hp: maxHp(1),
+    buffs: {}, map: FIELD_MAP, autoSettings: { ...DEFAULT_AUTO }, tile: SPAWN, hp: maxHp(1),
   }
 }
 
@@ -92,6 +96,9 @@ export class ProgressStore {
       const ms = Math.min(count(data.buffs?.[buff]), SPEED_BUFFS[buff].duration)
       if (ms) buffs[buff] = ms
     }
+    const savedMap = isMapId(data.map) ? data.map : FIELD_MAP
+    const tile = data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y)
+      && isWalkable(data.tile, savedMap) ? data.tile : undefined
     return {
       level,
       xp: Math.min(count(data.xp), xpNeeded(level) - 1),
@@ -99,8 +106,9 @@ export class ProgressStore {
       ...restoreBag(data),
       quickbar,
       buffs,
-      tile: data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y) && isWalkable(data.tile)
-        ? data.tile : SPAWN,
+      map: tile ? savedMap : FIELD_MAP,
+      autoSettings: parseAutoSettings(data.autoSettings) ?? { ...DEFAULT_AUTO },
+      tile: tile ?? SPAWN,
       hp: Math.min(count(data.hp) || maxHp(level), maxHp(level)),
     }
   }

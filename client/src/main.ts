@@ -1,8 +1,10 @@
 import Phaser from 'phaser'
-import { MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
-import { BOSS_NAME, TOWN_NAME, WILD_NAME } from '../../shared/src/map.js'
+import { isBoss, MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
+import { BOSS_NAME, FIELD_MAP, MAPS, TOWN_NAME, WILD_NAME } from '../../shared/src/map.js'
+import type { MapId } from '../../shared/src/map.js'
 import { cleanName } from '../../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../../shared/src/protocol.js'
+import { AutoUi } from './auto-ui.js'
 import { ItemsUi } from './items-ui.js'
 import { Renderer } from './render/renderer.js'
 import './style.css'
@@ -21,6 +23,8 @@ let socket: WebSocket | undefined
 let ownId: string | undefined
 let targetId: string | undefined
 const items = new ItemsUi(send)
+const auto = new AutoUi(send)
+let map: MapId = FIELD_MAP
 
 const renderer = new Renderer(element<HTMLCanvasElement>('minimap'), intent => {
   targetId = intent.type === 'attack' ? intent.id : undefined
@@ -41,6 +45,7 @@ new Phaser.Game({
 })
 
 function send(message: ClientMessage) {
+  if (message.type === 'autoToggle') targetId = undefined
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
 }
 
@@ -71,14 +76,19 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   const player = state.players.find(candidate => candidate.id === ownId)
   if (!player) return
   const { self } = state
-  if (player.casting) targetId = undefined
+  if (player.casting || map !== state.map) targetId = undefined
+  map = state.map
   renderer.receive(state)
+  auto.update(self.auto)
   const area = element('area-name')
-  area.textContent = self.safe ? TOWN_NAME : player.x >= 50 && player.y < 31 ? BOSS_NAME : WILD_NAME
+  const areaName = map !== FIELD_MAP ? MAPS[map].name
+    : self.safe ? TOWN_NAME : player.x >= 50 && player.y < 31 ? BOSS_NAME : WILD_NAME
+  area.textContent = areaName
+  element('map-name').textContent = areaName
   area.closest('.place')?.toggleAttribute('data-wild', !self.safe)
   element('area-type').textContent = self.safe ? '안전지대' : '사냥터'
   element('coordinates').textContent = `${Math.round(player.x)} · ${Math.round(player.y)}`
-  element('online-count').textContent = `${state.players.length}명 접속`
+  element('online-count').textContent = `${state.online}명 접속`
   element('hud-name').textContent = player.name
   element('level').textContent = String(player.level)
   element('hud-hp').textContent = `${player.hp} / ${player.maxHp}`
@@ -86,14 +96,15 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   meter('xp-meter', self.xp, self.nextXp)
   items.update(self, player)
 
-  const target = state.monsters.find(monster => monster.id === targetId)
+  const target = state.monsters.find(monster => monster.id === (self.auto.action ? self.auto.target : targetId))
   element('target').hidden = !target
   if (target) {
     element('target-name').textContent = MONSTERS[target.kind].name
-    element('target-kind').textContent = target.kind === 'cinderKnight' ? '우두머리' : '몬스터'
+    element('target-kind').textContent = isBoss(target.kind) ? '우두머리' : '몬스터'
     meter('target-hp', target.hp, target.maxHp)
   }
 
+  for (const text of state.announcements) line(text)
   for (const event of state.events) {
     if (event.kind === 'enhance' && (event.announce || event.target === ownId)) line(event.text)
     if (event.target !== ownId) continue
@@ -125,6 +136,7 @@ element<HTMLFormElement>('join-form').addEventListener('submit', event => {
         ownId = message.id
         targetId = undefined
         items.reset()
+        auto.reset()
         renderer.identify(ownId)
         chatLines.replaceChildren()
         line('변방 채널에 입장했습니다.')
@@ -155,6 +167,7 @@ element<HTMLFormElement>('join-form').addEventListener('submit', event => {
     ownId = undefined
     renderer.identify()
     items.reset()
+    auto.reset()
     element('target').hidden = true
     gameInterface.hidden = true
     entry.hidden = false
@@ -172,13 +185,14 @@ element<HTMLFormElement>('chat-form').addEventListener('submit', event => {
   chatInput.blur()
 })
 document.addEventListener('keydown', event => {
-  if (!ownId || event.isComposing || event.repeat || event.target instanceof HTMLInputElement) return
+  if (!ownId || event.isComposing || event.repeat || auto.dialog.open || event.target instanceof HTMLInputElement) return
   if (event.key === 'Escape') {
     event.preventDefault()
     items.closePanels()
     return
   }
   if (element<HTMLDialogElement>('selection').open) return
+  if (event.key.toLowerCase() === 'a' && !event.ctrlKey && !event.metaKey && !event.altKey) auto.toggleHunt()
   if (event.key.toLowerCase() === 'i') items.togglePack()
   if (event.key.toLowerCase() === 'q') send({ type: 'use', item: 'emberTonic' })
   if (/^[0-9]$/.test(event.key)) items.quickUse(QUICKBAR_KEYS.indexOf(event.key))

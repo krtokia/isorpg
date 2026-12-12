@@ -1,4 +1,4 @@
-import { ITEM_IDS, ITEMS } from '../../../shared/src/content.js'
+import { ITEM_IDS, ITEMS, MONSTERS } from '../../../shared/src/content.js'
 import type { MonsterKind } from '../../../shared/src/content.js'
 import type { PlayerView } from '../../../shared/src/protocol.js'
 import { directionVector } from './geometry.js'
@@ -87,7 +87,7 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
   }
 }
 
-function mossling(pen: Pen, direction: number) {
+function mossling(pen: Pen, direction: number, eyeColor: string) {
   const aim = directionVector(direction)
   const eye = aim.x * 5
   oval(pen, '#1d2b1ca0', 0, 0, 20, 8)
@@ -100,14 +100,14 @@ function mossling(pen: Pen, direction: number) {
   if (aim.y >= -.25) {
     oval(pen, '#1c2921', eye - 5, -10, 3.3, 2.8)
     oval(pen, '#1c2921', eye + 4, -10.5, 3.3, 2.8)
-    oval(pen, '#dcac62', eye - 5, -10, 1.2, 1.1)
-    oval(pen, '#dcac62', eye + 4, -10.5, 1.2, 1.1)
+    oval(pen, eyeColor, eye - 5, -10, 1.2, 1.1)
+    oval(pen, eyeColor, eye + 4, -10.5, 1.2, 1.1)
   }
   line(pen, '#2b392a', [[-11, -6], [-10, 1]])
   line(pen, '#99a466', [[-16, -10], [-16, -4]])
 }
 
-function thornback(pen: Pen, direction: number) {
+function thornback(pen: Pen, direction: number, eyeColor: string) {
   const aim = directionVector(direction)
   const lean = aim.x * 6
   oval(pen, '#202319af', 2, 1, 24, 10)
@@ -129,12 +129,12 @@ function thornback(pen: Pen, direction: number) {
     for (const side of [-1, 1]) {
       const x = lean + side * 8
       poly(pen, '#d5bd89', [[x - 2, -16], [x + 2, -15], [x + side * 5, -25]], '#74654c')
-      line(pen, '#e19d5b', [[lean + side * 3, -28], [lean + side * 6, -29]], 1.6)
+      line(pen, eyeColor, [[lean + side * 3, -28], [lean + side * 6, -29]], 1.6)
     }
   }
 }
 
-function knight(pen: Pen, direction: number) {
+function knight(pen: Pen, direction: number, eyeColor: string) {
   const aim = directionVector(direction)
   const lean = aim.x * 7
   oval(pen, '#15191ac0', 1, 2, 31, 12)
@@ -164,8 +164,8 @@ function knight(pen: Pen, direction: number) {
   line(pen, '#8a7f81', [[lean - 9, -70], [lean - 5, -73], [lean + 5, -74]])
   line(pen, '#101417', [[lean - 10, -59], [lean + 10, -62]], 3)
   if (aim.y >= -.25) {
-    oval(pen, '#f16954', lean - 4, -59.5, 1.5, 1.4)
-    oval(pen, '#fa735c', lean + 4, -60.5, 1.5, 1.4)
+    oval(pen, eyeColor, lean - 4, -59.5, 1.5, 1.4)
+    oval(pen, eyeColor, lean + 4, -60.5, 1.5, 1.4)
   }
 }
 
@@ -176,10 +176,20 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
   switch (kind) {
     case 'self':
     case 'other':
-    case 'merchant': traveler(pen, direction, kind, outfit); break
-    case 'mossling': mossling(pen, direction); break
-    case 'thornback': thornback(pen, direction); break
-    case 'cinderKnight': knight(pen, direction); break
+    case 'merchant':
+      traveler(pen, direction, kind, outfit)
+      break
+    default: {
+      const { shape, tone } = MONSTERS[kind]
+      const dungeonEye = tone === 'cave' ? '#f5d98b' : tone === 'crypt' ? '#96e3df' : undefined
+      if (tone === 'cave') pen.filter = 'saturate(.48) brightness(.83)'
+      if (tone === 'crypt') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
+      switch (shape) {
+        case 'mossling': mossling(pen, direction, dungeonEye ?? '#dcac62'); break
+        case 'thornback': thornback(pen, direction, dungeonEye ?? '#e19d5b'); break
+        case 'cinderKnight': knight(pen, direction, dungeonEye ?? '#fa735c'); break
+      }
+    }
   }
   return texture
 }

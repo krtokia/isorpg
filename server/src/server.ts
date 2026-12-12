@@ -26,11 +26,12 @@ interface ServerOptions {
   dataDir: string
   development?: boolean
   onTick?: (metrics: TickMetrics) => void
+  random?: () => number
 }
 
 export async function startServer(options: ServerOptions) {
   const store = new ProgressStore(options.dataDir)
-  const world = new World()
+  const world = new World(options.random)
   const http = createServer()
   const clientDir = resolve('client')
   const clientDist = resolve(clientDir, 'dist')
@@ -76,6 +77,14 @@ export async function startServer(options: ServerOptions) {
     }
   }
 
+  function disconnect(session: Session) {
+    const key = session.name.toLowerCase()
+    if (sessions.get(key) !== session) return
+    saveSafely(session)
+    world.removePlayer(session.id)
+    sessions.delete(key)
+  }
+
   sockets.on('connection', (socket: WebSocket) => {
     let session: Session | undefined
     const recent: number[] = []
@@ -88,10 +97,7 @@ export async function startServer(options: ServerOptions) {
     socket.on('close', () => {
       clearTimeout(joinTimeout)
       liveSockets.delete(socket)
-      if (!session || sessions.get(session.name.toLowerCase()) !== session) return
-      saveSafely(session)
-      world.removePlayer(session.id)
-      sessions.delete(session.name.toLowerCase())
+      if (session) disconnect(session)
     })
     socket.on('message', (data, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return
@@ -161,6 +167,9 @@ export async function startServer(options: ServerOptions) {
     if (started < due) {
       timer = setTimeout(tick, Math.ceil(due - started))
       return
+    }
+    for (const session of sessions.values()) {
+      if (session.socket.readyState !== WebSocket.OPEN) disconnect(session)
     }
     world.tick(started - epoch)
     for (const session of sessions.values()) {

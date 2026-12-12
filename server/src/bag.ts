@@ -12,14 +12,18 @@ export function bagSlots(bag: Bag): number {
   return Object.keys(bag.inventory).length + bag.gear.length
 }
 
-export function addToBag(bag: Bag, item: ItemId, amount = 1): boolean {
+export function canAddToBag(bag: Bag, item: ItemId, amount = 1): boolean {
   const count = bag.inventory[item] ?? 0
+  return isGear(item) ? bagSlots(bag) + amount <= BAG_SLOTS
+    : count + amount <= STACK_LIMIT && (count > 0 || bagSlots(bag) < BAG_SLOTS)
+}
+
+export function addToBag(bag: Bag, item: ItemId, amount = 1): boolean {
+  if (!canAddToBag(bag, item, amount)) return false
   if (isGear(item)) {
-    if (bagSlots(bag) + amount > BAG_SLOTS) return false
     for (let copy = 0; copy < amount; copy++) bag.gear.push({ id: bag.nextGearId++, item, level: 0 })
   } else {
-    if (count + amount > STACK_LIMIT || (!count && bagSlots(bag) >= BAG_SLOTS)) return false
-    bag.inventory[item] = count + amount
+    bag.inventory[item] = (bag.inventory[item] ?? 0) + amount
   }
   return true
 }

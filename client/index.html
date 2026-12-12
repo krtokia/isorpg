@@ -32,7 +32,7 @@
       </div>
 
       <aside class="navigation" aria-label="지역 지도">
-        <div class="map-heading"><span>변방 지도</span><span>N</span></div>
+        <div class="map-heading"><span id="map-name">변방 지도</span><span>N</span></div>
         <canvas id="minimap" width="144" height="112" aria-label="현재 위치가 표시된 지도"></canvas>
         <div class="map-footer"><span id="coordinates"></span><span class="map-legend"><i></i> 내 위치</span></div>
       </aside>
@@ -82,9 +82,31 @@
           <div class="xp-line"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
         </div>
         <div id="buffs" class="buffs" aria-label="가속 효과" hidden></div>
+        <div class="auto-control">
+          <span id="auto-action" role="status"></span>
+          <button id="auto-toggle" type="button" aria-label="자동" aria-pressed="false" aria-keyshortcuts="A">자동 <kbd>A</kbd></button>
+          <button id="auto-options" type="button" aria-haspopup="dialog">자동 설정</button>
+        </div>
         <div id="quickbar" class="quickbar" aria-label="퀵바"></div>
       </section>
       <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기 <i></i> 1–0 퀵바</div>
+      <dialog id="auto-dialog" class="panel" aria-labelledby="auto-title">
+        <div class="inventory-header">
+          <h2 id="auto-title">자동사냥 설정</h2>
+          <form method="dialog"><button type="submit" class="close-button" aria-label="자동 설정 닫기">×</button></form>
+        </div>
+        <form id="auto-form">
+          <label for="auto-radius">사냥 반경 (칸)</label><input id="auto-radius" type="number" required>
+          <label for="auto-heal">회복 물약 HP (%)</label><input id="auto-heal" type="number" required>
+          <label for="auto-return">귀환 HP (%)</label><input id="auto-return" type="number" required>
+          <label for="auto-pickup-radius">줍기 반경 (칸)</label><input id="auto-pickup-radius" type="number" required>
+          <label for="auto-pickup">줍기 대상</label>
+          <select id="auto-pickup"><option value="all">금화와 아이템</option><option value="gold">금화만</option></select>
+          <label class="auto-check"><input id="auto-boss" type="checkbox"> 보스 공격</label>
+          <label class="auto-check"><input id="auto-haste" type="checkbox"> 가속 물약 자동 유지</label>
+          <button type="submit">저장</button>
+        </form>
+      </dialog>
       <dialog id="selection" class="panel" aria-labelledby="selection-title">
         <div class="inventory-header">
           <h2 id="selection-title"></h2>

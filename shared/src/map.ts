@@ -1,6 +1,6 @@
 export interface Point { x: number; y: number }
-export type Ground = 'grass' | 'path' | 'stone' | 'water' | 'mire'
-export type Feature = 'cedar' | 'wall' | 'house' | 'hall' | 'rock' | 'lantern' | 'marker' | 'shrine'
+export type Ground = 'grass' | 'path' | 'stone' | 'water' | 'mire' | 'cave' | 'crypt'
+export type Feature = 'cedar' | 'wall' | 'house' | 'hall' | 'rock' | 'lantern' | 'marker' | 'shrine' | 'torch' | 'gate' | 'stairsUp' | 'stairsDown'
 
 export interface Tile {
   ground: Ground
@@ -32,10 +32,6 @@ const tiles: Tile[][] = Array.from({ length: MAP_SIZE }, (_, y) =>
     return { ground: safe ? 'stone' : lake ? 'water' : bossClearing ? 'mire' : 'grass', safe }
   }),
 )
-
-function tileAt(x: number, y: number): Tile | undefined {
-  return tiles[y]?.[x]
-}
 
 function ground(x: number, y: number, kind: Ground) {
   tiles[y][x].ground = kind
@@ -81,22 +77,103 @@ for (let y = 0; y < MAP_SIZE; y++) {
   }
 }
 
-export function getTile(point: Point): Tile | undefined {
-  return tileAt(point.x, point.y)
+export const FIELD_MAP = 'field'
+export type MapId = 'field' | 'hollow' | 'vault'
+
+interface Exit {
+  at: Point
+  to: MapId
+  arrival: Point
+  name: string
+  feature: 'gate' | 'stairsUp' | 'stairsDown'
 }
 
-export function isSafe(point: Point): boolean {
-  return getTile(point)?.safe ?? false
+interface MapSpec {
+  name: string
+  size: number
+  ground: Tile[][]
+  exits: readonly Exit[]
 }
 
-export function isWalkable(point: Point): boolean {
-  const tile = getTile(point)
+const DUNGEON_SIZE = 40
+
+function dungeon(ground: 'cave' | 'crypt', walls: readonly [number, number, number, number][],
+  torches: readonly [number, number][]): Tile[][] {
+  const floor = Array.from({ length: DUNGEON_SIZE }, (_, y) =>
+    Array.from({ length: DUNGEON_SIZE }, (_, x): Tile => ({
+      ground, safe: false,
+      feature: x === 0 || y === 0 || x === DUNGEON_SIZE - 1 || y === DUNGEON_SIZE - 1 ? 'wall' : undefined,
+    })))
+  for (const [x1, y1, x2, y2] of walls) {
+    for (let y = y1; y <= y2; y++) {
+      for (let x = x1; x <= x2; x++) floor[y][x].feature = 'wall'
+    }
+  }
+  for (const [x, y] of torches) floor[y][x].feature = 'torch'
+  return floor
+}
+
+export const MAPS: Record<MapId, MapSpec> = {
+  field: {
+    name: WORLD_NAME, size: MAP_SIZE, ground: tiles,
+    exits: [{ at: { x: 57, y: 25 }, to: 'hollow', arrival: { x: 5, y: 7 }, name: '잿바위 굴 입구', feature: 'gate' }],
+  },
+  hollow: {
+    name: '잿바위 굴 1층', size: DUNGEON_SIZE,
+    ground: dungeon('cave', [
+      [12, 1, 13, 6], [12, 11, 13, 23], [12, 29, 13, 38],
+      [24, 1, 25, 13], [24, 19, 25, 32], [24, 37, 25, 38],
+      [2, 18, 7, 19], [16, 29, 20, 30], [32, 9, 38, 10], [28, 24, 33, 25],
+    ], [[5, 5], [10, 8], [15, 9], [20, 16], [27, 17], [33, 15], [31, 28], [35, 32], [23, 34], [8, 25]]),
+    exits: [
+      { at: { x: 4, y: 7 }, to: 'field', arrival: { x: 56, y: 25 }, name: '그늘숲으로', feature: 'gate' },
+      { at: { x: 35, y: 34 }, to: 'vault', arrival: { x: 5, y: 6 }, name: '2층 계단', feature: 'stairsDown' },
+    ],
+  },
+  vault: {
+    name: '잿바위 굴 2층', size: DUNGEON_SIZE,
+    ground: dungeon('crypt', [
+      [10, 1, 10, 4], [10, 9, 10, 15], [1, 15, 6, 15], [15, 8, 26, 8], [31, 8, 38, 8],
+      [14, 15, 14, 27], [19, 15, 23, 15], [23, 16, 23, 25], [18, 30, 27, 30],
+      [29, 12, 29, 25], [29, 31, 29, 38], [33, 21, 38, 21], [4, 29, 8, 33],
+    ], [[4, 4], [8, 7], [12, 6], [17, 12], [25, 12], [26, 24], [27, 28], [31, 27], [36, 26], [33, 36], [11, 24]]),
+    exits: [{ at: { x: 4, y: 6 }, to: 'hollow', arrival: { x: 34, y: 34 }, name: '1층 계단', feature: 'stairsUp' }],
+  },
+}
+
+export const MAP_IDS = Object.keys(MAPS) as MapId[]
+export const MAX_MAP_SIZE = Math.max(...MAP_IDS.map(id => MAPS[id].size))
+
+for (const { ground, exits } of Object.values(MAPS)) {
+  for (const { at, feature } of exits) ground[at.y][at.x] = {
+    ground: ground[at.y][at.x].ground, safe: false, feature,
+  }
+}
+
+export function isMapId(value: unknown): value is MapId {
+  return typeof value === 'string' && Object.hasOwn(MAPS, value)
+}
+
+export function exitAt(point: Point, map: MapId): Exit | undefined {
+  return MAPS[map].exits.find(exit => samePoint(exit.at, point))
+}
+
+export function getTile(point: Point, map: MapId = FIELD_MAP): Tile | undefined {
+  return MAPS[map].ground[point.y]?.[point.x]
+}
+
+export function isSafe(point: Point, map: MapId = FIELD_MAP): boolean {
+  return getTile(point, map)?.safe ?? false
+}
+
+export function isWalkable(point: Point, map: MapId = FIELD_MAP): boolean {
+  const tile = getTile(point, map)
   return !!tile && tile.ground !== 'water'
-    && (!tile.feature || tile.feature === 'lantern' || tile.feature === 'marker')
+    && (!tile.feature || ['lantern', 'marker', 'torch', 'gate', 'stairsUp', 'stairsDown'].includes(tile.feature))
 }
 
-export function isMonsterWalkable(point: Point): boolean {
-  return isWalkable(point) && !isSafe(point)
+export function isMonsterWalkable(point: Point, map: MapId = FIELD_MAP): boolean {
+  return isWalkable(point, map) && !isSafe(point, map) && !exitAt(point, map)
 }
 
 export const DIRECTIONS = [

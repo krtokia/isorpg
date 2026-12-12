@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isMonsterWalkable, isWalkable, SPAWN } from '../shared/src/map.js'
 import type { Point } from '../shared/src/map.js'
-import { MONSTER_SPAWNS } from '../shared/src/content.js'
+import { MAP_COMBAT } from '../shared/src/content.js'
 import { canStep, findPath, findPathToAny } from '../shared/src/path.js'
 
 function grid(rows: string[]) {
@@ -37,11 +37,11 @@ describe('8방향 A*', () => {
   })
 
   it('마을에서 몬스터 출현 지점까지 갈 수 있고 기사는 한 마리다', () => {
-    for (const { at } of MONSTER_SPAWNS) {
+    for (const { at } of MAP_COMBAT.field.spawns) {
       expect(isMonsterWalkable(at)).toBe(true)
       expect(findPath(SPAWN, at, isWalkable)).not.toBeNull()
     }
     expect(isMonsterWalkable(SPAWN)).toBe(false)
-    expect(MONSTER_SPAWNS.filter(monster => monster.kind === 'cinderKnight')).toHaveLength(1)
+    expect(MAP_COMBAT.field.spawns.filter(monster => monster.kind === 'cinderKnight')).toHaveLength(1)
   })
 })

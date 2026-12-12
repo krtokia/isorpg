@@ -1,5 +1,6 @@
 import type { BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
-import type { Point } from './map.js'
+import type { MapId, Point } from './map.js'
+import type { AutoAction, AutoSettings } from './auto.js'
 
 export const MAX_MESSAGE_BYTES = 1024
 export const MAX_MESSAGES_PER_SECOND = 16
@@ -21,6 +22,8 @@ export type ClientMessage =
   | { type: 'quickBind'; slot: number; item: ConsumableId | null }
   | { type: 'quickUse'; slot: number }
   | { type: 'enhance'; scroll: ScrollId; gearId: number; level: number; confirmRisk: boolean }
+  | { type: 'autoToggle' }
+  | { type: 'autoSettings'; settings: AutoSettings }
   | { type: 'shopOpen' }
   | { type: 'shopClose' }
   | { type: 'buy'; item: ItemId }
@@ -67,6 +70,7 @@ export interface SelfView {
   attack: number
   defense: number
   safe: boolean
+  auto: { settings: AutoSettings; action: AutoAction | null; target?: string }
 }
 
 export type GameEvent =
@@ -81,8 +85,8 @@ export type GameEvent =
 
 export type ServerMessage =
   | { type: 'welcome'; id: string }
-  | { type: 'state'; tick: number; players: PlayerView[]; monsters: MonsterView[];
-      drops: DropView[]; self: SelfView; events: GameEvent[] }
+  | { type: 'state'; tick: number; map: MapId; online: number; players: PlayerView[]; monsters: MonsterView[];
+      drops: DropView[]; self: SelfView; events: GameEvent[]; announcements: string[] }
   | { type: 'chat'; name: string; text: string }
   | { type: 'notice'; text: string }
   | { type: 'chooseEnhancement'; scroll: ScrollId }

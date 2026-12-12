@@ -1,5 +1,5 @@
-import { getTile, MAP_SIZE, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
-import type { Feature, Point } from '../../../shared/src/map.js'
+import { FIELD_MAP, getTile, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import type { Feature, MapId, Point } from '../../../shared/src/map.js'
 import { HALF_H, HALF_W, project } from './geometry.js'
 
 type Pen = CanvasRenderingContext2D
@@ -59,10 +59,12 @@ const COLORS = {
   path: ['#786641', '#7b6a47', '#82704b', '#7d6c45', '#85714d'],
   water: ['#2c4a47', '#2e4d4a', '#31504e', '#30504e', '#355450'],
   mire: ['#514b38', '#58503e', '#5c5440', '#534d3d', '#5a503e'],
+  cave: ['#39392f', '#3d3b32', '#413d33', '#3b3931', '#424035'],
+  crypt: ['#30383a', '#323b3e', '#343d3e', '#373f40', '#343a3c'],
 }
 
-function groundTile(pen: Pen, x: number, y: number) {
-  const tile = getTile({ x, y })!
+function groundTile(pen: Pen, x: number, y: number, map: MapId) {
+  const tile = getTile({ x, y }, map)!
   const tone = tileNoise(x, y, 2)
   const palette = COLORS[tile.ground]
   const color = palette[Math.floor(tone * palette.length)]
@@ -89,10 +91,20 @@ function groundTile(pen: Pen, x: number, y: number) {
   } else if (tile.ground === 'water') {
     if (tone < .72) line(pen, '#83aaa62c', [[-15, 2], [-5, 2], [2, 0], [16, 0]])
     if (tone > .4) line(pen, '#1c3e4199', [[-11, 7], [3, 7], [9, 5]])
-    if (getTile({ x: x + 1, y })?.ground !== 'water') line(pen, '#628073', [[0, 15.5], [32, 0]], 2)
-    if (getTile({ x, y: y + 1 })?.ground !== 'water') line(pen, '#628073', [[-32, 0], [0, 15.5]], 2)
-    if (getTile({ x: x - 1, y })?.ground !== 'water') line(pen, '#64887b', [[-32, 0], [0, -15.5]], 2)
-    if (getTile({ x, y: y - 1 })?.ground !== 'water') line(pen, '#64887b', [[0, -15.5], [32, 0]], 2)
+    if (getTile({ x: x + 1, y }, map)?.ground !== 'water') line(pen, '#628073', [[0, 15.5], [32, 0]], 2)
+    if (getTile({ x, y: y + 1 }, map)?.ground !== 'water') line(pen, '#628073', [[-32, 0], [0, 15.5]], 2)
+    if (getTile({ x: x - 1, y }, map)?.ground !== 'water') line(pen, '#64887b', [[-32, 0], [0, -15.5]], 2)
+    if (getTile({ x, y: y - 1 }, map)?.ground !== 'water') line(pen, '#64887b', [[0, -15.5], [32, 0]], 2)
+  } else if (tile.ground === 'crypt') {
+    line(pen, '#1c2629af', [[-32, 0], [0, 16], [32, 0]], 1.35)
+    line(pen, '#78848744', [[-29, 0], [0, -14.5], [29, 0]])
+    if (tone > .45) line(pen, '#20282b90', [[-15, -7.5], [-4, -2], [-4, 2], [12, 10]])
+    if (tone < .17) diamond(pen, '#41494a', 0, 0, 9, 4.5, '#252d30')
+  } else if (tile.ground === 'cave') {
+    line(pen, '#22221e88', [[-31, 0], [0, 15.5], [31, 0]])
+    if (tone < .7) line(pen, '#2625229b', [[-15, -1], [-4, -5], [2, -1], [12, 0], [19, 5]])
+    oval(pen, '#6e644d5c', -11 + 23 * tone, 5, 3.2, 1.2)
+    if (tone > .66) oval(pen, '#21241f9d', -7, -7, 3, 1.1)
   } else {
     line(pen, '#242e1d3a', [[-31, 0], [0, 15.5], [31, 0]])
     for (let i = 0; i < 4; i++) {
@@ -113,17 +125,35 @@ function groundTile(pen: Pen, x: number, y: number) {
   pen.restore()
 }
 
-const TILE_LEFT = -(MAP_SIZE * HALF_W)
-const TILE_TOP = -(MAP_SIZE * HALF_H)
-
-export function drawTerrain(): { texture: HTMLCanvasElement; left: number; top: number } {
-  const texture = canvas(-2 * TILE_LEFT, -2 * TILE_TOP)
+export function drawTerrain(map: MapId): HTMLCanvasElement {
+  const { size } = MAPS[map]
+  const left = -size * HALF_W
+  const top = project({ x: 0, y: 0 }).y - HALF_H
+  const texture = canvas(size * 2 * HALF_W, size * 2 * HALF_H)
   const pen = texture.getContext('2d')!
-  pen.translate(-TILE_LEFT, -TILE_TOP)
-  for (let y = 0; y < MAP_SIZE; y++) {
-    for (let x = 0; x < MAP_SIZE; x++) groundTile(pen, x, y)
+  pen.translate(-left, -top)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) groundTile(pen, x, y, map)
   }
-  return { texture, left: TILE_LEFT, top: TILE_TOP }
+  if (map !== FIELD_MAP) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const feature = getTile({ x, y }, map)?.feature
+        if (feature !== 'torch' && feature !== 'gate' && feature !== 'stairsDown' && feature !== 'stairsUp') continue
+        const point = project({ x, y })
+        pen.save()
+        pen.translate(point.x, point.y)
+        pen.scale(1, .55)
+        const light = pen.createRadialGradient(0, 0, 4, 0, 0, 104)
+        light.addColorStop(0, '#e2a05560')
+        light.addColorStop(.45, '#ce92532e')
+        light.addColorStop(1, '#ce925300')
+        oval(pen, light, 0, 0, 104, 104)
+        pen.restore()
+      }
+    }
+  }
+  return texture
 }
 
 function cedar(pen: Pen, variant: number) {
@@ -224,42 +254,118 @@ function shrine(pen: Pen, wild: boolean) {
   diamond(pen, wild ? '#c37755' : '#e8bf74', -5, -22, 3.5, 6, '#494d3b')
 }
 
-export function drawFeature(feature: Feature, variant: number) {
+function dungeonWall(pen: Pen, map: MapId, variant: number) {
+  const crypt = map === 'vault'
+  if (crypt) {
+    prism(pen, 0, 0, 30, 15, 24, ['#515c5d', '#3a4547', '#2e383c'])
+    prism(pen, 0, -24, 31, 15, 5, ['#687373', '#536264', '#414d51'])
+    line(pen, '#798485', [[-30, -29], [0, -43], [30, -29]])
+    line(pen, '#1d292d', [[-30, -11], [0, 4], [30, -11], [30, -20]])
+    line(pen, '#253235', [[-11, -16], [-11, -5]])
+  } else {
+    const top = 23 + 5 * variant
+    prism(pen, 0, 0, 30, 15, top, ['#59554a', '#424035', '#34332d'])
+    poly(pen, '#635b4d', [[-30, -top], [-13, -top - 13], [5, -top - 17], [22, -top - 7],
+      [30, -top], [4, -top + 10], [-14, -top + 7]], '#38352e')
+    line(pen, '#716958', [[-21, -top - 4], [-12, -top - 11], [5, -top - 15], [16, -top - 8]])
+    line(pen, '#302e27', [[-16, -top + 12], [-9, -top + 15], [-6, -8]])
+  }
+}
+
+function torch(pen: Pen, x = 0) {
+  const glow = pen.createRadialGradient(x, -27, 2, x, -27, 29)
+  glow.addColorStop(0, '#f9ae5b82')
+  glow.addColorStop(1, '#f9ae5b00')
+  oval(pen, glow, x, -27, 29, 29)
+  oval(pen, '#1718159a', x + 3, 2, 8, 4)
+  line(pen, '#27231e', [[x, 0], [x, -23]], 5)
+  line(pen, '#9e7753', [[x - 1, -1], [x - 1, -22]])
+  poly(pen, '#e57e44', [[x, -20], [x - 6, -26], [x - 5, -32], [x - 2, -30],
+    [x + 2, -42], [x + 6, -30], [x + 5, -24]], '#943e2d')
+  poly(pen, '#fbd18b', [[x, -22], [x - 3, -26], [x + 1, -35], [x + 4, -26]])
+}
+
+function gate(pen: Pen) {
+  oval(pen, '#161813ac', 0, 1, 41, 14)
+  prism(pen, 0, 3, 32, 12, 5, ['#81725d', '#5d5346', '#3f3c33'])
+  poly(pen, '#494840', [[-30, 0], [-34, -26], [-29, -49], [-17, -65], [3, -73], [24, -61],
+    [32, -43], [33, -20], [29, 2], [0, 8]], '#262a25')
+  poly(pen, '#777262', [[-28, -5], [-27, -28], [-22, -47], [-13, -58], [2, -63], [19, -55], [27, -36],
+    [25, -4], [15, -7], [15, -35], [10, -45], [1, -50], [-9, -45], [-15, -32], [-15, -5]], '#33362d')
+  poly(pen, '#181d1a', [[-17, -4], [-16, -31], [-10, -45], [0, -51], [11, -46], [17, -35], [17, -5], [0, 4]])
+  line(pen, '#ab9570', [[-23, -35], [-18, -48], [-11, -56], [1, -60], [17, -53]], 2)
+  line(pen, '#393931', [[-30, -29], [-19, -25]])
+  line(pen, '#393931', [[19, -27], [33, -31]])
+  diamond(pen, '#c5a36b', 1, -57, 4, 4, '#403d33')
+  torch(pen, -28)
+  torch(pen, 28)
+}
+
+function stairs(pen: Pen, down: boolean) {
+  oval(pen, '#191b17bf', 0, 1, 31, 14)
+  const trim = ['#776e59', '#524b3e', '#393830']
+  prism(pen, 0, 0, 27, 12, 6, trim)
+  if (down) {
+    diamond(pen, '#191c1c', 0, -6, 22, 9, '#8e8165')
+    for (let i = 0; i < 3; i++) line(pen, '#968567', [[-16 + i * 4, -7 + i * 3], [16 - i * 4, -7 + i * 3]], 2)
+    line(pen, '#c0a579', [[-20, -9], [-14, -15], [0, -20], [14, -15], [20, -9]], 2)
+  } else {
+    for (let i = 0; i < 3; i++) prism(pen, 0, -5 - i * 7, 23 - i * 4, 9 - i, 7, trim)
+    line(pen, '#b49d72', [[-16, -26], [0, -32], [16, -26]], 2)
+  }
+  diamond(pen, '#dbac69', 0, down ? -16 : -30, 3, 2)
+}
+
+export function drawFeature(feature: Feature, variant: number, map: MapId) {
   const texture = canvas(108, 132)
   const pen = texture.getContext('2d')!
   pen.translate(54, 107)
   switch (feature) {
     case 'cedar': cedar(pen, variant); break
-    case 'wall': wall(pen); break
+    case 'wall':
+      if (map === FIELD_MAP) wall(pen)
+      else dungeonWall(pen, map, variant)
+      break
     case 'house': house(pen, false); break
     case 'hall': house(pen, true); break
     case 'rock': rock(pen, variant); break
     case 'lantern': lantern(pen); break
     case 'marker': marker(pen); break
     case 'shrine': shrine(pen, variant > 0); break
+    case 'torch': torch(pen); break
+    case 'gate': gate(pen); break
+    case 'stairsUp': stairs(pen, false); break
+    case 'stairsDown': stairs(pen, true); break
   }
   return texture
 }
 
-export function drawMinimapBase(width: number, height: number) {
+export function drawMinimapBase(width: number, height: number, map: MapId) {
   const texture = canvas(width, height)
   const pen = texture.getContext('2d')!
-  pen.fillStyle = '#202a20'
+  const { size, exits } = MAPS[map]
+  pen.fillStyle = map === FIELD_MAP ? '#202a20' : '#222823'
   pen.fillRect(0, 0, width, height)
-  for (let y = 0; y < MAP_SIZE; y++) {
-    for (let x = 0; x < MAP_SIZE; x++) {
-      const tile = getTile({ x, y })!
-      const p = minimapPoint({ x, y }, width, height)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const tile = getTile({ x, y }, map)!
+      const p = minimapPoint({ x, y }, width, height, map)
       pen.fillStyle = tile.safe ? '#a69766' : tile.feature === 'cedar' ? '#526146'
         : tile.ground === 'water' ? '#426460' : tile.ground === 'mire' ? '#846853'
-        : tile.ground === 'path' ? '#8e7d53' : '#394a36'
+        : tile.ground === 'path' ? '#8e7d53' : map === FIELD_MAP ? '#394a36'
+        : tile.feature === 'wall' ? '#282b2a' : tile.feature === 'torch' ? '#93805e' : '#565951'
       pen.fillRect(p.x - 1, p.y - 1, 2, 2)
     }
   }
+  for (const exit of exits) {
+    const p = minimapPoint(exit.at, width, height, map)
+    diamond(pen, '#85c2bb', p.x, p.y, 3, 3, '#2c4a40')
+  }
   return texture
 }
 
-export function minimapPoint(point: Point, width: number, height: number): Point {
-  return { x: width / 2 + (point.x - point.y) * width / 135,
-    y: height / 2 + (point.x + point.y - MAP_SIZE + 1) * height / 138 }
+export function minimapPoint(point: Point, width: number, height: number, map: MapId): Point {
+  const { size } = MAPS[map]
+  return { x: width / 2 + (point.x - point.y) * width / (size * 2 + 7),
+    y: height / 2 + (point.x + point.y - size + 1) * height / (size * 2 + 10) }
 }

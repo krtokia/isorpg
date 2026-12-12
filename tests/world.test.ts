@@ -23,17 +23,17 @@ describe('전투 수치', () => {
     expect([deathXpLoss(0), deathXpLoss(1), deathXpLoss(25)]).toEqual([0, 1, 3])
   })
 
-  it('금화와 물약 또는 무기를 굴리고 기사는 전용 무기를 떨어뜨린다', () => {
-    expect(rollLoot('mossling', () => .9)).toEqual([
-      { kind: 'gold', amount: 5 }, { kind: 'item', item: 'emberTonic', amount: 1 },
-    ])
-    expect(rollLoot('mossling', () => .1)[1]).toMatchObject({ item: 'bronzeSplinter' })
-    expect(rollLoot('cinderKnight', () => .99)[1]).toMatchObject({ item: 'duskBrand' })
+  it('금화는 확정이며 약수·무기·보스 전용 무기는 각 확률로 굴린다', () => {
+    expect(rollLoot('mossling', () => .9)).toEqual([{ kind: 'gold', amount: 10 }])
+    expect(rollLoot('mossling', () => .2)[1]).toEqual({ kind: 'item', item: 'emberTonic', amount: 1 })
+    const rolls = [.9, .05, .9, .9]
+    expect(rollLoot('mossling', () => rolls.shift()!)[1]).toMatchObject({ item: 'bronzeSplinter' })
+    expect(rollLoot('cinderKnight', () => .3)[1]).toMatchObject({ item: 'duskBrand' })
   })
 })
 
 function defeated() {
-  const world = new World(() => .5)
+  const world = new World(() => .2)
   const first = world.addPlayer('사냥꾼', { ...freshProgress(), xp: 18, tile: { x: 40, y: 32 } })
   world.tick(100)
   const monster = world.state(first)!.monsters[0]

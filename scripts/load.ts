@@ -3,12 +3,26 @@ import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
+import { maxHp } from '../shared/src/content.js'
+import { isWalkable, MAPS } from '../shared/src/map.js'
+import type { MapId, Point } from '../shared/src/map.js'
+import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
 import type { TickMetrics } from '../server/src/server.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
 const botCount = 20
 const duration = 60_000
+const spawns: Record<MapId, Point[]> = {
+  field: [{ x: 39, y: 32 }, { x: 46, y: 32 }, { x: 45, y: 40 }, { x: 50, y: 40 }],
+  hollow: [{ x: 8, y: 7 }, { x: 18, y: 10 }, { x: 27, y: 17 }, { x: 33, y: 31 }],
+  vault: [{ x: 8, y: 7 }, { x: 17, y: 11 }, { x: 26, y: 24 }, { x: 32, y: 30 }],
+}
+
+function scenario(index: number) {
+  const map: MapId = index < 12 ? 'field' : index < 16 ? 'hollow' : 'vault'
+  return { map, tile: spawns[map][index % 4], auto: index % 2 === 0, name: `부하${index + 1}` }
+}
 
 function percentile(values: number[], quantile: number) {
   const sorted = [...values].sort((a, b) => a - b)
@@ -48,10 +62,23 @@ async function measureServer() {
 async function runBots() {
   mkdirSync('.scratch', { recursive: true })
   const data = mkdtempSync(resolve('.scratch/load-'))
+  const store = new ProgressStore(data)
+  for (let index = 0; index < botCount; index++) {
+    const { name, map, tile } = scenario(index)
+    const level = map === 'vault' ? 45 : map === 'hollow' ? 25 : 9
+    store.write(name, { ...freshProgress(), map, tile, level, hp: maxHp(level),
+      gear: [{ id: 1, item: 'basaltMantle', level: 35 }, { id: 2, item: 'sootSaber', level: 1 }],
+      equipped: { armor: 1, weapon: 2 }, nextGearId: 3,
+      autoSettings: { ...freshProgress().autoSettings, pickup: 'gold' },
+      inventory: { emberTonic: 40, pinewind: 2, flintPulse: 2 },
+    })
+  }
   const worker = fork(import.meta.filename, ['--server', data], { execArgv: ['--import', 'tsx'] })
   const sockets: WebSocket[] = []
   const timers: NodeJS.Timeout[] = []
   let states = 0
+  let autoStates = 0
+  const observedMaps = new Map<number, MapId>()
   try {
     const port = await Promise.race([
       once(worker, 'message').then(([message]) => Number(message)),
@@ -63,28 +90,35 @@ async function runBots() {
       let state: Extract<ServerMessage, { type: 'state' }> | undefined
       let id = ''
       let turns = 0
+      const { tile, auto, name } = scenario(index)
       const send = (message: ClientMessage) => {
         if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
       }
-      socket.once('open', () => send({ type: 'join', name: `부하${index + 1}` }))
+      socket.once('open', () => send({ type: 'join', name }))
       socket.on('error', reject)
       socket.on('message', data => {
         const message: ServerMessage = JSON.parse(data.toString())
         if (message.type === 'welcome') {
           id = message.id
+          if (auto) send({ type: 'autoToggle' })
           joined()
         } else if (message.type === 'state') {
           states++
+          if (message.self.auto.action) autoStates++
+          observedMaps.set(index, message.map)
           state = message
         }
       })
       const act = () => {
         const player = state?.players.find(candidate => candidate.id === id)
-        if (!player || !state) return
+        if (auto || !player || !state) return
         turns++
         if (player.hp < player.maxHp * .45) send({ type: 'use', item: 'emberTonic' })
         if (turns % 6 === 0) {
-          send({ type: 'move', x: 37 + (index + turns) % 9, y: 32 + index % 2 })
+          const target = { x: tile.x + (index + turns) % 5 - 2, y: tile.y + turns % 3 - 1 }
+          if (isWalkable(target, state.map) && !MAPS[state.map].exits.some(exit => exit.at.x === target.x && exit.at.y === target.y)) {
+            send({ type: 'move', ...target })
+          }
         } else if (state.drops.length && turns % 3 === 0) {
           send({ type: 'pickup', id: state.drops[(turns + index) % state.drops.length].id })
         } else {
@@ -103,7 +137,10 @@ async function runBots() {
     const [metrics] = await once(worker, 'message')
     const connected = sockets.filter(socket => socket.readyState === WebSocket.OPEN).length
     if (connected !== botCount) throw new Error(`부하 중 연결 종료: ${connected}/${botCount}`)
-    console.log(JSON.stringify({ bots: connected, snapshots: states, ...metrics }, null, 2))
+    const maps = { field: 0, hollow: 0, vault: 0 }
+    for (const map of observedMaps.values()) maps[map]++
+    if (!maps.hollow || !maps.vault || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
+    console.log(JSON.stringify({ bots: connected, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
   } finally {
     for (const timer of timers) clearTimeout(timer)
     for (const socket of sockets) socket.terminate()

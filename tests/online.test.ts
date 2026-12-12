@@ -5,8 +5,9 @@ import WebSocket from 'ws'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startServer } from '../server/src/server.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
-import { ITEMS } from '../shared/src/content.js'
-import { SPAWN } from '../shared/src/map.js'
+import { DEFAULT_AUTO } from '../shared/src/auto.js'
+import { ITEMS, maxHp, monsterStats } from '../shared/src/content.js'
+import { MAPS, SPAWN } from '../shared/src/map.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
@@ -76,7 +77,7 @@ describe('실제 WebSocket 서버', () => {
   beforeEach(async () => {
     await mkdir('.scratch', { recursive: true })
     dataDir = await mkdtemp(resolve('.scratch/integration-'))
-    server = await startServer({ port: 0, dataDir })
+    server = await startServer({ port: 0, dataDir, random: () => .2 })
   })
 
   afterEach(async () => {
@@ -250,4 +251,89 @@ describe('실제 WebSocket 서버', () => {
     }
     expect(rejoined.player().hasted).toBe(true)
   }, 20_000)
+
+  it('서버 자동사냥으로 여러 마리를 잡고 금화를 주운 뒤 약수 사용과 귀환·직접 클릭 정지를 처리한다', async () => {
+    const name = '자동숲검객'
+    const store = new ProgressStore(dataDir)
+    store.write(name, { ...freshProgress(), level: 4, hp: maxHp(4),
+      tile: { x: 40, y: 32 }, inventory: { emberTonic: 1, pinewind: 1, homeSeal: 1 } })
+    const bot = await new Bot(server.port).join(name)
+    const settings = { ...DEFAULT_AUTO, radius: 11, pickup: 'gold' as const, healHp: 1, returnHp: 1 }
+    bot.send({ type: 'autoSettings', settings })
+    bot.send({ type: 'autoToggle' })
+    const hunting = await bot.until(state => state.self.auto.action === 'attack' && !!state.self.buffs.wind, '서버 공격 및 가속')
+    await bot.until(state => state.self.gold >= 20, '두 마리 이상 처치 후 금화 줍기', 14_000)
+    const kills = new Set(bot.snapshots.flatMap(state => state.events.filter(event => event.kind === 'death').map(event => event.target)))
+    expect(kills.size).toBeGreaterThanOrEqual(2)
+    expect(bot.state!.self.inventory.emberTonic).toBe(1)
+    expect(bot.state!.drops.some(drop => drop.kind === 'item')).toBe(true)
+    expect(hunting.self.inventory.pinewind).toBeUndefined()
+
+    const emergency = { ...settings, healHp: 100, returnHp: 99 }
+    bot.send({ type: 'autoSettings', settings: emergency })
+    const healed = await bot.until(state => state.events.some(event => event.kind === 'heal' && event.target === bot.id), 'HP 감소 후 자동 약수')
+    expect(healed.self.inventory.emberTonic).toBeUndefined()
+    const casting = await bot.until(state => state.self.auto.action === 'return' && bot.player(state).casting, '약수 소진 후 자동 귀환')
+    expect(casting.self.inventory.homeSeal).toBe(1)
+    const returned = await bot.until(state => state.events.some(event => event.kind === 'return' && event.target === bot.id), '자동 귀환 완료')
+    expect(bot.player(returned)).toMatchObject(SPAWN)
+    expect(returned.self.auto.action).toBeNull()
+    expect(returned.self.inventory.homeSeal).toBeUndefined()
+
+    bot.send({ type: 'autoSettings', settings: { ...settings, haste: false } })
+    bot.send({ type: 'autoToggle' })
+    await bot.until(state => state.self.auto.action === 'search', '수동 정지 시험 시작')
+    bot.send({ type: 'move', x: 32, y: 32 })
+    await bot.until(state => state.self.auto.action === null && bot.player(state).x === 32 && bot.player(state).y === 32, '직접 클릭 후 정지 및 이동')
+    bot.send({ type: 'autoToggle' })
+    await bot.until(state => state.self.auto.action !== null, '연결 종료 전 자동 켜기')
+    await bot.close()
+    const saved = store.read(name)
+    await new Promise(ready => setTimeout(ready, 1300))
+    expect(store.read(name)).toEqual(saved)
+    const rejoined = await new Bot(server.port).join(name)
+    expect(rejoined.state!.self.auto).toMatchObject({ action: null, settings: { ...settings, haste: false } })
+    expect(rejoined.player()).toMatchObject(saved.tile)
+  }, 30_000)
+
+  it('던전의 입구와 층별 계단을 이용하고, 맵별 스냅샷과 귀환을 확인한다', async () => {
+    const store = new ProgressStore(dataDir)
+    const name = '굴길조사단'
+    store.write(name, { ...freshProgress(), level: 36, hp: maxHp(36), tile: MAPS.hollow.exits[0].arrival,
+      gear: [{ id: 1, item: 'basaltMantle', level: 30 }], equipped: { weapon: null, armor: 1 }, nextGearId: 2,
+      inventory: { emberTonic: 10, homeSeal: 1, pinewind: 1 }, })
+    const [explorer, witness] = await Promise.all([
+      new Bot(server.port).join(name), new Bot(server.port).join('숲길목격자'),
+    ])
+    await witness.until(state => state.players.some(player => player.id === explorer.id), '지상에서 같은 맵')
+    const fieldIds = new Set(witness.state!.monsters.map(actor => actor.id))
+    explorer.send({ type: 'move', ...MAPS.field.exits[0].at })
+    const first = await explorer.until(state => state.map === 'hollow', '던전 1층 도착')
+    expect(first.monsters.every(monster => !fieldIds.has(monster.id))).toBe(true)
+    expect(first.players.map(player => player.id)).toEqual([explorer.id])
+    expect(first.monsters.find(monster => monster.kind === 'sootMoss')!.maxHp).toBe(monsterStats('sootMoss', 'hollow').hp)
+    await witness.until(state => !state.players.some(player => player.id === explorer.id), '지상에 있는 봇은 던전 봇을 수신하지 않음')
+    expect(witness.state!.monsters.every(monster => fieldIds.has(monster.id))).toBe(true)
+
+    explorer.send({ type: 'autoToggle' })
+    await explorer.until(state => state.self.gold >= 20 && state.map === 'hollow', '던전 1층 자동 공격과 금화 줍기')
+    const dungeonDrops = new Set(explorer.snapshots.flatMap(state => state.drops.map(drop => drop.id)))
+    expect(dungeonDrops.size).toBeGreaterThan(0)
+    expect(witness.snapshots.every(state => state.drops.every(drop => !dungeonDrops.has(drop.id)))).toBe(true)
+    expect(witness.snapshots.every(state => state.events.every(event => event.target !== explorer.id))).toBe(true)
+    explorer.send({ type: 'move', ...MAPS.hollow.exits[1].at })
+    const second = await explorer.until(state => state.map === 'vault', '던전 2층 도착', 20_000)
+    expect(second.self.auto.action).toBeNull()
+    expect(second.drops).toEqual([])
+    expect(second.monsters.find(monster => monster.kind === 'vaultKnight')!.maxHp).toBe(740)
+    await explorer.close()
+    const rejoined = await new Bot(server.port).join(name)
+    expect(rejoined.state!.map).toBe('vault')
+    rejoined.send({ type: 'use', item: 'homeSeal' })
+    const returned = await rejoined.until(state => state.map === 'field', '던전에서 솔등 마을로 귀환')
+    expect(rejoined.player(returned)).toMatchObject(SPAWN)
+    expect(returned.players.some(player => player.id === witness.id)).toBe(true)
+    expect(returned.self.inventory.homeSeal).toBeUndefined()
+  }, 35_000)
+
 })
