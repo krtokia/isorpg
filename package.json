@@ -10,7 +10,8 @@
     "start": "node dist/server/src/main.js",
     "test": "vitest run",
     "screens": "tsx scripts/screens.ts",
-    "load": "tsx scripts/load.ts"
+    "load": "tsx scripts/load.ts",
+    "balance": "tsx scripts/balance.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -1,8 +1,10 @@
+import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
+import type { SkillId } from '../../shared/src/skills.js'
 import {
   BAG_SLOTS, BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, gearPower, isGear,
   ITEM_IDS, ITEMS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
-import type { ConsumableId, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
+import type { Binding, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
 import { MERCHANT } from '../../shared/src/map.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
 import { drawIcon } from './render/actors.js'
@@ -11,13 +13,17 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T
 }
 
-function icon(item: ItemId, size = 32) {
+function icon(item: ItemId | SkillId, size = 32) {
   const picture = document.createElement('canvas')
   picture.width = size
   picture.height = size
   picture.setAttribute('aria-hidden', 'true')
-  drawIcon(picture, ITEMS[item].icon)
+  drawIcon(picture, isSkill(item) ? item : ITEMS[item].icon)
   return picture
+}
+
+function bindingName(id: Binding) {
+  return isSkill(id) ? SKILLS[id].name : ITEMS[id].name
 }
 
 function button(label: string, action: () => void, accessibleLabel?: string) {
@@ -32,6 +38,11 @@ function button(label: string, action: () => void, accessibleLabel?: string) {
 function description(item: ItemId): string {
   const spec = ITEMS[item]
   switch (spec.kind) {
+    case 'book': {
+      const art = SKILLS[spec.skill]
+      return `${JOBS[art.job].name} · Lv.${art.level} · ${skillDescription(spec.skill)}`
+    }
+    case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
     case 'return': return '솔등 마을로 귀환'
     case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '몸통 방어구 강화'
@@ -44,7 +55,7 @@ function description(item: ItemId): string {
   }
 }
 
-function itemRow(item: ItemId, title: string, detail: string, ...actions: HTMLButtonElement[]) {
+function itemRow(item: ItemId | SkillId, title: string, detail: string, ...actions: HTMLButtonElement[]) {
   const row = document.createElement('li')
   row.className = 'item'
   const text = document.createElement('div')
@@ -75,6 +86,10 @@ export class ItemsUi {
   private shopKey = ''
   private shopTab: 'buy' | 'sell' = 'buy'
   private shopClosing = false
+  private skillDialog = element<HTMLDialogElement>('skill-dialog')
+  private skillsKey = ''
+  private job: PlayerView['job'] = 'keeper'
+  private level = 1
   private inventory = element('inventory')
   private shop = element('shop')
   private dialog = element<HTMLDialogElement>('selection')
@@ -109,22 +124,25 @@ export class ItemsUi {
       if (this.self?.quickbar[slot]) this.send({ type: 'quickBind', slot, item: null })
     })
     element('quickbar').append(control)
-    return { control, picture, count, cooldown, item: undefined as ConsumableId | null | undefined }
+    return { control, picture, count, cooldown, item: undefined as Binding | null | undefined }
   })
-  private buffBadges = BUFF_ITEMS.map(item => {
-    const spec = ITEMS[item]
+  private buffBadges = ([...BUFF_ITEMS, 'kilnHide', 'ashLens'] as const).map(item => {
+    const skill = isSkill(item) ? item : undefined
+    const buff = isSkill(item) ? undefined : ITEMS[item].buff
     const badge = document.createElement('div')
     badge.className = 'buff'
     badge.hidden = true
     badge.setAttribute('role', 'img')
-    badge.title = `${spec.name} · ${description(item)}`
+    const name = bindingName(item)
+    badge.title = name
     const time = document.createElement('span')
     badge.append(icon(item, 22), time)
     element('buffs').append(badge)
-    return { badge, buff: spec.buff, time, name: spec.name }
+    return { badge, buff, skill, time, name }
   })
 
-  constructor(private send: (message: ClientMessage) => void) {
+  constructor(private send: (message: ClientMessage) => void, private aim: (slot: number, id: SkillId) => void) {
+    element('skills-toggle').addEventListener('click', () => this.openSkills())
     element('shop-name').textContent = MERCHANT.name
     element('inventory-toggle').addEventListener('click', () => this.togglePack())
     element('inventory-close').addEventListener('click', () => this.setPack(false))
@@ -135,6 +153,20 @@ export class ItemsUi {
 
   update(self: SelfView, player: PlayerView) {
     this.self = self
+    this.job = player.job
+    this.level = player.level
+    const skillsKey = JSON.stringify([player.job, self.skills])
+    if (skillsKey !== this.skillsKey) {
+      this.skillsKey = skillsKey
+      element('skill-job').textContent = JOBS[player.job].name
+      element('skills-empty').hidden = self.skills.length > 0
+      element('skills-list').replaceChildren(...self.skills.map(id => {
+        const spec = SKILLS[id]
+        const range = spec.target === 'self' ? '자신' : `${spec.target === 'ground' ? '바닥' : '몬스터'} ${spec.range}칸`
+        return itemRow(id, spec.name, `${skillDescription(id)}\n${range} · MP ${spec.mp} · 시전 ${spec.cast / 1000}초 · 재사용 ${spec.cooldown / 1000}초`,
+          button('퀵바 등록', () => this.chooseSlot(id), `${spec.name} 퀵바 등록`))
+      }))
+    }
     const key = JSON.stringify([self.gold, self.inventory, self.gear, self.equipped, self.attack, self.defense])
     if (key !== this.packKey) {
       this.packKey = key
@@ -142,30 +174,32 @@ export class ItemsUi {
     }
     for (const [slot, view] of this.quickbar.entries()) {
       const item = self.quickbar[slot]
-      const count = item ? self.inventory[item] ?? 0 : 0
+      const skill = isSkill(item) ? SKILLS[item] : undefined
+      const count = item && !isSkill(item) ? self.inventory[item] ?? 0 : 0
       const cooldown = item ? self.cooldowns[item] ?? 0 : 0
       if (item !== view.item) {
         view.item = item
-        if (item) drawIcon(view.picture, ITEMS[item].icon)
+        if (item) drawIcon(view.picture, isSkill(item) ? item : ITEMS[item].icon)
         else view.picture.getContext('2d')!.clearRect(0, 0, view.picture.width, view.picture.height)
-        const label = item ? `${QUICKBAR_KEYS[slot]}번 · ${ITEMS[item].name}` : `${QUICKBAR_KEYS[slot]}번 · 빈 칸`
+        const label = item ? `${QUICKBAR_KEYS[slot]}번 · ${bindingName(item)}` : `${QUICKBAR_KEYS[slot]}번 · 빈 칸`
         view.control.title = label
         view.control.setAttribute('aria-label', label)
       }
-      view.count.textContent = item ? String(count) : ''
+      view.count.textContent = skill ? '' : item ? String(count) : ''
       view.cooldown.textContent = cooldown ? `${(Math.ceil(cooldown / 100) / 10).toFixed(1)}초` : ''
       if (item) view.control.setAttribute('aria-description',
-        cooldown ? `${count}개 · 재사용까지 ${view.cooldown.textContent}` : `${count}개`)
+        [skill ? `MP ${skill.mp}` : `${count}개`, cooldown ? `재사용까지 ${view.cooldown.textContent}` : ''].join(' '))
       else view.control.removeAttribute('aria-description')
-      view.control.classList.toggle('depleted', !count)
+      const available = skill ? self.mp >= skill.mp : count > 0
+      view.control.classList.toggle('depleted', !available)
       view.control.classList.toggle('cooling', cooldown > 0)
-      const usable = count > 0 && cooldown <= 0
+      const usable = available && cooldown <= 0
         && !(item === 'emberTonic' && player.hp === player.maxHp)
       view.control.setAttribute('aria-disabled', String(!usable))
     }
     let hasBuff = false
-    for (const { buff, badge, time, name } of this.buffBadges) {
-      const remaining = self.buffs[buff] ?? 0
+    for (const { buff, skill, badge, time, name } of this.buffBadges) {
+      const remaining = (buff ? self.buffs[buff] : self.wards[skill!]) ?? 0
       hasBuff ||= remaining > 0
       badge.hidden = remaining <= 0
       badge.classList.toggle('expiring', remaining > 0 && remaining <= BUFF_WARNING_MS)
@@ -188,11 +222,18 @@ export class ItemsUi {
   }
 
   quickUse(slot: number) {
-    if (this.quickbar[slot]?.control.getAttribute('aria-disabled') === 'false') this.send({ type: 'quickUse', slot })
+    if (this.quickbar[slot]?.control.getAttribute('aria-disabled') !== 'false') return
+    const id = this.self?.quickbar[slot]
+    if (isSkill(id)) this.aim(slot, id)
+    else this.send({ type: 'quickUse', slot })
   }
 
   feedback(text: string) {
     if (!this.shop.hidden) element('shop-feedback').textContent = text
+  }
+
+  openSkills() {
+    if (!this.skillDialog.open) this.skillDialog.showModal()
   }
 
   togglePack() {
@@ -209,6 +250,8 @@ export class ItemsUi {
 
   reset() {
     this.self = undefined
+    this.skillDialog.close()
+    this.skillsKey = ''
     this.packKey = this.shopKey = ''
     this.shopClosing = false
     this.shop.hidden = true
@@ -252,11 +295,11 @@ export class ItemsUi {
     else this.dialog.querySelector('button')?.focus()
   }
 
-  private chooseSlot(item: ConsumableId) {
+  private chooseSlot(item: Binding) {
     const slots = this.self?.quickbar ?? []
-    this.showChoice('퀵바 등록', ITEMS[item].name, slots.map((present, slot) => {
+    this.showChoice('퀵바 등록', bindingName(item), slots.map((present, slot) => {
       const key = QUICKBAR_KEYS[slot]
-      const label = present === item ? '등록 해제' : present ? ITEMS[present].name : '빈 칸'
+      const label = present === item ? '등록 해제' : present ? bindingName(present) : '빈 칸'
       return button(`${key}번 · ${label}`, () => {
         this.send({ type: 'quickBind', slot, item: present === item ? null : item })
         this.dialog.close()
@@ -282,9 +325,10 @@ export class ItemsUi {
       const count = self.inventory[item] ?? 0
       if (isGear(item) || !count) continue
       const spec = ITEMS[item]
-      const use = button('사용', () => this.send({ type: 'use', item }), `${spec.name} 사용`)
+      const verb = spec.kind === 'book' ? '익히기' : '사용'
+      const use = button(verb, () => this.send({ type: 'use', item }), `${spec.name} ${verb}`)
       const bind = button('퀵바 등록', () => this.chooseSlot(item), `${spec.name} 퀵바 등록`)
-      const row = itemRow(item, `${spec.name} × ${count}`, description(item), use, bind)
+      const row = itemRow(item, `${spec.name} × ${count}`, description(item), use, ...(spec.kind === 'book' ? [] : [bind]))
       row.draggable = true
       row.addEventListener('dragstart', event => {
         if (!event.dataTransfer) return
@@ -320,15 +364,23 @@ export class ItemsUi {
 
   private renderShop(self: SelfView) {
     element('shop-gold').textContent = String(self.gold)
-    const key = this.shopTab === 'buy' ? 'buy' : JSON.stringify([self.inventory, self.gear, self.equipped])
+    const key = this.shopTab === 'buy' ? JSON.stringify([this.job, this.level, self.skills, self.inventory]) : JSON.stringify([self.inventory, self.gear, self.equipped])
     if (this.shopKey === key) return
     this.shopKey = key
     const rows = []
     for (const item of ITEM_IDS) {
       const spec = ITEMS[item]
       if (this.shopTab === 'buy' && spec.buy !== null) {
-        rows.push(itemRow(item, spec.name, description(item),
-          button(`${spec.buy} 금화`, () => this.send({ type: 'buy', item }), `${spec.name} 구매`)))
+        const buy = button(`${spec.buy} 금화`, () => this.send({ type: 'buy', item }), `${spec.name} 구매`)
+        if (spec.kind === 'book') {
+          const art = SKILLS[spec.skill]
+          if (art.job !== this.job) continue
+          const learned = self.skills.includes(spec.skill)
+          buy.disabled = this.level < art.level || learned || !!self.inventory[item]
+          if (learned) buy.textContent = '익힘'
+          else if (self.inventory[item]) buy.textContent = '보유'
+        }
+        rows.push(itemRow(item, spec.name, description(item), buy))
       } else if (this.shopTab === 'sell' && !isGear(item) && self.inventory[item]) {
         rows.push(itemRow(item, `${spec.name} × ${self.inventory[item]}`, description(item),
           button(`${spec.sell} 금화`, () => this.send({ type: 'sell', item }), `${spec.name} 판매`)))

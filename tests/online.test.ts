@@ -7,7 +7,7 @@ import { startServer } from '../server/src/server.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { DEFAULT_AUTO } from '../shared/src/auto.js'
 import { ITEMS, maxHp, monsterStats } from '../shared/src/content.js'
-import { MAPS, SPAWN } from '../shared/src/map.js'
+import { distance, MAPS, SPAWN } from '../shared/src/map.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
@@ -43,9 +43,13 @@ class Bot {
     })
   }
 
-  async join(name: string) {
+  async join(name: string, job?: 'keeper' | 'weaver') {
     await once(this.socket, 'open')
-    this.send({ type: 'join', name })
+    if (job) {
+      this.send({ type: 'join', name, chooseJob: true })
+      await eventually(() => this.messages.find(m => m.type === 'chooseJob'), '새 직업 선택 요청')
+    }
+    this.send({ type: 'join', name, job })
     await this.until(state => state.players.some(player => player.id === this.id), '첫 스냅샷')
     return this
   }
@@ -137,6 +141,65 @@ describe('실제 WebSocket 서버', () => {
     expect(returned.state!.players.find(player => player.id === returned.id)).toMatchObject({ x: tile.x, y: tile.y })
     expect(returnedHunter.state!.self.xp).toBe(hunterXp)
   }, 30_000)
+
+  it('새 술사가 책을 사서 익혀 퀵바로 처치하고 같은 맵에서 이펙트를 공유하며 재접속한다', async () => {
+    const mage = await new Bot(server.port).join('재실손님', 'weaver')
+    const observer = await new Bot(server.port).join('마을목격자')
+    const store = new ProgressStore(dataDir)
+    store.write('동굴목격자', { ...freshProgress(), map: 'hollow', tile: { x: 5, y: 7 } })
+    const remote = await new Bot(server.port).join('동굴목격자')
+    expect(mage.player()).toMatchObject({ job: 'weaver', maxHp: 38 })
+    mage.send({ type: 'shopOpen' })
+    await mage.until(s => s.self.shop, '상점 열기')
+    mage.send({ type: 'buy', item: 'book_spindle' })
+    await mage.until(s => s.self.inventory.book_spindle === 1, '첫 술법서 구매')
+    mage.send({ type: 'use', item: 'book_spindle' })
+    mage.send({ type: 'quickBind', item: 'spindle', slot: 9 })
+    await mage.until(s => s.self.quickbar[9] === 'spindle', '익힌 기술 등록')
+    mage.send({ type: 'move', x: 39, y: 32 })
+    const arrived = await mage.until(s => mage.player(s).x === 39 && mage.player(s).y === 32, '사냥터 도착')
+    const mob = arrived.monsters.filter(m => m.kind === 'mossling')
+      .sort((a, b) => distance(a, mage.player()) - distance(b, mage.player()))[0]
+    const cast = () => mage.send({ type: 'quickUse', slot: 9, id: mob.id })
+    cast()
+    await mage.until(s => !!s.self.cooldowns.spindle, '첫 발 명중')
+    await mage.until(s => !s.self.cooldowns.spindle, '재사용 준비')
+    cast()
+    const won = await mage.until(s => s.events.some(e => e.kind === 'death' && e.target === mob.id), '기술로 처치')
+    expect(won.events).toContainEqual(expect.objectContaining({ kind: 'skill', skill: 'spindle', caster: mage.id, target: mob.id }))
+    expect(won.self.xp).toBeGreaterThan(0)
+    const seen = observer.snapshots.flatMap(s => s.events)
+    expect(seen).toContainEqual(expect.objectContaining({ kind: 'skill', skill: 'spindle', caster: mage.id }))
+    expect(remote.snapshots.flatMap(s => s.events).some(e => e.kind === 'skill' && e.caster === mage.id)).toBe(false)
+
+    const settings = { ...DEFAULT_AUTO, priority: ['spindle' as const], mpFloor: 0 }
+    mage.send({ type: 'autoSettings', settings })
+    mage.send({ type: 'autoToggle' })
+    await mage.until(s => !!s.self.auto.action && s.events.some(e => e.kind === 'skill' && e.skill === 'spindle' && e.caster === mage.id),
+      '술사 자동 공격 기술')
+    await mage.close()
+    const saved = store.read('재실손님')
+    const back = await new Bot(server.port).join('재실손님')
+    expect(back.player().job).toBe('weaver')
+    expect(back.state!.self).toMatchObject({ skills: ['spindle'], mp: saved.mp, quickbar: saved.quickbar,
+      auto: { action: null, settings } })
+    expect(back.state!.self.cooldowns.spindle).toBeGreaterThan(0)
+  }, 25_000)
+
+  it('숯등지기의 범위 기술 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
+    const store = new ProgressStore(dataDir)
+    store.write('화덕손님', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })
+    const bot = await new Bot(server.port).join('화덕손님')
+    bot.send({ type: 'quickBind', slot: 1, item: 'kilnRing' })
+    bot.send({ type: 'quickUse', slot: 1 })
+    const state = await bot.until(s => s.events.some(e => e.kind === 'skill' && e.skill === 'kilnRing'), '화덕두름 시전')
+    const hits = state.events.filter(e => e.kind === 'hit' && e.attacker === bot.id)
+    expect(new Set(hits.map(e => e.target)).size).toBeGreaterThanOrEqual(2)
+    for (const hit of hits) {
+      const m = state.monsters.find(m => m.id === hit.target)
+      expect(!m || m.hp < m.maxHp).toBe(true)
+    }
+  })
 
   it('이름 충돌을 교체하고 잘못된 의도·크기·빈도 제한을 적용한다', async () => {
     const first = await new Bot(server.port).join('Cedar')

@@ -1,15 +1,18 @@
+import { beginCast, defense, finishCast, learnError, power, visibleEnemy } from './magic.js'
+import type { Aim } from './magic.js'
+import { isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
-  actionTimes, attackPower, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName, gearPower,
-  isGear, isScroll, ITEMS, MAP_COMBAT, maxHp, monsterStats, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
+  actionTimes, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
+  isGear, isScroll, ITEMS, MAP_COMBAT, maxHp, maxMp, monsterStats, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import type { AutoAction } from '../../shared/src/auto.js'
-import type { BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
+import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
 import {
   distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
 } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
-import { canStep, findPath, findPathToAny, neighbors } from '../../shared/src/path.js'
+import { canStep, findPath, findPathToAny, lineClear, neighbors } from '../../shared/src/path.js'
 import type { Walkable } from '../../shared/src/path.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../shared/src/protocol.js'
 import { arrive, position, stepTo } from './motion.js'
@@ -23,19 +26,21 @@ type Intent = { type: 'move'; path: Point[] }
   | { type: 'attack' | 'pickup'; id: string; target?: Point; path: Point[] }
   | { type: 'shopOpen'; target?: Point; path: Point[] }
 
-interface Player extends Omit<Progress, 'buffs'>, Motion {
+export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns'>, Motion {
   id: string
   name: string
   attackAt: number
   buffUntil: BuffTimes
-  cooldowns: Partial<Record<ConsumableId, number>>
+  regenAt: number
+  cast?: Aim & { until: number }
+  cooldowns: Partial<Record<Binding, number>>
   returnAt?: number
   shop: boolean
   intent?: Intent
   auto?: { center: Point; action: AutoAction; roamAt: number }
 }
 
-interface Monster extends Motion {
+export interface Monster extends Motion {
   id: string
   kind: MonsterKind
   spec: ReturnType<typeof monsterStats>
@@ -45,6 +50,8 @@ interface Monster extends Motion {
   roamAt: number
   respawnAt: number
   target?: string
+  stunnedUntil: number
+  slowedUntil: number
   returning: boolean
 }
 
@@ -74,7 +81,7 @@ function nextTo(from: Point, to: Point, walkable: Walkable): boolean {
   return samePoint(from, to) || canStep(from, to, walkable)
 }
 
-interface Area {
+export interface Area {
   players: Map<string, Player>
   monsters: Map<string, Monster>
   drops: Map<string, Drop>
@@ -100,7 +107,7 @@ export class World {
         const id = this.id('m')
         const spec = monsterStats(kind, map)
         area.monsters.set(id, {
-          id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false,
+          id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
           attackAt: 0, respawnAt: 0, roamAt: this.roamDelay(),
         })
       }
@@ -118,6 +125,7 @@ export class World {
 
   private changeMap(player: Player, map: MapId, tile: Point) {
     this.area(player.map).players.delete(player.id)
+    player.cast = undefined
     player.map = map
     player.tile = tile
     player.direction = 0
@@ -133,13 +141,18 @@ export class World {
     return prefix + ++this.number
   }
 
-  addPlayer(name: string, { buffs, ...progress }: Progress): string {
+  addPlayer(name: string, { buffs, wards, skillCooldowns, ...progress }: Progress): string {
     const id = this.id('p')
     const buffUntil: BuffTimes = {}
     for (const buff of Object.keys(buffs) as BuffId[]) buffUntil[buff] = this.now + buffs[buff]!
     const player: Player = {
       ...progress, ...restoreBag(progress), quickbar: [...progress.quickbar], autoSettings: { ...progress.autoSettings },
-      id, name, direction: 0, attackAt: 0, cooldowns: {}, buffUntil, shop: false,
+      id, name, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + MAGIC.regenMs,
+      skills: [...progress.skills], wards: {}, cooldowns: {},
+    }
+    for (const skill of player.skills) {
+      if (wards[skill]) player.wards[skill] = this.now + wards[skill]!
+      if (skillCooldowns[skill]) player.cooldowns[skill] = this.now + skillCooldowns[skill]!
     }
     this.players.set(id, player)
     this.area(player.map).players.set(id, player)
@@ -150,7 +163,13 @@ export class World {
     const player = this.players.get(id)
     if (!player) return
     const { level, xp, gold, inventory, gear, equipped, nextGearId, quickbar, buffUntil, map, autoSettings, tile, hp } = player
-    return { level, xp, gold, inventory: { ...inventory }, gear: gear.map(entry => ({ ...entry })),
+    const skillCooldowns: Progress['skillCooldowns'] = {}
+    for (const skill of player.skills) {
+      const ms = (player.cooldowns[skill] ?? 0) - this.now
+      if (ms > 0) skillCooldowns[skill] = Math.ceil(ms)
+    }
+    return { job: player.job, mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now), skillCooldowns,
+      level, xp, gold, inventory: { ...inventory }, gear: gear.map(entry => ({ ...entry })),
       equipped: { ...equipped }, nextGearId, quickbar: [...quickbar], buffs: activeTimes(buffUntil, this.now),
       map, autoSettings: { ...autoSettings }, tile, hp }
   }
@@ -170,6 +189,7 @@ export class World {
     const area = this.area(player.map)
     switch (message.type) {
       case 'autoSettings': {
+        if (!message.settings.priority.every(id => player.skills.includes(id))) return notice('익힌 공격 기술을 선택하세요.')
         player.autoSettings = { ...message.settings }
         const auto = player.auto
         if (auto && auto.action !== 'return') {
@@ -179,6 +199,7 @@ export class World {
             return notice('현재 위치가 새 사냥 반경을 벗어나 자동사냥을 멈췄습니다.')
           }
           player.intent = undefined
+          player.cast = undefined
           auto.action = 'search'
         }
         break
@@ -194,6 +215,7 @@ export class World {
         break
       case 'move': {
         this.stopAuto(player)
+        player.cast = undefined
         this.cancelReturn(player)
         player.shop = false
         if (player.intent?.type === 'shopOpen') player.intent = undefined
@@ -228,10 +250,16 @@ export class World {
         break
       case 'quickBind':
         if (message.slot >= 0 && message.slot < player.quickbar.length
-          && (message.item === null || player.inventory[message.item])) player.quickbar[message.slot] = message.item
+          && (isSkill(message.item) ? player.skills.includes(message.item) : message.item === null || player.inventory[message.item])) player.quickbar[message.slot] = message.item
         break
       case 'quickUse': {
         const item = player.quickbar[message.slot]
+        if (isSkill(item)) {
+          this.stopAuto(player)
+          const error = beginCast(player, { skill: item, id: message.id, point: message.point }, area, this.now)
+          if (error) return notice(error)
+          break
+        }
         if (item) return this.useManually(player, item)
         break
       }
@@ -255,6 +283,7 @@ export class World {
 
   private stopAuto(player: Player) {
     if (!player.auto) return
+    player.cast = undefined
     if (player.auto.action === 'return') this.cancelReturn(player)
     player.auto = undefined
     player.intent = undefined
@@ -283,18 +312,30 @@ export class World {
     if (!player.inventory[item] || this.now < (player.cooldowns[item] ?? 0)) return
     if (isScroll(item)) return { type: 'chooseEnhancement', scroll: item }
     const spec = ITEMS[item]
+    if (spec.kind === 'book') {
+      const error = learnError(player, spec.skill)
+      if (error) return notice(error)
+      consume(player, item)
+      player.skills.push(spec.skill)
+      return notice(`${SKILLS[spec.skill].name} 기술을 익혔습니다.`)
+    }
     if (spec.kind === 'return') {
       if (isSafe(player.tile, player.map)) return notice('이미 솔등 마을에 있습니다.')
       if (player.returnAt !== undefined) return
       player.intent = undefined
+      player.cast = undefined
       player.returnAt = this.now + RETURN_CAST_MS
       return
     }
     if (spec.kind === 'heal') {
-      const amount = Math.min(spec.heal, maxHp(player.level) - player.hp)
+      const amount = Math.min(spec.heal, maxHp(player.level, player.job) - player.hp)
       if (!amount) return
       player.hp += amount
       this.emit(player, { kind: 'heal', target: player.id, at: player.tile, amount })
+    } else if (spec.kind === 'mana') {
+      const amount = Math.min(spec.restore, maxMp(player.level, player.job) - player.mp)
+      if (!amount) return
+      player.mp += amount
     } else {
       player.buffUntil[spec.buff] = this.now + SPEED_BUFFS[spec.buff].duration
     }
@@ -333,6 +374,11 @@ export class World {
     if (!this.canTrade(player)) return notice('상인에게 다가가 상점을 여세요.')
     const spec = ITEMS[item]
     if (spec.buy === null) return notice('상점에서 판매하지 않는 물건입니다.')
+    if (spec.kind === 'book') {
+      const error = learnError(player, spec.skill)
+      if (error) return notice(error)
+      if (player.inventory[item]) return notice('이미 가방에 있는 책입니다.')
+    }
     if (player.gold < spec.buy) return notice('금화가 부족합니다.')
     if (!addToBag(player, item)) return notice('가방에 빈자리가 없거나 묶음이 가득 찼습니다.')
     player.gold -= spec.buy
@@ -374,16 +420,17 @@ export class World {
           const spec = weapon && ITEMS[weapon.item]
           const glow = weapon?.level ?? 0
           return {
-            ...position(player, now), id: player.id, name: player.name, level: player.level, direction: player.direction,
-            hp: player.hp, maxHp: maxHp(player.level),
-            hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: player.returnAt !== undefined,
+            ...position(player, now), id: player.id, name: player.name, job: player.job, level: player.level, direction: player.direction,
+            hp: player.hp, maxHp: maxHp(player.level, player.job),
+            ward: Object.keys(activeTimes(player.wards, now)).length > 0,
+            hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: player.returnAt !== undefined || !!player.cast,
             weapon: spec?.slot === 'weapon' ? spec.icon : null, armored: player.equipped.armor !== null,
             glow: glow >= 9 ? 2 : glow >= 7 ? 1 : 0,
           }
         }),
         monsters: [...area.monsters.values()].filter(monster => monster.hp > 0).map((monster): MonsterView => ({
           ...position(monster, now), id: monster.id, kind: monster.kind, direction: monster.direction,
-          hp: monster.hp, maxHp: monster.spec.hp,
+          stunned: monster.stunnedUntil > now, slowed: monster.slowedUntil > now, hp: monster.hp, maxHp: monster.spec.hp,
         })),
         drops: [...area.drops.values()].map(drop => drop.view),
       }
@@ -393,7 +440,6 @@ export class World {
   state(id: string): State | undefined {
     const player = this.players.get(id)
     if (!player) return
-    const armor = equippedGear(player, 'armor')
     const inventory = { ...player.inventory }
     for (const gear of player.gear) inventory[gear.item] = (inventory[gear.item] ?? 0) + 1
     const area = this.area(player.map)
@@ -407,8 +453,8 @@ export class World {
         xp: player.xp, nextXp: xpNeeded(player.level), gold: player.gold, inventory, bagSlots: bagSlots(player),
         gear: player.gear.map(gear => ({ ...gear })), equipped: { ...player.equipped }, quickbar: [...player.quickbar],
         buffs: activeTimes(player.buffUntil, this.now), cooldowns: activeTimes(player.cooldowns, this.now),
-        shop: this.canTrade(player), attack: attackPower(player.level, equippedGear(player, 'weapon')),
-        defense: armor ? gearPower(armor) : 0, safe: isSafe(player.tile, player.map),
+        mp: player.mp, maxMp: maxMp(player.level, player.job), skills: [...player.skills], wards: activeTimes(player.wards, this.now),
+        shop: this.canTrade(player), attack: power(player, this.now), defense: defense(player, this.now), safe: isSafe(player.tile, player.map),
         auto: { settings: { ...player.autoSettings }, action, target },
       },
     }
@@ -420,9 +466,23 @@ export class World {
   }
 
   private updatePlayer(player: Player) {
+    if (this.now >= player.regenAt) {
+      const idle = !player.intent && !player.step && !player.cast && !player.auto && this.now >= player.attackAt
+      const gain = isSafe(player.tile, player.map) ? MAGIC.townMp : idle ? MAGIC.idleMp : MAGIC.fieldMp
+      player.mp = Math.min(maxMp(player.level, player.job), player.mp + gain)
+      player.regenAt = this.now + MAGIC.regenMs
+    }
+    if (player.cast) {
+      if (this.now >= player.cast.until) {
+        const area = this.area(player.map)
+        finishCast(player, area, this.now, (mob, amount) => this.damageMonster(player, mob, area, amount))
+      }
+      return
+    }
     if (player.returnAt !== undefined) {
       if (isSafe(player.tile, player.map)) {
         this.stopAuto(player)
+        player.cast = undefined
         this.cancelReturn(player)
       } else if (this.now >= player.returnAt) {
         player.returnAt = undefined
@@ -449,7 +509,7 @@ export class World {
     if (player.auto) this.updateAuto(player, area, walking)
     const since = player.arrivedAt ?? this.now
     const intent = player.intent
-    if (!intent || player.step) return
+    if (!intent || player.step || player.cast) return
     const { stepMs } = actionTimes(player.buffUntil, since)
     if (intent.type === 'move') {
       const to = intent.path.shift()
@@ -469,7 +529,7 @@ export class World {
 
     const interaction = monster ? (point: Point) => walking(point) && isMonsterWalkable(point, player.map) : walking
     if ((!monster || interaction(player.tile)) && (!merchant || isSafe(player.tile, player.map))
-      && nextTo(player.tile, target, interaction)) {
+      && (monster ? visibleEnemy(player, target, JOBS[player.job].range) : nextTo(player.tile, target, interaction))) {
       if (merchant) {
         player.shop = true
         player.intent = undefined
@@ -503,7 +563,7 @@ export class World {
     const auto = player.auto!
     const settings = player.autoSettings
     // Quickbar slots refer to the same inventory stack used by the bag.
-    const supplies = autoSupplies(settings, player.hp, maxHp(player.level), !!player.inventory.emberTonic, bagSlots(player))
+    const supplies = autoSupplies(settings, player.hp, maxHp(player.level, player.job), !!player.inventory.emberTonic, bagSlots(player))
     if (supplies.stop) {
       this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: supplies.stop })
       if (!isSafe(player.tile, player.map)) this.use(player, 'homeSeal')
@@ -523,11 +583,25 @@ export class World {
     }
     if (player.step) return
 
+    const hasMana = player.mp * 100 >= maxMp(player.level, player.job) * settings.mpFloor
+    const ready = hasMana && player.attackAt <= this.now
+    if (ready) {
+      for (const skill of player.skills) {
+        const effect = SKILLS[skill].effect
+        const heal = effect.kind === 'heal' && player.hp * 100 < maxHp(player.level, player.job) * settings.skillHealHp
+        const ward = effect.kind === 'ward' && settings.maintainWard && (player.wards[skill] ?? 0) <= this.now
+        if ((heal || ward) && !beginCast(player, { skill }, area, this.now)) return
+      }
+    }
+
     const combatTile = (point: Point) => walking(point) && isMonsterWalkable(point, player.map)
     const intent = player.intent
     if (intent?.type === 'attack') {
       const target = area.monsters.get(intent.id)
-      if (target?.hp && combatTile(target.tile)) return
+      if (target?.hp && combatTile(target.tile)) {
+        this.autoCombat(player, target, area, combatTile, ready)
+        return
+      }
     }
 
     const drops = autoDrops([...area.drops.values()].map(drop => drop.view), player.tile, settings, walking)
@@ -542,11 +616,12 @@ export class World {
       return
     }
     for (const target of autoTargets(area.monsters.values(), player.tile, settings, combatTile)) {
-      const alreadyNear = combatTile(player.tile) && nextTo(player.tile, target.tile, combatTile)
+      const alreadyNear = combatTile(player.tile) && visibleEnemy(player, target.tile, JOBS[player.job].range)
       const path = alreadyNear ? [] : this.interactionPath(player.tile, target.tile, walking, combatTile, false)
       if (path === null) continue
       player.intent = { type: 'attack', id: target.id, target: target.tile, path }
       auto.action = 'attack'
+      this.autoCombat(player, target, area, combatTile, ready)
       return
     }
     auto.action = 'search'
@@ -557,12 +632,51 @@ export class World {
     auto.roamAt = this.now + 1200
   }
 
+  private autoCombat(player: Player, target: Monster, area: Area, walking: Walkable, ready: boolean) {
+    const gap = distance(player.tile, target.tile)
+    const settings = player.autoSettings
+    const retreat = (p: Point) => walking(p) && distance(p, target.home) <= target.spec.leash
+    const safety = (p: Point) => {
+      let closest = 5
+      for (const mob of area.monsters.values()) {
+        if (mob.hp) closest = Math.min(closest, distance(p, mob.step?.to ?? mob.tile))
+      }
+      return closest
+    }
+    if (ready && settings.blink && player.skills.includes('hemStep') && gap <= 2 && (player.cooldowns.hemStep ?? 0) <= this.now) {
+      const choices = neighbors(player.tile, retreat).map(offset => ({
+        x: player.tile.x + (offset.x - player.tile.x) * 3, y: player.tile.y + (offset.y - player.tile.y) * 3,
+      })).filter(p => retreat(p) && distance(p, target.tile) >= 3 && lineClear(player.tile, p, retreat))
+      choices.sort((a, b) => safety(b) - safety(a) || distance(a, target.home) - distance(b, target.home))
+      for (const p of choices) if (!beginCast(player, { skill: 'hemStep', point: p }, area, this.now)) return
+    }
+    if (ready) {
+      for (const skill of settings.priority) {
+        if (!beginCast(player, { skill, id: target.id }, area, this.now)) return
+      }
+    }
+    if (player.job === 'weaver' && gap <= 2 && player.attackAt > this.now) {
+      const next = neighbors(player.tile, retreat).filter(p => distance(p, target.tile) > gap)
+        .sort((a, b) => safety(b) - safety(a) || distance(a, player.auto!.center) - distance(b, player.auto!.center))[0]
+      if (next) {
+        stepTo(player, next, this.now, actionTimes(player.buffUntil, this.now).stepMs)
+        if (player.intent?.type === 'attack') player.intent.target = undefined
+      }
+    }
+  }
+
   private hitMonster(player: Player, monster: Monster, area: Area) {
     if (this.now < player.attackAt) return
     player.direction = facing(player.tile, monster.tile)
     player.attackAt = this.now + actionTimes(player.buffUntil, this.now).attackMs
-    const hit = rollDamage(attackPower(player.level, equippedGear(player, 'weapon')), this.random)
+    if (player.job === 'weaver') this.emit(player, { kind: 'skill', skill: 'bolt', caster: player.id,
+      target: monster.id, from: player.tile, at: monster.tile })
+    const hit = rollDamage(power(player, this.now), this.random)
     const damage = hit ? Math.max(1, hit - monster.spec.defense) : 0
+    this.damageMonster(player, monster, area, damage)
+  }
+
+  private damageMonster(player: Player, monster: Monster, area: Area, damage: number) {
     this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage })
     if (!damage) return
     monster.hp = Math.max(0, monster.hp - damage)
@@ -571,7 +685,8 @@ export class World {
     this.emit(player, { kind: 'death', target: monster.id, at: monster.tile })
     const progress = gainXp(player.level, player.xp, monster.spec.xp)
     if (player.level !== progress.level) {
-      player.hp = maxHp(progress.level)
+      player.hp = maxHp(progress.level, player.job)
+      player.mp = maxMp(progress.level, player.job)
       this.emit(player, { kind: 'level', target: player.id, at: player.tile })
     }
     Object.assign(player, progress)
@@ -603,13 +718,14 @@ export class World {
     const { spec } = monster
     if (!monster.hp) {
       if (this.now >= monster.respawnAt) Object.assign(monster, {
-        hp: spec.hp, tile: monster.home, step: undefined, target: undefined, returning: false,
+        hp: spec.hp, tile: monster.home, step: undefined, target: undefined, returning: false, stunnedUntil: 0, slowedUntil: 0,
         attackAt: this.now, roamAt: this.now + this.roamDelay(),
       })
       return
     }
     const since = monster.arrivedAt ?? this.now
-    if (monster.step) return
+    if (monster.step || monster.stunnedUntil > this.now) return
+    const stepMs = monster.slowedUntil > this.now ? spec.stepMs * MAGIC.slowFactor : spec.stepMs
     const withinLeash = (point: Point) => isMonsterWalkable(point, map) && distance(point, monster.home) <= spec.leash
     const target = monster.target ? area.players.get(monster.target) : undefined
     if (monster.target && (!target || !withinLeash(target.tile) || distance(monster.tile, target.tile) > spec.sight + 2)) {
@@ -623,7 +739,7 @@ export class World {
         monster.roamAt = this.now + this.roamDelay()
       } else {
         const to = findPath(monster.tile, monster.home, withinLeash)?.[0]
-        if (to) stepTo(monster, to, since, spec.stepMs)
+        if (to) stepTo(monster, to, since, stepMs)
       }
       return
     }
@@ -642,7 +758,7 @@ export class World {
       const to = findPathToAny(monster.tile, goals, withinLeash)?.[0]
       if (to) {
         monster.target = player.id
-        stepTo(monster, to, since, spec.stepMs)
+        stepTo(monster, to, since, stepMs)
         return
       }
     }
@@ -655,7 +771,7 @@ export class World {
     if (this.now >= monster.roamAt) {
       const choices = neighbors(monster.tile, point => isMonsterWalkable(point, map) && distance(point, monster.home) <= 2)
       const to = choices[Math.floor(choices.length * this.random())]
-      if (to) stepTo(monster, to, this.now, spec.stepMs)
+      if (to) stepTo(monster, to, this.now, stepMs)
       monster.roamAt = this.now + this.roamDelay()
     }
   }
@@ -666,14 +782,13 @@ export class World {
     const { spec } = monster
     monster.attackAt = this.now + spec.attackMs
     const hit = rollDamage(spec.attack, this.random)
-    const armor = equippedGear(player, 'armor')
-    const damage = hit ? Math.max(1, hit - (armor ? gearPower(armor) : 0)) : 0
+    const damage = hit ? Math.max(1, hit - defense(player, this.now)) : 0
     this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage })
     player.hp -= damage
     if (player.hp <= 0) {
       this.cancelReturn(player)
       this.emit(player, { kind: 'death', target: player.id, at: player.tile })
-      player.hp = maxHp(player.level)
+      player.hp = maxHp(player.level, player.job)
       player.xp -= deathXpLoss(player.xp)
       this.changeMap(player, FIELD_MAP, SPAWN)
       this.emit(player, { kind: 'respawn', target: player.id, at: SPAWN })

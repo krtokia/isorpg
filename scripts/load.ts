@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
-import { maxHp } from '../shared/src/content.js'
+import { maxHp, maxMp } from '../shared/src/content.js'
 import { isWalkable, MAPS } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
@@ -66,10 +66,13 @@ async function runBots() {
   for (let index = 0; index < botCount; index++) {
     const { name, map, tile } = scenario(index)
     const level = map === 'vault' ? 45 : map === 'hollow' ? 25 : 9
-    store.write(name, { ...freshProgress(), map, tile, level, hp: maxHp(level),
+    const job = index % 4 < 2 ? 'keeper' : 'weaver'
+    const attack = job === 'keeper' ? 'splitCoal' : 'spindle'
+    const data = freshProgress(job)
+    store.write(name, { ...data, map, tile, level, skills: [attack], hp: maxHp(level, job), mp: maxMp(level, job),
       gear: [{ id: 1, item: 'basaltMantle', level: 35 }, { id: 2, item: 'sootSaber', level: 1 }],
       equipped: { armor: 1, weapon: 2 }, nextGearId: 3,
-      autoSettings: { ...freshProgress().autoSettings, pickup: 'gold' },
+      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold' },
       inventory: { emberTonic: 40, pinewind: 2, flintPulse: 2 },
     })
   }
@@ -78,6 +81,7 @@ async function runBots() {
   const timers: NodeJS.Timeout[] = []
   let states = 0
   let autoStates = 0
+  const casts = { splitCoal: 0, spindle: 0 }
   const observedMaps = new Map<number, MapId>()
   try {
     const port = await Promise.race([
@@ -104,6 +108,9 @@ async function runBots() {
           joined()
         } else if (message.type === 'state') {
           states++
+          for (const e of message.events) {
+            if (e.kind === 'skill' && e.caster === id && (e.skill === 'splitCoal' || e.skill === 'spindle')) casts[e.skill]++
+          }
           if (message.self.auto.action) autoStates++
           observedMaps.set(index, message.map)
           state = message
@@ -140,7 +147,8 @@ async function runBots() {
     const maps = { field: 0, hollow: 0, vault: 0 }
     for (const map of observedMaps.values()) maps[map]++
     if (!maps.hollow || !maps.vault || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
-    console.log(JSON.stringify({ bots: connected, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
+    if (!casts.spindle || !casts.splitCoal) throw new Error('직업별 기술 시전 누락')
+    console.log(JSON.stringify({ bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
   } finally {
     for (const timer of timers) clearTimeout(timer)
     for (const socket of sockets) socket.terminate()

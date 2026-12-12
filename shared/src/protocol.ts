@@ -1,4 +1,5 @@
-import type { BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
+import type { Job, SkillId } from './skills.js'
+import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
 import type { MapId, Point } from './map.js'
 import type { AutoAction, AutoSettings } from './auto.js'
 
@@ -12,15 +13,15 @@ export function cleanName(value: string): string | null {
 }
 
 export type ClientMessage =
-  | { type: 'join'; name: string }
+  | { type: 'join'; name: string; job?: Job; chooseJob?: boolean }
   | { type: 'move'; x: number; y: number }
   | { type: 'attack'; id: string }
   | { type: 'pickup'; id: string }
   | { type: 'equip'; gearId: number }
   | { type: 'equip'; item: ItemId }
   | { type: 'use'; item: ItemId }
-  | { type: 'quickBind'; slot: number; item: ConsumableId | null }
-  | { type: 'quickUse'; slot: number }
+  | { type: 'quickBind'; slot: number; item: Binding | null }
+  | { type: 'quickUse'; slot: number; id?: string; point?: Point }
   | { type: 'enhance'; scroll: ScrollId; gearId: number; level: number; confirmRisk: boolean }
   | { type: 'autoToggle' }
   | { type: 'autoSettings'; settings: AutoSettings }
@@ -34,10 +35,12 @@ export type ClientMessage =
 export interface PlayerView extends Point {
   id: string
   name: string
+  job: Job
   direction: number
   hp: number
   maxHp: number
   level: number
+  ward: boolean
   hasted: boolean
   casting: boolean
   weapon: 'blade' | 'greatblade' | null
@@ -47,6 +50,8 @@ export interface PlayerView extends Point {
 
 export interface MonsterView extends Point {
   id: string
+  stunned: boolean
+  slowed: boolean
   kind: MonsterKind
   direction: number
   hp: number
@@ -63,8 +68,12 @@ export interface SelfView {
   gear: Gear[]
   equipped: Equipment
   bagSlots: number
-  quickbar: (ConsumableId | null)[]
-  cooldowns: Partial<Record<ConsumableId, number>>
+  mp: number
+  maxMp: number
+  skills: SkillId[]
+  wards: Partial<Record<SkillId, number>>
+  quickbar: (Binding | null)[]
+  cooldowns: Partial<Record<Binding, number>>
   buffs: BuffTimes
   shop: boolean
   attack: number
@@ -74,6 +83,7 @@ export interface SelfView {
 }
 
 export type GameEvent =
+  | { kind: 'skill'; skill: SkillId | 'bolt'; caster: string; target: string; from: Point; at: Point }
   | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number }
   | { kind: 'death'; target: string; at: Point }
   | { kind: 'respawn'; target: string; at: Point }
@@ -84,6 +94,7 @@ export type GameEvent =
   | { kind: 'notice'; target: string; at: Point; text: string }
 
 export type ServerMessage =
+  | { type: 'chooseJob' }
   | { type: 'welcome'; id: string }
   | { type: 'state'; tick: number; map: MapId; online: number; players: PlayerView[]; monsters: MonsterView[];
       drops: DropView[]; self: SelfView; events: GameEvent[]; announcements: string[] }

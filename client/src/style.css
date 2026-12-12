@@ -263,3 +263,25 @@ progress::-moz-progress-bar { background: #c86b54; }
 @media (min-width: 800px) and (max-height: 520px) and (orientation: landscape) {
   .chat { bottom: 8px; }
 }
+.mp-line { display: flex; gap: 5px; align-items: center; margin-top: 4px; }
+.mp-line span { white-space: nowrap; color: #a4cce0; font: 9px/1 monospace; }
+.mp-line progress { height: 5px; border-color: #425d66; }
+.mp-line progress::-webkit-progress-value { background: #77adca; }
+.mp-line progress::-moz-progress-bar { background: #77adca; }
+#skill-dialog { pointer-events: auto; width: min(420px, calc(100% - 20px)); max-height: 86dvh; padding: 16px; color: var(--paper); }
+#skill-dialog::backdrop { background: #101610a8; }
+#skill-dialog h2, #job-choice h2 { margin: 4px 0; font-size: 21px; }
+#skills-list small { white-space: pre-line; }
+#skills-empty { color: var(--quiet); font-size: 13px; }
+#job-choice button[data-job] { width: 100%; text-align: left; justify-content: start; gap: 12px; padding: 9px; margin-top: 9px; background: #362f23; border-color: #8d7149; color: #f3d7a8; }
+#job-choice button[data-job=weaver] { background: #233539; border-color: #536f71; color: #aee0dc; }
+#job-choice button[data-job]:hover { filter: brightness(1.2); }
+#job-choice small { display: block; margin-top: 4px; color: #c4c1aa; line-height: 1.6; font-size: 11px; }
+#back-name { margin: 12px auto 0; background: none; border: none; color: var(--quiet); font-size: 12px; }
+#aim-prompt { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); padding: 7px 10px; background: #172720ee; border: 1px solid #99a37e; white-space: nowrap; font-size: 13px; }
+#aim-prompt button { color: var(--paper); background: #39392c; border: 1px solid #796e53; }
+@media (max-width: 550px) {
+  .top-actions { gap: 4px; }
+  .online { display: none; }
+  .chat { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 216px); }
+}

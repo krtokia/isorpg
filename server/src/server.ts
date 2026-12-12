@@ -88,7 +88,7 @@ export async function startServer(options: ServerOptions) {
   sockets.on('connection', (socket: WebSocket) => {
     let session: Session | undefined
     const recent: number[] = []
-    const joinTimeout = setTimeout(() => socket.close(1008, 'name required'), 15_000)
+    let joinTimeout = setTimeout(() => socket.close(1008, 'name required'), 15_000)
     liveSockets.add(socket)
     socket.on('pong', () => liveSockets.add(socket))
     socket.on('error', () => {
@@ -119,8 +119,14 @@ export async function startServer(options: ServerOptions) {
         const key = message.name.toLowerCase()
         const old = sessions.get(key)
         try {
+          if (message.chooseJob && !message.job && !old && !store.exists(message.name)) {
+            send(socket, { type: 'chooseJob' })
+            clearTimeout(joinTimeout)
+            joinTimeout = setTimeout(() => socket.close(1008, 'job required'), 180_000)
+            return
+          }
           if (old) save(old)
-          const progress = store.read(message.name)
+          const progress = store.read(message.name, message.job)
           if (old) {
             world.removePlayer(old.id)
             old.socket.close(4001, 'name replaced')

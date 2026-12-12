@@ -1,3 +1,5 @@
+import { isSkill, SKILLS } from '../../../shared/src/skills.js'
+import type { SkillId } from '../../../shared/src/skills.js'
 import { ITEM_IDS, ITEMS, MONSTERS } from '../../../shared/src/content.js'
 import type { MonsterKind } from '../../../shared/src/content.js'
 import type { PlayerView } from '../../../shared/src/protocol.js'
@@ -5,10 +7,10 @@ import { directionVector } from './geometry.js'
 import { canvas, diamond, line, oval, poly } from './terrain.js'
 
 type Pen = CanvasRenderingContext2D
-export type Icon = 'gold' | (typeof ITEMS)[keyof typeof ITEMS]['icon']
+export type Icon = SkillId | 'gold' | (typeof ITEMS)[keyof typeof ITEMS]['icon']
 export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(item => ITEMS[item].icon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'weapon' | 'armored' | 'glow'>
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow'>
 
 function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0) {
   const tip = large ? -36 : -22
@@ -37,7 +39,8 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
   const back = aim.y < -.25
   const other = kind === 'other'
   const merchant = kind === 'merchant'
-  const cloth = merchant ? '#b5844d' : other ? '#81658c' : '#4c8e8d'
+  const weaver = outfit?.job === 'weaver'
+  const cloth = weaver ? '#627da1' : merchant ? '#b5844d' : other ? '#81658c' : '#4c8e8d'
   const hem = other ? '#513b61' : '#2f5b62'
   const edge = other ? '#a18aab' : '#79b4a2'
   const cape = other ? '#4b3750' : '#3c433d'
@@ -65,7 +68,10 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
       [hand + 2, -22], [hand - 2, -19], [hand - 5, -24]], '#30362c')
     line(pen, '#c5af83', [[hand - 3, -33], [hand + 2, -34]])
   }
-  if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow)
+  if (weaver) {
+    line(pen, '#967451', [[12, -4], [17, -43]], 3)
+    diamond(pen, outfit?.glow ? '#ffe5a5' : '#9be9df', 17, -44, 4, 6)
+  } else if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow)
   if (merchant) {
     poly(pen, '#784b32', [[10, -26], [20, -26], [22, -14], [18, -10], [10, -11]], '#372c22')
     line(pen, '#dab47c', [[11, -23], [20, -23]], 2)
@@ -200,7 +206,33 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
   pen.save()
   pen.translate(target.width / 2, target.height / 2)
   pen.scale(target.width / 32, target.height / 32)
-  if (icon === 'gold') {
+  if (isSkill(icon)) {
+    const { job, effect } = SKILLS[icon]
+    const ink = job === 'keeper' ? '#ffbd77' : '#95e5da'
+    const ground = job === 'keeper' ? '#6c4031' : '#314d59'
+    poly(pen, ground, [[-12, -7], [0, -14], [12, -7], [12, 7], [0, 14], [-12, 7]], ink)
+    if (effect.kind === 'wave') {
+      for (const r of [4, 8]) { pen.strokeStyle = ink; pen.beginPath(); pen.ellipse(0, 1, r, r * .55, 0, 0, Math.PI * 2); pen.stroke() }
+      if (icon === 'fault') line(pen, ink, [[-5, 9], [1, 2], [-1, -3], [5, -9]], 2)
+    } else if (effect.kind === 'ward') {
+      poly(pen, ink, [[-6, -6], [0, -4], [6, -6], [5, 2], [0, 8], [-5, 2]])
+      diamond(pen, ground, 0, 0, 2, 3)
+    } else if (effect.kind === 'heal') {
+      line(pen, ink, [[-6, 0], [6, 0]], 3)
+      line(pen, ink, [[0, -6], [0, 6]], 3)
+    } else if (effect.kind === 'blink') {
+      for (const x of [-4, 2]) line(pen, ink, [[x - 2, -6], [x + 3, 0], [x - 2, 6]], 2)
+    } else if (effect.kind === 'slow' || effect.kind === 'stun') {
+      line(pen, ink, [[-8, -2], [-4, 3], [0, -5], [3, 5], [8, -3]], 2)
+    } else {
+      poly(pen, ink, [[-7, 8], [-3, -1], [8, -9], [3, 2]])
+      diamond(pen, ground, 1, -1, 1, 2)
+    }
+  } else if (icon === 'book') {
+    poly(pen, '#946646', [[-10, -9], [7, -12], [11, -8], [10, 9], [-7, 12], [-10, 9]], '#332b24')
+    line(pen, '#edd29d', [[-8, 8], [8, 5], [9, 8], [-7, 11]], 2)
+    diamond(pen, '#efbe77', 0, -2, 3, 4)
+  } else if (icon === 'gold') {
     oval(pen, '#302a1b', 0, 7, 10, 4)
     oval(pen, '#b57132', -2, 1, 8, 6)
     oval(pen, '#e1a74f', -2, -1, 8, 6)
@@ -208,8 +240,8 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     oval(pen, '#b36c32', 5, 5, 6.5, 4.5)
     oval(pen, '#edb559', 5, 3, 6.5, 4.5)
     line(pen, '#ffda8c', [[1, 2], [4, 0], [9, 2]], 1.2)
-  } else if (icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
-    const liquid = { potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
+  } else if (icon === 'mana' || icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
+    const liquid = { mana: '#6ca8ce', potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
     poly(pen, '#5e352f', [[-4, -9], [4, -9], [4, -4], [8, 1], [7, 9], [4, 12], [-4, 12],
       [-7, 9], [-8, 1], [-4, -4]], '#212c29')
     poly(pen, liquid, [[-6, 1], [0, 3], [6, 1], [7, 5], [5, 10], [-4, 10], [-6, 8]])

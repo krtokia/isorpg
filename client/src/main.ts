@@ -1,3 +1,6 @@
+import { isJob, JOBS, SKILLS } from '../../shared/src/skills.js'
+import type { SkillId } from '../../shared/src/skills.js'
+import { drawActor } from './render/actors.js'
 import Phaser from 'phaser'
 import { isBoss, MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
 import { BOSS_NAME, FIELD_MAP, MAPS, TOWN_NAME, WILD_NAME } from '../../shared/src/map.js'
@@ -22,11 +25,38 @@ const chatLines = element('chat-lines')
 let socket: WebSocket | undefined
 let ownId: string | undefined
 let targetId: string | undefined
-const items = new ItemsUi(send)
+let pending: { slot: number; skill: SkillId } | undefined
+const prompt = element('aim-prompt')
+function cancelAim() {
+  pending = undefined
+  prompt.hidden = true
+}
+prompt.querySelector('button')!.onclick = cancelAim
+const items = new ItemsUi(send, (slot, skill) => {
+  cancelAim()
+  const spec = SKILLS[skill]
+  if (spec.target === 'self') send({ type: 'quickUse', slot })
+  else if (spec.target === 'mob' && targetId) send({ type: 'quickUse', slot, id: targetId })
+  else {
+    pending = { slot, skill }
+    prompt.querySelector('span')!.textContent = spec.name + (spec.target === 'ground' ? ' · 도착할 바닥 선택' : ' · 몬스터 선택')
+    prompt.hidden = false
+  }
+})
 const auto = new AutoUi(send)
 let map: MapId = FIELD_MAP
 
-const renderer = new Renderer(element<HTMLCanvasElement>('minimap'), intent => {
+const renderer = new Renderer(element<HTMLCanvasElement>('minimap'), (intent, tile) => {
+  if (pending) {
+    const { slot, skill } = pending
+    if (SKILLS[skill].target === 'ground') send({ type: 'quickUse', slot, point: tile })
+    else if (intent.type === 'attack') {
+      targetId = intent.id
+      send({ type: 'quickUse', slot, id: intent.id })
+    } else return
+    cancelAim()
+    return
+  }
   targetId = intent.type === 'attack' ? intent.id : undefined
   if (!targetId) element('target').hidden = true
   send(intent)
@@ -45,7 +75,7 @@ new Phaser.Game({
 })
 
 function send(message: ClientMessage) {
-  if (message.type === 'autoToggle') targetId = undefined
+  if (message.type === 'autoToggle') { targetId = undefined; cancelAim() }
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
 }
 
@@ -76,10 +106,11 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   const player = state.players.find(candidate => candidate.id === ownId)
   if (!player) return
   const { self } = state
-  if (player.casting || map !== state.map) targetId = undefined
+  if (map !== state.map || state.events.some(e => e.kind === 'respawn' && e.target === ownId)) cancelAim()
+  if (!state.monsters.some(m => m.id === targetId)) targetId = undefined
   map = state.map
   renderer.receive(state)
-  auto.update(self.auto)
+  auto.update(self.auto, self.skills)
   const area = element('area-name')
   const areaName = map !== FIELD_MAP ? MAPS[map].name
     : self.safe ? TOWN_NAME : player.x >= 50 && player.y < 31 ? BOSS_NAME : WILD_NAME
@@ -89,10 +120,12 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   element('area-type').textContent = self.safe ? '안전지대' : '사냥터'
   element('coordinates').textContent = `${Math.round(player.x)} · ${Math.round(player.y)}`
   element('online-count').textContent = `${state.online}명 접속`
-  element('hud-name').textContent = player.name
+  element('hud-name').textContent = player.name + ' · ' + JOBS[player.job].name
   element('level').textContent = String(player.level)
   element('hud-hp').textContent = `${player.hp} / ${player.maxHp}`
   meter('hp-meter', player.hp, player.maxHp)
+  element('hud-mp').textContent = `MP ${self.mp}/${self.maxMp}`
+  meter('mp-meter', self.mp, self.maxMp)
   meter('xp-meter', self.xp, self.nextXp)
   items.update(self, player)
 
@@ -115,7 +148,18 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   }
 }
 
-element<HTMLFormElement>('join-form').addEventListener('submit', event => {
+const jobChoice = element('job-choice')
+const joinForm = element<HTMLFormElement>('join-form')
+for (const button of jobChoice.querySelectorAll<HTMLButtonElement>('[data-job]')) {
+  const job = button.dataset.job
+  if (!isJob(job)) continue
+  const portrait = drawActor('self', 0, { job, weapon: 'blade', armored: job === 'keeper', glow: 0 })
+  button.querySelector('canvas')!.getContext('2d')!.drawImage(portrait, 10, 19, 64, 64, 0, 0, 64, 64)
+  button.onclick = () => send({ type: 'join', name: nameInput.value, job })
+}
+element('back-name').onclick = () => socket?.close(1000)
+
+joinForm.addEventListener('submit', event => {
   event.preventDefault()
   const name = cleanName(nameInput.value)
   const error = element('entry-error')
@@ -128,11 +172,19 @@ element<HTMLFormElement>('join-form').addEventListener('submit', event => {
   error.textContent = '접속하는 중입니다.'
   const connection = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`)
   socket = connection
-  connection.addEventListener('open', () => send({ type: 'join', name }))
+  connection.addEventListener('open', () => send({ type: 'join', name, chooseJob: true }))
   connection.addEventListener('message', event => {
     const message = JSON.parse(event.data) as ServerMessage
     switch (message.type) {
+      case 'chooseJob':
+        element('entry-caption').textContent = name + ' 님이 걸어갈 길을 고르세요.'
+        joinForm.hidden = true
+        jobChoice.hidden = false
+        error.textContent = ''
+        jobChoice.querySelector('button')?.focus()
+        break
       case 'welcome':
+        cancelAim()
         ownId = message.id
         targetId = undefined
         items.reset()
@@ -172,6 +224,10 @@ element<HTMLFormElement>('join-form').addEventListener('submit', event => {
     gameInterface.hidden = true
     entry.hidden = false
     joinButton.disabled = false
+    element('entry-caption').textContent = '솔등 마을에서 여정을 시작하세요.'
+    jobChoice.hidden = true
+    joinForm.hidden = false
+    cancelAim()
     if (event.code === 4001) error.textContent = '같은 이름의 여행자가 새로 접속했습니다.'
     else if (event.code !== 1000) error.textContent = '연결이 끊겼습니다. 다시 접속하세요.'
   })
@@ -186,13 +242,16 @@ element<HTMLFormElement>('chat-form').addEventListener('submit', event => {
 })
 document.addEventListener('keydown', event => {
   if (!ownId || event.isComposing || event.repeat || auto.dialog.open || event.target instanceof HTMLInputElement) return
+  if (element<HTMLDialogElement>('skill-dialog').open) return
   if (event.key === 'Escape') {
     event.preventDefault()
+    cancelAim()
     items.closePanels()
     return
   }
   if (element<HTMLDialogElement>('selection').open) return
   if (event.key.toLowerCase() === 'a' && !event.ctrlKey && !event.metaKey && !event.altKey) auto.toggleHunt()
+  if (event.key.toLowerCase() === 'k') items.openSkills()
   if (event.key.toLowerCase() === 'i') items.togglePack()
   if (event.key.toLowerCase() === 'q') send({ type: 'use', item: 'emberTonic' })
   if (/^[0-9]$/.test(event.key)) items.quickUse(QUICKBAR_KEYS.indexOf(event.key))

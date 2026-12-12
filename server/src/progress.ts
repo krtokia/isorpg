@@ -1,14 +1,21 @@
+import { isJob, isSkill, SKILLS } from '../../shared/src/skills.js'
+import type { Job, SkillId } from '../../shared/src/skills.js'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isGear, ITEM_IDS, ITEMS, maxHp, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
-import type { BuffId, BuffTimes, ConsumableId, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
+import { isGear, ITEM_IDS, ITEMS, maxHp, maxMp, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
+import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
 import { DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
 import type { AutoSettings } from '../../shared/src/auto.js'
 import { FIELD_MAP, isMapId, isWalkable, SPAWN } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 
 export interface Progress {
+  job: Job
+  skills: SkillId[]
+  mp: number
+  wards: Partial<Record<SkillId, number>>
+  skillCooldowns: Partial<Record<SkillId, number>>
   level: number
   xp: number
   gold: number
@@ -16,7 +23,7 @@ export interface Progress {
   gear: Gear[]
   equipped: Equipment
   nextGearId: number
-  quickbar: (ConsumableId | null)[]
+  quickbar: (Binding | null)[]
   buffs: BuffTimes
   map: MapId
   autoSettings: AutoSettings
@@ -24,12 +31,13 @@ export interface Progress {
   hp: number
 }
 
-export function freshProgress(): Progress {
+export function freshProgress(job: Job = 'keeper'): Progress {
   return {
+    job, mp: maxMp(1, job), skills: [], wards: {}, skillCooldowns: {},
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
     equipped: { weapon: null, armor: null }, nextGearId: 1,
     quickbar: Array.from({ length: QUICKBAR_SIZE }, (_, index) => index === 0 ? 'emberTonic' : null),
-    buffs: {}, map: FIELD_MAP, autoSettings: { ...DEFAULT_AUTO }, tile: SPAWN, hp: maxHp(1),
+    buffs: {}, map: FIELD_MAP, autoSettings: { ...DEFAULT_AUTO }, tile: SPAWN, hp: maxHp(1, job),
   }
 }
 
@@ -77,18 +85,36 @@ export class ProgressStore {
     return join(this.folder, key + '.json')
   }
 
-  read(name: string): Progress {
+  exists(name: string) {
+    return existsSync(this.file(name))
+  }
+
+  read(name: string, newJob: Job = 'keeper'): Progress {
     let data: (Partial<Progress> & { weapon?: WeaponId | null }) | null
     try {
       data = JSON.parse(readFileSync(this.file(name), 'utf8'))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return freshProgress()
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return freshProgress(newJob)
       throw error
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid progress file')
     const level = count(data.level) || 1
+    const job = isJob(data.job) ? data.job : 'keeper'
+    const skills = Array.isArray(data.skills) ? [...new Set(data.skills.filter(id => isSkill(id)
+      && SKILLS[id].job === job && SKILLS[id].level <= level))] : []
+    const wards: Progress['wards'] = {}, skillCooldowns: Progress['skillCooldowns'] = {}
+    for (const id of skills) {
+      const spec = SKILLS[id]
+      const cd = Math.min(count(data.skillCooldowns?.[id]), spec.cooldown)
+      if (cd) skillCooldowns[id] = cd
+      if (spec.effect.kind === 'ward') {
+        const remaining = Math.min(count(data.wards?.[id]), spec.effect.duration)
+        if (remaining) wards[id] = remaining
+      }
+    }
     const quickbar = Array.isArray(data.quickbar) ? Array.from({ length: QUICKBAR_SIZE }, (_, index) => {
       const item = data.quickbar?.[index]
+      if (isSkill(item)) return skills.includes(item) ? item : null
       return typeof item === 'string' && Object.hasOwn(ITEMS, item) && !isGear(item) ? item : null
     }) : freshProgress().quickbar
     const buffs: BuffTimes = {}
@@ -100,7 +126,8 @@ export class ProgressStore {
     const tile = data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y)
       && isWalkable(data.tile, savedMap) ? data.tile : undefined
     return {
-      level,
+      level, job, skills, wards, skillCooldowns,
+      mp: Math.min(data.mp === undefined ? maxMp(level, job) : count(data.mp), maxMp(level, job)),
       xp: Math.min(count(data.xp), xpNeeded(level) - 1),
       gold: count(data.gold),
       ...restoreBag(data),
@@ -109,7 +136,7 @@ export class ProgressStore {
       map: tile ? savedMap : FIELD_MAP,
       autoSettings: parseAutoSettings(data.autoSettings) ?? { ...DEFAULT_AUTO },
       tile: tile ?? SPAWN,
-      hp: Math.min(count(data.hp) || maxHp(level), maxHp(level)),
+      hp: Math.min(count(data.hp) || maxHp(level, job), maxHp(level, job)),
     }
   }
 

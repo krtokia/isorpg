@@ -92,3 +92,20 @@ export function findPathToAny(start: Point, goals: readonly Point[], walkable: W
   }
   return null
 }
+
+// Traverse each cell crossed by the segment between tile centres, including both sides of a corner.
+export function lineClear(from: Point, to: Point, walkable: Walkable): boolean {
+  const dx = to.x - from.x, dy = to.y - from.y
+  const nx = Math.abs(dx), ny = Math.abs(dy)
+  let x = from.x, y = from.y
+  let ix = 0, iy = 0
+  if (!walkable(from)) return false
+  while (ix < nx || iy < ny) {
+    const cross = (2 * ix + 1) * ny - (2 * iy + 1) * nx
+    const prev = { x, y }
+    if (cross <= 0) { x += Math.sign(dx); ix++ }
+    if (cross >= 0) { y += Math.sign(dy); iy++ }
+    if (!canStep(prev, { x, y }, walkable)) return false
+  }
+  return true
+}

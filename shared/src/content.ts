@@ -1,3 +1,5 @@
+import { BOOKS, JOBS } from './skills.js'
+import type { Job, SkillId } from './skills.js'
 import type { MapId, Point } from './map.js'
 
 export const TICK_MS = 100
@@ -25,6 +27,8 @@ export const ENHANCEMENT = {
 } as const
 
 export const ITEMS = {
+  ...BOOKS,
+  dewInk: { kind: 'mana', name: '이슬먹물', icon: 'mana', restore: 30, buy: 5, sell: 1 },
   emberTonic: { kind: 'heal', name: '솔진 약수', icon: 'potion', heal: 24, buy: 3, sell: 1 },
   pinewind: { kind: 'speed', name: '솔바람 물약', icon: 'wind', buff: 'wind', buy: 6, sell: 2 },
   flintPulse: { kind: 'speed', name: '부싯결 물약', icon: 'spark', buff: 'spark', buy: 12, sell: 4 },
@@ -49,6 +53,7 @@ type ItemsOf<Filter> = { [Id in ItemId]: (typeof ITEMS)[Id] extends Filter ? Id 
 export type WeaponId = ItemsOf<{ kind: 'gear'; slot: 'weapon' }>
 export type GearId = ItemsOf<{ kind: 'gear' }>
 export type ConsumableId = Exclude<ItemId, GearId>
+export type Binding = ConsumableId | SkillId
 export type ScrollId = ItemsOf<{ kind: 'enhance' }>
 export type Inventory = Partial<Record<ItemId, number>>
 export type Gear = { id: number; item: GearId; level: number }
@@ -137,15 +142,15 @@ export const MONSTERS = {
     loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06], ['shaleCoat', .04], ['coatScript', .008]] },
   shaleTusk: { ...thornback, name: '잿돌멧발', tone: 'cave', defense: 2,
     loot: [['emberTonic', .13], ['homeSeal', .055], ['sootSaber', .12], ['shaleCoat', .09],
-      ['moonGleam', .022], ['bladeScript', .016], ['coatScript', .016]] },
+      ['moonGleam', .022], ['bladeScript', .016], ['coatScript', .016], ['book_fault', .003], ['book_scatter', .003]] },
   flintMoss: { ...mossling, name: '먹돌이끼톨', tone: 'crypt', defense: 1,
     loot: [['emberTonic', .22], ['homeSeal', .045], ['basaltBrand', .05], ['basaltMantle', .035], ['coatScript', .014]] },
   basaltTusk: { ...thornback, name: '먹뿔멧발', tone: 'crypt', defense: 2,
     loot: [['emberTonic', .12], ['homeSeal', .065], ['basaltBrand', .11], ['basaltMantle', .08],
-      ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024]] },
+      ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024], ['book_fault', .006], ['book_scatter', .006]] },
   vaultKnight: { ...cinderKnight, name: '흑층 문지기', tone: 'crypt', defense: 3, respawnMs: 150_000, gold: 100,
     loot: [['basaltBrand', .39], ['basaltMantle', .245], ['homeSeal', .14], ['moonGleam', .17],
-      ['bladeScript', .065], ['coatScript', .065]] },
+      ['bladeScript', .065], ['coatScript', .065], ['book_fault', .01], ['book_scatter', .01]] },
 } as const satisfies Record<string, MonsterSpec>
 
 export type MonsterKind = keyof typeof MONSTERS
@@ -191,13 +196,17 @@ export function monsterStats(kind: MonsterKind, map: MapId) {
     defense: Math.round(spec.defense * stats), xp: spec.xp * rewards, gold: spec.gold * rewards }
 }
 
-export function maxHp(level: number): number {
-  return 52 + (level - 1) * 9
+export function maxHp(level: number, job: Job = 'keeper'): number {
+  return JOBS[job].hp + (level - 1) * JOBS[job].hpGrowth
 }
 
-export function attackPower(level: number, weapon: WeaponId | Gear | null): number {
+export function maxMp(level: number, job: Job) {
+  return JOBS[job].mp + (level - 1) * JOBS[job].mpGrowth
+}
+
+export function attackPower(level: number, weapon: WeaponId | Gear | null, job: Job = 'keeper'): number {
   const power = typeof weapon === 'string' ? ITEMS[weapon].power : weapon ? gearPower(weapon) : 0
-  return 10 + (level - 1) * 2 + power
+  return JOBS[job].attack + Math.floor((level - 1) * JOBS[job].attackGrowth) + power
 }
 
 export function xpNeeded(level: number): number {

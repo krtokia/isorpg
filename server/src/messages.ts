@@ -1,3 +1,4 @@
+import { isJob, isSkill } from '../../shared/src/skills.js'
 import { isGear, isScroll, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
 import type { ItemId } from '../../shared/src/content.js'
 import { parseAutoSettings } from '../../shared/src/auto.js'
@@ -32,7 +33,10 @@ export function parseMessage(text: string): ClientMessage | undefined {
   const { type, name, x, y, id, item, slot, gearId, scroll, level, confirmRisk } = value
   switch (type) {
     case 'join':
-      if (typeof name === 'string') return { type, name: cleanName(name) ?? '' }
+      if (typeof name === 'string' && (value.job === undefined || isJob(value.job))) {
+        return { type, name: cleanName(name) ?? '', ...(value.job && { job: value.job }),
+          ...(value.chooseJob === true && { chooseJob: true }) }
+      }
       break
     case 'move':
       if (isCoordinate(x) && isCoordinate(y)) return { type, x, y }
@@ -52,10 +56,15 @@ export function parseMessage(text: string): ClientMessage | undefined {
       if (isItem(item)) return { type, item }
       break
     case 'quickBind':
-      if (isQuickSlot(slot) && (item === null || (isItem(item) && !isGear(item)))) return { type, slot, item }
+      if (isQuickSlot(slot) && (item === null || isSkill(item) || (isItem(item) && !isGear(item)))) return { type, slot, item }
       break
     case 'quickUse':
-      if (isQuickSlot(slot)) return { type, slot }
+      if (isQuickSlot(slot)) {
+        const point = value.point as Partial<{ x: number; y: number }> | undefined
+        if (point !== undefined && (!point || !isCoordinate(point.x) || !isCoordinate(point.y))) return
+        if (id !== undefined && (typeof id !== 'string' || !/^m[0-9]{1,12}$/.test(id))) return
+        return { type, slot, ...(id && { id }), ...(point && { point: { x: point.x!, y: point.y! } }) }
+      }
       break
     case 'autoSettings': {
       const settings = parseAutoSettings(value.settings)

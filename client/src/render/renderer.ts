@@ -1,3 +1,4 @@
+import { SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
 import { isBoss, ITEMS, MONSTERS } from '../../../shared/src/content.js'
 import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
@@ -13,6 +14,7 @@ type MapInput = Extract<ClientMessage, { type: 'move' | 'attack' | 'pickup' | 's
 
 interface Figure {
   object: Phaser.GameObjects.Container
+  label: Phaser.GameObjects.Text
   sprite: Phaser.GameObjects.Image
   marks: Phaser.GameObjects.Graphics
   height: number
@@ -60,7 +62,7 @@ export class Renderer extends Phaser.Scene {
   private miniBase!: HTMLCanvasElement
   private autoAim = false
 
-  constructor(private minimap: HTMLCanvasElement, private onInput: (intent: MapInput) => void) {
+  constructor(private minimap: HTMLCanvasElement, private onInput: (intent: MapInput, tile: Point) => void) {
     super('field')
   }
 
@@ -169,7 +171,6 @@ export class Renderer extends Phaser.Scene {
     }
     if (this.aim?.type === 'attack' && !state.monsters.some(monster => monster.id === this.aim?.id)) this.aim = undefined
     if (this.aim?.type === 'pickup' && !state.drops.some(drop => drop.id === this.aim?.id)) this.aim = undefined
-    if (this.aim && state.players.some(player => player.id === this.ownId && player.casting)) this.aim = undefined
     for (const event of state.events) this.effects.push({ showAt: receivedAt + INTERPOLATION_MS, event })
     this.drawMinimap(state)
   }
@@ -205,6 +206,7 @@ export class Renderer extends Phaser.Scene {
       if (id === this.ownId) this.cameras.main.centerOn(point.x, point.y - 16)
     }
 
+    this.arrangeLabels()
     this.updateDrops(frame.state.drops, now)
     this.drawMarker(now)
     while (this.effects[0]?.showAt <= now) this.playEffect(this.effects.shift()!.event, now)
@@ -212,7 +214,7 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = `${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.glow ?? ''}`
+    const key = `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.glow ?? ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit))
     return key
   }
@@ -233,10 +235,33 @@ export class Renderer extends Phaser.Scene {
     const marks = this.add.graphics()
     const object = this.add.container(0, 0, [marks, sprite, label])
     const figure: Figure = {
-      object, sprite, marks, height, width: actorWidths[shape] * scale, kind, pose, hitAt: -1000, swingAt: -1000,
+      object, label, sprite, marks, height, width: actorWidths[shape] * scale, kind, pose, hitAt: -1000, swingAt: -1000,
     }
     this.figures.set(actor.id, figure)
     return figure
+  }
+
+  private arrangeLabels() {
+    const own = this.figures.get(this.ownId ?? '')?.object
+    if (!own) return
+    const figures = [...this.figures.values()].sort((a, b) =>
+      Phaser.Math.Distance.Squared(a.object.x, a.object.y, own.x, own.y) - Phaser.Math.Distance.Squared(b.object.x, b.object.y, own.x, own.y)
+      || Number(b.kind === 'self') - Number(a.kind === 'self'))
+    const placed: Phaser.Geom.Rectangle[] = []
+    for (const { object, label, height } of figures) {
+      const rect = new Phaser.Geom.Rectangle(object.x - label.width / 2 - 2, object.y - height - 11 - label.height,
+        label.width + 4, label.height + 2)
+      let rows = 0
+      while (rows < 3 && placed.some(other => Phaser.Geom.Intersects.RectangleToRectangle(rect, other))) {
+        rect.y -= rect.height
+        rows++
+      }
+      label.setVisible(rows < 3)
+      if (label.visible) {
+        label.setY(rect.y + label.height - object.y)
+        placed.push(rect)
+      }
+    }
   }
 
   private updateFigure(actor: Actor, figure: Figure, point: Point, now: number) {
@@ -261,12 +286,23 @@ export class Renderer extends Phaser.Scene {
         marks.lineStyle(1.4, 0xa8d899, .6).strokeEllipse(0, 0, 42, 13)
         marks.fillStyle(0xc3edb0, .8).fillCircle(17 * Math.cos(now / 160), 5 * Math.sin(now / 160), 2)
       }
+      if (actor.ward) marks.lineStyle(2, 0xf2bb76, .7).strokeEllipse(0, -18, 42, 52)
       if (actor.casting) {
         const pulse = 3 * Math.sin(now / 80)
         marks.lineStyle(2, 0xa2e5d0, .9).strokeEllipse(0, 0, 56 + pulse, 20 + pulse)
         marks.lineStyle(1, 0xcce9bd, .75).strokeEllipse(0, -20 - pulse, 35, 12)
       }
     }
+    if (monsterView(actor) && actor.stunned) {
+      for (let i = 0; i < 3; i++) {
+        const a = now / 230 + i * 2.09
+        const x = Math.cos(a) * 17, y = -height - 4 + Math.sin(a) * 5
+        marks.fillStyle(0xffdb88, 1).fillPoints([{ x, y: y - 5 }, { x: x + 2, y: y - 1 },
+          { x: x + 5, y }, { x: x + 1, y: y + 1 }, { x, y: y + 5 }, { x: x - 2, y: y + 1 },
+          { x: x - 5, y }, { x: x - 1, y: y - 1 }], true)
+      }
+    }
+    if (monsterView(actor) && actor.slowed) marks.lineStyle(2, 0x8dd4cb, .8).strokeEllipse(0, -5, 34, 12)
     const selected = this.aim?.id === actor.id
     if (kind === 'self' || selected) {
       const color = kind === 'self' ? 0xf0cb81 : 0xdb785e
@@ -323,6 +359,7 @@ export class Renderer extends Phaser.Scene {
   private pointAt(pointer: Phaser.Input.Pointer) {
     if (!this.ownId || this.frames.length === 0) return
     const point = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
+    const tile = unproject(point.x, point.y)
     this.autoAim = false
     const exit = MAPS[this.map].exits.find(({ at, feature }) => {
       const portal = project(at)
@@ -333,7 +370,7 @@ export class Renderer extends Phaser.Scene {
     if (exit) {
       this.aim = undefined
       this.marker = { point: exit.at, at: performance.now() }
-      this.onInput({ type: 'move', ...exit.at })
+      this.onInput({ type: 'move', ...exit.at }, tile)
       return
     }
     const choices = [
@@ -349,18 +386,17 @@ export class Renderer extends Phaser.Scene {
     if (nearest) {
       this.aim = { id: nearest.id, type: nearest.type }
       this.marker = undefined
-      this.onInput(this.aim)
+      this.onInput(this.aim, tile)
     } else if (this.map === FIELD_MAP && Math.abs(merchantPoint.x - point.x) <= 24
       && point.y >= merchantPoint.y - 82 && point.y <= merchantPoint.y + 8) {
       this.aim = undefined
       this.marker = undefined
-      this.onInput({ type: 'shopOpen' })
+      this.onInput({ type: 'shopOpen' }, tile)
     } else {
-      const tile = unproject(point.x, point.y)
       if (!getTile(tile, this.map)) return
       this.aim = undefined
       this.marker = { point: tile, at: performance.now() }
-      this.onInput({ type: 'move', ...tile })
+      this.onInput({ type: 'move', ...tile }, tile)
     }
   }
 
@@ -368,6 +404,10 @@ export class Renderer extends Phaser.Scene {
     if (event.kind === 'notice') return
     const figure = this.figures.get(event.target)
     const point = project(event.at)
+    if (event.kind === 'skill') {
+      this.drawSkill(event)
+      return
+    }
     if (event.kind === 'hit') {
       const attacker = this.figures.get(event.attacker)
       if (attacker) attacker.swingAt = now
@@ -392,6 +432,41 @@ export class Renderer extends Phaser.Scene {
     this.effectArt.add(label)
     this.tweens.add({ targets: label, y: label.y - 29, alpha: 0, duration: 860, ease: 'Sine.easeIn',
       onComplete: () => this.finishEffect(label) })
+  }
+
+  private drawSkill(event: Extract<GameEvent, { kind: 'skill' }>) {
+    const start = project(event.from), end = project(event.at)
+    const spec = event.skill === 'bolt' ? undefined : SKILLS[event.skill]
+    const effect = spec?.effect
+    const color = spec?.job === 'keeper' ? 0xffb76c : 0x8ee6da
+    const ring = (p: Point, width: number, height: number) => {
+      const object = this.add.ellipse(p.x, p.y - 4, width, height, color, .12)
+        .setStrokeStyle(2, color, .95).setDepth(1999)
+      this.effectArt.add(object)
+      this.tweens.add({ targets: object, scale: 1.65, alpha: 0, duration: 620, onComplete: () => this.finishEffect(object) })
+    }
+    if (effect?.kind === 'wave') {
+      ring(end, effect.radius * 62, effect.radius * 30)
+      ring(end, effect.radius * 38, effect.radius * 18)
+    } else if (effect?.kind === 'blink') {
+      for (const p of [start, end]) {
+        ring(p, 40, 17)
+        const light = this.add.ellipse(p.x, p.y - 32, 12, 77, 0xd7ffef, .88).setDepth(2000)
+        this.effectArt.add(light)
+        this.tweens.add({ targets: light, scaleX: 2, scaleY: .25, alpha: 0, duration: 440, onComplete: () => this.finishEffect(light) })
+      }
+    } else if (effect?.kind === 'heal' || effect?.kind === 'ward') {
+      ring(end, 38, 15)
+      ring({ x: end.x, y: end.y - 20 }, 30, 11)
+    } else {
+      const bolt = this.add.graphics().setPosition(start.x, start.y - 28).setDepth(2000)
+      bolt.setRotation(Math.atan2(end.y - start.y + 10, end.x - start.x))
+      bolt.fillStyle(color, .35).fillTriangle(-32, 0, 2, -6, 2, 6)
+      bolt.fillStyle(color, 1).fillEllipse(0, 0, 16, 8)
+      bolt.fillStyle(0xfff1c9, 1).fillEllipse(3, 0, 8, 4)
+      this.effectArt.add(bolt)
+      this.tweens.add({ targets: bolt, x: end.x, y: end.y - 18, duration: 270, onComplete: () => this.finishEffect(bolt) })
+    }
   }
 
   private finishEffect(object: Phaser.GameObjects.GameObject) {

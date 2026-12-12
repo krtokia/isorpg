@@ -1,3 +1,5 @@
+import { SKILLS, isOffensive, isSkill } from '../../shared/src/skills.js'
+import type { SkillId } from '../../shared/src/skills.js'
 import { AUTO_LIMITS, DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { ClientMessage, SelfView } from '../../shared/src/protocol.js'
@@ -15,12 +17,17 @@ export class AutoUi {
   private toggle = document.querySelector<HTMLButtonElement>('#auto-toggle')!
   private action = document.getElementById('auto-action')!
   private numbers = {
+    mpFloor: input('auto-mana'), skillHealHp: input('auto-mend'),
     radius: input('auto-radius'), healHp: input('auto-heal'),
     returnHp: input('auto-return'), pickupRadius: input('auto-pickup-radius'),
   }
   private pickup = document.querySelector<HTMLSelectElement>('#auto-pickup')!
   private boss = input('auto-boss')
   private haste = input('auto-haste')
+  private skills: SkillId[] = []
+  private ward = input('auto-ward')
+  private blink = input('auto-blink')
+  private priority = ['first', 'second', 'third'].map(id => document.querySelector<HTMLSelectElement>('#auto-' + id)!)
   private settings = DEFAULT_AUTO
 
   constructor(private send: (message: ClientMessage) => void) {
@@ -30,6 +37,13 @@ export class AutoUi {
       this.pickup.value = this.settings.pickup
       this.boss.checked = this.settings.boss
       this.haste.checked = this.settings.haste
+      this.ward.checked = this.settings.maintainWard
+      this.blink.checked = this.settings.blink
+      this.blink.parentElement!.hidden = !this.skills.includes('hemStep')
+      for (const [index, select] of this.priority.entries()) {
+        select.replaceChildren(new Option('사용 안 함', ''), ...this.skills.filter(isOffensive).map(id => new Option(SKILLS[id].name, id)))
+        select.value = this.settings.priority[index] ?? ''
+      }
       this.dialog.showModal()
     })
     for (const [key, field] of this.numericFields()) {
@@ -41,6 +55,9 @@ export class AutoUi {
       const settings = parseAutoSettings({
         radius: this.numbers.radius.valueAsNumber, healHp: this.numbers.healHp.valueAsNumber,
         returnHp: this.numbers.returnHp.valueAsNumber, pickupRadius: this.numbers.pickupRadius.valueAsNumber,
+        priority: [...new Set(this.priority.map(field => field.value).filter(isSkill))],
+        maintainWard: this.ward.checked, blink: this.blink.checked,
+        mpFloor: this.numbers.mpFloor.valueAsNumber, skillHealHp: this.numbers.skillHealHp.valueAsNumber,
         pickup: this.pickup.value, boss: this.boss.checked, haste: this.haste.checked,
       })
       if (!settings) return
@@ -53,7 +70,8 @@ export class AutoUi {
     return Object.entries(this.numbers) as [keyof typeof this.numbers, HTMLInputElement][]
   }
 
-  update({ settings, action }: SelfView['auto']) {
+  update({ settings, action }: SelfView['auto'], skills: SkillId[] = []) {
+    this.skills = skills
     this.settings = settings
     this.toggle.setAttribute('aria-pressed', String(action !== null))
     const text = action ? ACTION_TEXT[action] : ''

@@ -5,8 +5,10 @@ import type { Browser, Page } from 'playwright'
 import { dropOffset } from '../client/src/render/geometry.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
-import { maxHp } from '../shared/src/content.js'
-import { distance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
+import { SKILLS, SKILL_IDS } from '../shared/src/skills.js'
+import { maxHp, maxMp } from '../shared/src/content.js'
+import { distance, exitAt, isWalkable, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
+import { lineClear } from '../shared/src/path.js'
 import type { MapId, Point } from '../shared/src/map.js'
 import type { DropView, MonsterView, ServerMessage } from '../shared/src/protocol.js'
 
@@ -44,11 +46,20 @@ class Traveler {
     })
   }
 
-  async join(url: string, name: string) {
+  async join(url: string, name: string, choose?: { job: 'keeper' | 'weaver'; capture?: string }) {
+    this.samples = []
+    this.state = undefined
     await this.page.goto(url)
     await this.page.locator('#game canvas').waitFor()
     await this.page.getByLabel('여행자 이름').fill(name)
     await this.page.getByRole('button', { name: '변방에 들어가기' }).click()
+    if (choose) {
+      await this.page.locator('#job-choice').waitFor()
+      if (choose.capture) await this.page.screenshot({ path: choose.capture })
+      const pick = this.page.locator(`[data-job="${choose.job}"]`)
+      if (this.touch) await pick.tap()
+      else await pick.click()
+    }
     await this.page.locator('#interface').waitFor()
     await this.wait(state => state.players.some(player => player.id === this.id), '브라우저 접속')
     await this.page.waitForTimeout(320)
@@ -116,6 +127,8 @@ class Traveler {
     }
     await this.page.getByRole('heading', { name: MERCHANT.name }).waitFor()
   }
+
+  async castGround(tile: Point) { await this.click(tile) }
 
   async walk(tile: Point) {
     const at = this.screen(tile)
@@ -232,7 +245,7 @@ try {
     isMobile: true, hasTouch: true })
   landscapePage.on('pageerror', error => errors.push(error))
   const landscape = new Traveler(landscapePage, true)
-  await landscape.join(url, '솔등길잡이')
+  await landscape.join(url, '솔등길잡이', { job: 'keeper' })
   await landscape.walk({ x: 30, y: 33 })
   await landscapePage.screenshot({ path: 'docs/screens/04-town-phone-landscape.png' })
   await landscapePage.close()
@@ -344,8 +357,71 @@ try {
     await traveler.wait(state => state.map === 'field', '던전에서 마을 귀환')
   }
 
+  for (const [traveler, mode] of [[desktop, 'desktop'], [phone, 'phone']] as const) {
+    const { page } = traveler
+    const capture = (scene: string) => `docs/screens/ed4-${scene}-${mode}.png`
+    const act = (target: ReturnType<Page['locator']>) => mode === 'phone' ? target.tap() : target.click()
+    const job = mode === 'phone' ? 'weaver' : 'keeper'
+    await traveler.join(url, job === 'keeper' ? '첫숯불' : '이슬재', { job, capture: capture('jobs') })
+    if (traveler.player().job !== job) throw new Error('직업 선택 오류')
+    await traveler.visitShop()
+    const starter = job === 'keeper' ? '숯금쪼개기 기술서' : '불씨북실 술법서'
+    await act(page.getByRole('button', { name: starter + ' 구매', exact: true }))
+    await act(page.locator('#shop-close'))
+    await traveler.wait(state => !state.self.shop, '상점 닫기')
+    await act(page.locator('#inventory-toggle'))
+    await act(page.getByRole('button', { name: starter + ' 익히기' }))
+    await traveler.wait(state => state.self.skills.length === 1, '기술서 익히기')
+    await act(page.locator('#inventory-close'))
+
+    const name = job === 'keeper' ? '가마노을' : '해진솔기'
+    const skill = job === 'keeper' ? 'kilnRing' : 'spindle'
+    const data = freshProgress(job)
+    const start = job === 'keeper' ? { map: 'hollow' as const, tile: { x: 18, y: 16 } }
+      : { map: 'vault' as const, tile: { x: 5, y: 9 } }
+    store.write(name, { ...data, level: 24, ...start,
+      hp: maxHp(24, job), mp: maxMp(24, job), skills: SKILL_IDS.filter(id => SKILLS[id].job === job),
+      inventory: { emberTonic: 30, dewInk: 8 }, gear: [{ id: 1, item: 'shaleCoat', level: 4 }],
+      equipped: { armor: 1, weapon: null }, nextGearId: 2,
+      autoSettings: { ...data.autoSettings, priority: [skill] },
+    })
+    await traveler.join(url, name)
+    await act(page.locator('#skills-toggle'))
+    await page.locator('#skills-list li').first().waitFor()
+    await page.screenshot({ path: capture('skills') })
+    await act(page.getByRole('button', { name: SKILLS[skill].name + ' 퀵바 등록' }))
+    await act(page.locator('#selection-options').getByRole('button', { name: '2번 · 빈 칸' }))
+    await traveler.wait(state => state.self.quickbar[1] === skill, '기술 퀵바 등록')
+    await act(page.getByRole('button', { name: '기술 창 닫기' }))
+    await act(page.locator('#auto-toggle'))
+    await traveler.wait(state => state.events.some(e => e.kind === 'skill' && e.caster === traveler.id && e.skill === skill), '자동 기술 사용')
+    await page.waitForTimeout(200)
+    await page.screenshot({ path: capture(job === 'keeper' ? 'wave' : 'hunt') })
+    if (job === 'weaver') {
+      await act(page.locator('#auto-toggle'))
+      await act(page.locator('#skills-toggle'))
+      await act(page.getByRole('button', { name: '솔기건넘 퀵바 등록' }))
+      await act(page.locator('#selection-options').getByRole('button', { name: '3번 · 빈 칸' }))
+      await act(page.getByRole('button', { name: '기술 창 닫기' }))
+      await traveler.wait(state => state.self.quickbar[2] === 'hemStep', '이동 기술 등록')
+      await act(page.getByRole('button', { name: '3번 · 솔기건넘' }))
+      await page.locator('#aim-prompt').waitFor()
+      const current = traveler.player()
+      const origin = { x: Math.round(current.x), y: Math.round(current.y) }
+      const visible = traveler.state!
+      const dest = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([x, y]) => ({ x: origin.x + x, y: origin.y + y }))
+        .find(p => !exitAt(p, visible.map) && lineClear(origin, p, t => isWalkable(t, visible.map))
+          && [...visible.players, ...visible.monsters].every(actor => distance(actor, p) >= 1))
+      if (!dest) throw new Error('순간이동 캡처 착지점 없음')
+      await traveler.castGround(dest)
+      await traveler.wait(state => state.events.some(e => e.kind === 'skill' && e.skill === 'hemStep'), '바닥 탭으로 순간이동')
+      await page.waitForTimeout(200)
+      await page.screenshot({ path: capture('blink') })
+    }
+  }
+
   if (errors.length) throw new AggregateError(errors, '브라우저 예외')
-  console.log('Chromium: PC·폰 사냥·줍기·가방·채팅·상점·퀵바·강화, 자동 설정·던전 이동·귀환 확인, 화면 16장 저장')
+  console.log('Chromium: PC·폰 사냥·줍기·가방·채팅·상점·퀵바·강화, 자동 설정·던전 이동·귀환 확인, 직업 선택·책 습득·스킬 퀵바·순간이동 확인, 화면 23장 저장')
 } finally {
   await browser?.close()
   await server.close()

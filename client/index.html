@@ -20,6 +20,7 @@
         </div>
         <div class="top-actions">
           <span class="online"><i></i><span id="online-count">1명 접속</span></span>
+          <button class="tool-button" id="skills-toggle" type="button" aria-haspopup="dialog">기술 <kbd>K</kbd></button>
           <button class="tool-button" id="inventory-toggle" type="button" aria-label="가방" aria-controls="inventory" aria-expanded="false">
             <span class="bag-icon" aria-hidden="true"></span> <span>가방</span><kbd>I</kbd>
           </button>
@@ -79,9 +80,10 @@
         <div class="meters">
           <div class="player-line"><strong id="hud-name"></strong><span id="hud-hp"></span></div>
           <progress id="hp-meter" aria-label="생명력"></progress>
+          <div class="mp-line"><span id="hud-mp"></span><progress id="mp-meter" aria-label="마력"></progress></div>
           <div class="xp-line"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
         </div>
-        <div id="buffs" class="buffs" aria-label="가속 효과" hidden></div>
+        <div id="buffs" class="buffs" aria-label="지속 효과" hidden></div>
         <div class="auto-control">
           <span id="auto-action" role="status"></span>
           <button id="auto-toggle" type="button" aria-label="자동" aria-pressed="false" aria-keyshortcuts="A">자동 <kbd>A</kbd></button>
@@ -90,6 +92,12 @@
         <div id="quickbar" class="quickbar" aria-label="퀵바"></div>
       </section>
       <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기 <i></i> 1–0 퀵바</div>
+      <div id="aim-prompt" hidden><span></span> <button type="button">취소</button></div>
+      <dialog id="skill-dialog" class="panel" aria-labelledby="skill-title">
+        <div class="inventory-header"><div><span class="eyebrow" id="skill-job"></span><h2 id="skill-title">익힌 기술</h2></div>
+          <form method="dialog"><button class="close-button" aria-label="기술 창 닫기">×</button></form></div>
+        <ul id="skills-list" class="item-list"></ul><p id="skills-empty">마을의 솔등 상인에게 첫 책을 받아 가방에서 익히세요.</p>
+      </dialog>
       <dialog id="auto-dialog" class="panel" aria-labelledby="auto-title">
         <div class="inventory-header">
           <h2 id="auto-title">자동사냥 설정</h2>
@@ -104,6 +112,13 @@
           <select id="auto-pickup"><option value="all">금화와 아이템</option><option value="gold">금화만</option></select>
           <label class="auto-check"><input id="auto-boss" type="checkbox"> 보스 공격</label>
           <label class="auto-check"><input id="auto-haste" type="checkbox"> 가속 물약 자동 유지</label>
+          <label for="auto-first">공격 기술 1순위</label><select id="auto-first"></select>
+          <label for="auto-second">공격 기술 2순위</label><select id="auto-second"></select>
+          <label for="auto-third">공격 기술 3순위</label><select id="auto-third"></select>
+          <label for="auto-mana">기술 사용 MP 하한 (%)</label><input id="auto-mana" type="number" required>
+          <label for="auto-mend">회복 기술 HP (%)</label><input id="auto-mend" type="number" required>
+          <label class="auto-check"><input id="auto-ward" type="checkbox"> 기술 버프 유지</label>
+          <label class="auto-check"><input id="auto-blink" type="checkbox"> 접근당하면 솔기건넘</label>
           <button type="submit">저장</button>
         </form>
       </dialog>
@@ -122,12 +137,18 @@
         <span class="crest large" aria-hidden="true"><i></i></span>
         <span class="eyebrow">EMBER MARCH</span>
         <h1 id="entry-title">잔불의 변방</h1>
-        <p>솔등 마을에서 여정을 시작하세요.</p>
+        <p id="entry-caption">솔등 마을에서 여정을 시작하세요.</p>
         <form id="join-form">
           <label for="name-input">여행자 이름</label>
           <input id="name-input" name="name" placeholder="한글·영문·숫자 2~12자" minlength="2" maxlength="12" autocomplete="off" required>
           <button id="join-button" type="submit">변방에 들어가기 <span aria-hidden="true">→</span></button>
         </form>
+        <div id="job-choice" hidden>
+          <h2>직업 선택</h2>
+          <button type="button" data-job="keeper"><canvas width="64" height="64"></canvas><span><strong>숯등지기</strong><small>근접 · 높은 생명력<br>화덕의 열기를 두르고 앞줄을 지킵니다.</small></span></button>
+          <button type="button" data-job="weaver"><canvas width="64" height="64"></canvas><span><strong>재실술사</strong><small>원거리 · 높은 마력<br>불씨를 엮어 적을 늦추고 거리를 벌립니다.</small></span></button>
+          <button type="button" id="back-name">이름 다시 입력</button>
+        </div>
         <p class="entry-error" id="entry-error" role="status"></p>
       </section>
     </div>
