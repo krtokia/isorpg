@@ -133,7 +133,8 @@ export async function startServer(options: ServerOptions) {
       if (message.type === 'chat') {
         for (const other of sessions.values()) send(other.socket, { ...message, name: session.name })
       } else {
-        world.input(session.id, message)
+        const reply = world.input(session.id, message)
+        if (reply) send(socket, reply)
       }
     })
   })

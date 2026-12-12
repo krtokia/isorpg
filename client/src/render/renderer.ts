@@ -1,16 +1,15 @@
 import Phaser from 'phaser'
 import { ITEMS, MONSTERS } from '../../../shared/src/content.js'
-import { getTile, MAP_SIZE, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { getTile, MAP_SIZE, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { Point } from '../../../shared/src/map.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
-import { drawActor, drawIcon } from './actors.js'
-import type { Icon } from './actors.js'
-import { directionVector, HALF_H, HALF_W, project, unproject } from './geometry.js'
+import { ACTOR_ORIGIN, drawActor, drawIcon, ICONS } from './actors.js'
+import { directionVector, dropOffset, HALF_H, HALF_W, project, unproject } from './geometry.js'
 import { canvas, drawFeature, drawMinimapBase, drawTerrain, minimapPoint } from './terrain.js'
 
 type State = Extract<ServerMessage, { type: 'state' }>
 type Actor = PlayerView | MonsterView
-type MapInput = Extract<ClientMessage, { type: 'move' | 'attack' | 'pickup' }>
+type MapInput = Extract<ClientMessage, { type: 'move' | 'attack' | 'pickup' | 'shopOpen' }>
 
 interface Figure {
   object: Phaser.GameObjects.Container
@@ -19,7 +18,7 @@ interface Figure {
   height: number
   width: number
   kind: 'self' | 'other' | MonsterView['kind']
-  pose: number
+  pose: string
   hitAt: number
   swingAt: number
   prior?: Point
@@ -40,6 +39,7 @@ const INTERPOLATION_MS = 130
 const FONT = '"Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
 const actorHeights = { self: 56, other: 56, mossling: 31, thornback: 53, cinderKnight: 77 }
 const actorWidths = { self: 19, other: 19, mossling: 19, thornback: 23, cinderKnight: 26 }
+const merchantPoint = project(MERCHANT)
 
 function monsterView(actor: Actor): actor is MonsterView {
   return 'kind' in actor
@@ -79,11 +79,18 @@ export class Renderer extends Phaser.Scene {
       }
     }
 
-    for (const icon of ['gold', 'potion', 'blade', 'greatblade'] as Icon[]) {
+    for (const icon of ICONS) {
       const texture = canvas(32, 32)
       drawIcon(texture, icon)
       this.textures.addCanvas(icon, texture)
     }
+    this.textures.addCanvas('merchant', drawActor('merchant', 2))
+    this.add.image(merchantPoint.x, merchantPoint.y, 'merchant')
+      .setOrigin(ACTOR_ORIGIN.x, ACTOR_ORIGIN.y).setDepth(merchantPoint.y + .2)
+    this.add.text(merchantPoint.x, merchantPoint.y - 67, MERCHANT.name, {
+      fontFamily: FONT, fontSize: '11px', fontStyle: 'bold', color: '#edce8b',
+      stroke: '#222821', strokeThickness: 3, resolution: 2,
+    }).setOrigin(.5, 1).setDepth(merchantPoint.y + .2)
 
     this.markerArt = this.add.graphics().setDepth(-1001)
     const resize = () => {
@@ -119,6 +126,7 @@ export class Renderer extends Phaser.Scene {
     if (this.frames.length > 12) this.frames.shift()
     if (this.aim?.type === 'attack' && !state.monsters.some(monster => monster.id === this.aim?.id)) this.aim = undefined
     if (this.aim?.type === 'pickup' && !state.drops.some(drop => drop.id === this.aim?.id)) this.aim = undefined
+    if (this.aim && state.players.some(player => player.id === this.ownId && player.casting)) this.aim = undefined
     for (const event of state.events) this.effects.push({ showAt: receivedAt + INTERPOLATION_MS, event })
     this.drawMinimap(state)
   }
@@ -159,16 +167,18 @@ export class Renderer extends Phaser.Scene {
     while (this.effects[0]?.showAt <= now) this.playEffect(this.effects.shift()!.event, now)
   }
 
-  private actorTexture(kind: Figure['kind'], direction: number) {
-    const key = kind + direction
-    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, direction))
+  private actorTexture(kind: Figure['kind'], actor: Actor) {
+    const outfit = monsterView(actor) ? undefined : actor
+    const key = `${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.glow ?? ''}`
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit))
     return key
   }
 
   private newFigure(actor: Actor) {
     const kind = monsterView(actor) ? actor.kind : actor.id === this.ownId ? 'self' : 'other'
     const height = actorHeights[kind]
-    const sprite = this.add.image(0, 0, this.actorTexture(kind, actor.direction)).setOrigin(40 / 82, 80 / 94)
+    const pose = this.actorTexture(kind, actor)
+    const sprite = this.add.image(0, 0, pose).setOrigin(ACTOR_ORIGIN.x, ACTOR_ORIGIN.y)
     const label = this.add.text(0, -height - 11, '', {
       fontFamily: FONT, fontSize: kind === 'cinderKnight' ? '13px' : '11px', fontStyle: 'bold',
       color: kind === 'self' ? '#f2d994' : kind === 'other' ? '#ddc2eb' : '#e7d5af',
@@ -178,7 +188,7 @@ export class Renderer extends Phaser.Scene {
     const marks = this.add.graphics()
     const object = this.add.container(0, 0, [marks, sprite, label])
     const figure: Figure = {
-      object, sprite, marks, height, width: actorWidths[kind], kind, pose: actor.direction, hitAt: -1000, swingAt: -1000,
+      object, sprite, marks, height, width: actorWidths[kind], kind, pose, hitAt: -1000, swingAt: -1000,
     }
     this.figures.set(actor.id, figure)
     return figure
@@ -187,9 +197,10 @@ export class Renderer extends Phaser.Scene {
   private updateFigure(actor: Actor, figure: Figure, point: Point, now: number) {
     const { object, sprite, marks, kind, height } = figure
     object.setPosition(point.x, point.y).setDepth(point.y + .4 + (kind === 'self' ? .01 : 0))
-    if (figure.pose !== actor.direction) {
-      sprite.setTexture(this.actorTexture(kind, actor.direction))
-      figure.pose = actor.direction
+    const pose = this.actorTexture(kind, actor)
+    if (figure.pose !== pose) {
+      sprite.setTexture(pose)
+      figure.pose = pose
     }
     const moving = figure.prior && Phaser.Math.Distance.BetweenPoints(point, figure.prior) > .04
     figure.prior = point
@@ -200,6 +211,17 @@ export class Renderer extends Phaser.Scene {
     else sprite.setAlpha(1)
 
     marks.clear()
+    if (!monsterView(actor)) {
+      if (actor.hasted) {
+        marks.lineStyle(1.4, 0xa8d899, .6).strokeEllipse(0, 0, 42, 13)
+        marks.fillStyle(0xc3edb0, .8).fillCircle(17 * Math.cos(now / 160), 5 * Math.sin(now / 160), 2)
+      }
+      if (actor.casting) {
+        const pulse = 3 * Math.sin(now / 80)
+        marks.lineStyle(2, 0xa2e5d0, .9).strokeEllipse(0, 0, 56 + pulse, 20 + pulse)
+        marks.lineStyle(1, 0xcce9bd, .75).strokeEllipse(0, -20 - pulse, 35, 12)
+      }
+    }
     const selected = this.aim?.id === actor.id
     if (kind === 'self' || selected) {
       const color = kind === 'self' ? 0xf0cb81 : 0xdb785e
@@ -226,12 +248,12 @@ export class Renderer extends Phaser.Scene {
     }
     for (const drop of drops) {
       const point = project(drop)
-      const side = drop.kind === 'gold' ? -1 : 1
       let icon = this.groundIcons.get(drop.id)
       if (!icon) {
         const shadow = this.add.ellipse(0, 1, 23, 8, 0x272219, .75).setStrokeStyle(1, 0xd6ad66, .6)
         const image = this.add.image(0, -7, drop.kind === 'gold' ? 'gold' : ITEMS[drop.item].icon).setScale(.85)
-        const object = this.add.container(point.x + side * 13, point.y + side * 1.5 + 6, [shadow, image])
+        const { x, y } = dropOffset(drop)
+        const object = this.add.container(point.x + x, point.y + y, [shadow, image])
         object.setDepth(1200 + point.y / MAP_SIZE)
         icon = { object, image }
         this.groundIcons.set(drop.id, icon)
@@ -270,6 +292,11 @@ export class Renderer extends Phaser.Scene {
       this.aim = { id: nearest.id, type: nearest.type }
       this.marker = undefined
       this.onInput(this.aim)
+    } else if (Math.abs(merchantPoint.x - point.x) <= 24
+      && point.y >= merchantPoint.y - 82 && point.y <= merchantPoint.y + 8) {
+      this.aim = undefined
+      this.marker = undefined
+      this.onInput({ type: 'shopOpen' })
     } else {
       const tile = unproject(point.x, point.y)
       if (!getTile(tile)) return
@@ -280,6 +307,7 @@ export class Renderer extends Phaser.Scene {
   }
 
   private playEffect(event: GameEvent, now: number) {
+    if (event.kind === 'notice') return
     const figure = this.figures.get(event.target)
     const point = project(event.at)
     if (event.kind === 'hit') {
@@ -287,15 +315,16 @@ export class Renderer extends Phaser.Scene {
       if (attacker) attacker.swingAt = now
       if (figure && event.damage) figure.hitAt = now
     }
-    if (event.kind === 'death' || event.kind === 'respawn') {
+    if (event.kind === 'death' || event.kind === 'respawn' || event.kind === 'return') {
       const ring = this.add.ellipse(point.x, point.y, 28, 11)
-        .setStrokeStyle(2, event.kind === 'death' ? 0xd68a62 : 0xf4d494, .9).setDepth(2000)
+        .setStrokeStyle(2, event.kind === 'death' ? 0xd68a62 : event.kind === 'return' ? 0xabe4d0 : 0xf4d494, .9).setDepth(2000)
       this.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 540, onComplete: () => ring.destroy() })
       return
     }
     const text = event.kind === 'hit' ? (event.damage ? String(event.damage) : '빗나감')
-      : event.kind === 'heal' ? '+' + event.amount : '레벨 상승'
+      : event.kind === 'heal' ? '+' + event.amount : event.kind === 'enhance' ? (event.success ? '강화 성공' : '장비 소멸') : '레벨 상승'
     const color = event.kind === 'heal' ? '#c3de9f' : event.kind === 'level' ? '#ffe0a0'
+      : event.kind === 'enhance' ? (event.success ? '#fbe098' : '#ffa68e')
       : event.target === this.ownId ? '#ffa68e' : event.damage ? '#ffe6b1' : '#d9d9c5'
     const label = this.add.text(figure?.object.x ?? point.x, (figure?.object.y ?? point.y) - (figure?.height ?? 40) - 23, text, {
       fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? '22px' : '12px', fontStyle: 'bold',
@@ -308,6 +337,9 @@ export class Renderer extends Phaser.Scene {
     const { width, height } = this.minimap
     const pen = this.minimap.getContext('2d')!
     pen.drawImage(this.miniBase, 0, 0)
+    const merchant = minimapPoint(MERCHANT, width, height)
+    pen.fillStyle = '#d1a76a'
+    pen.fillRect(merchant.x - 2, merchant.y - 2, 4, 4)
     for (const monster of state.monsters) {
       const { x, y } = minimapPoint(monster, width, height)
       const size = monster.kind === 'cinderKnight' ? 4 : 2

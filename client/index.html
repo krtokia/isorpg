@@ -20,7 +20,7 @@
         </div>
         <div class="top-actions">
           <span class="online"><i></i><span id="online-count">1명 접속</span></span>
-          <button class="tool-button" id="inventory-toggle" type="button" aria-controls="inventory" aria-expanded="false">
+          <button class="tool-button" id="inventory-toggle" type="button" aria-label="가방" aria-controls="inventory" aria-expanded="false">
             <span class="bag-icon" aria-hidden="true"></span> <span>가방</span><kbd>I</kbd>
           </button>
         </div>
@@ -43,11 +43,26 @@
           <button type="button" id="inventory-close" class="close-button" aria-label="가방 닫기">×</button>
         </div>
         <div class="equipment">
-          <span class="eyebrow">장착 무기</span><strong id="weapon-name"></strong><small id="weapon-power"></small>
+          <span class="equipment-slot">무기</span><strong id="weapon-name"></strong><small id="weapon-power"></small>
+          <span class="equipment-slot">몸통</span><strong id="armor-name"></strong><small id="armor-power"></small>
         </div>
-        <div class="items-heading"><span>소지품</span><span class="gold-label"><i></i><span id="pack-gold">0</span> 금화</span></div>
-        <ul id="item-list"></ul>
+        <div class="items-heading"><span>소지품 <span id="bag-space"></span></span><span class="gold-label"><i></i><span id="pack-gold">0</span> 금화</span></div>
+        <ul id="item-list" class="item-list"></ul>
         <p id="empty-pack" hidden>가방이 비어 있습니다.</p>
+      </section>
+
+      <section id="shop" class="inventory panel" aria-labelledby="shop-name" hidden>
+        <div class="inventory-header">
+          <div><span class="eyebrow">솔등 마을 상점</span><h2 id="shop-name"></h2></div>
+          <button type="button" id="shop-close" class="close-button" aria-label="상점 닫기">×</button>
+        </div>
+        <div class="shop-tabs">
+          <button type="button" id="shop-buy" aria-pressed="true">사기</button>
+          <button type="button" id="shop-sell" aria-pressed="false">팔기</button>
+          <span class="gold-label"><i></i><span id="shop-gold">0</span> 금화</span>
+        </div>
+        <p id="shop-feedback" role="status"></p>
+        <ul id="shop-list" class="item-list"></ul>
       </section>
 
       <section class="chat panel" aria-label="채팅">
@@ -66,11 +81,18 @@
           <progress id="hp-meter" aria-label="생명력"></progress>
           <div class="xp-line"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
         </div>
-        <button type="button" id="quick-potion" class="quick-item" aria-label="솔진 약수 사용" title="솔진 약수 사용 (Q)">
-          <canvas id="quick-icon" width="30" height="30" aria-hidden="true"></canvas><span id="potion-count">0</span><kbd>Q</kbd>
-        </button>
+        <div id="buffs" class="buffs" aria-label="가속 효과" hidden></div>
+        <div id="quickbar" class="quickbar" aria-label="퀵바"></div>
       </section>
-      <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기</div>
+      <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기 <i></i> 1–0 퀵바</div>
+      <dialog id="selection" class="panel" aria-labelledby="selection-title">
+        <div class="inventory-header">
+          <h2 id="selection-title"></h2>
+          <form method="dialog"><button class="close-button" aria-label="선택창 닫기">×</button></form>
+        </div>
+        <p id="selection-detail" hidden></p>
+        <div id="selection-options"></div>
+      </dialog>
     </div>
 
     <div id="entry" class="entry">

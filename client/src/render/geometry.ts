@@ -1,8 +1,14 @@
 import { DIRECTIONS, MAP_SIZE } from '../../../shared/src/map.js'
 import type { Point } from '../../../shared/src/map.js'
+import type { DropView } from '../../../shared/src/protocol.js'
 
 export const HALF_W = 32
 export const HALF_H = 16
+
+export function dropOffset({ pileIndex }: DropView): Point {
+  const column = pileIndex % 2
+  return { x: column ? 13 : -13, y: (column ? 7.5 : 4.5) - Math.floor(pileIndex / 2) * 25 }
+}
 
 export function project({ x, y }: Point): Point {
   return { x: (x - y) * HALF_W, y: (x + y - MAP_SIZE + 1) * HALF_H }

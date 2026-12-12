@@ -2,12 +2,15 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
+import { dropOffset } from '../client/src/render/geometry.js'
+import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
-import { distance, SPAWN } from '../shared/src/map.js'
+import { distance, MERCHANT, SPAWN } from '../shared/src/map.js'
 import type { Point } from '../shared/src/map.js'
 import type { DropView, MonsterView, ServerMessage } from '../shared/src/protocol.js'
 
 type State = Extract<ServerMessage, { type: 'state' }>
+type ClickTarget = MonsterView['kind'] | DropView['kind'] | 'merchant'
 
 async function waitFor<T>(read: () => T | undefined, label: string, timeout = 12_000): Promise<T> {
   const end = performance.now() + timeout
@@ -58,14 +61,14 @@ class Traveler {
     return waitFor(() => this.state && predicate(this.state) ? this.state : undefined, label, timeout)
   }
 
-  private screen(point: Point, kind?: MonsterView['kind'] | DropView['kind']) {
+  private screen(point: Point, kind?: ClickTarget) {
     // Match the camera and the two latest snapshots around its interpolation time.
     const stateAt = performance.now() - 130
     const previous = this.samples.filter(sample => sample.at <= stateAt).at(-1)
     const next = this.samples.find(sample => sample.at > stateAt)
     const view = (state: State) => {
       const player = this.player(state)
-      const monster = kind && kind !== 'gold' && kind !== 'item'
+      const monster = kind && kind !== 'gold' && kind !== 'item' && kind !== 'merchant'
         ? state.monsters.find(actor => actor.id === (point as MonsterView).id) : undefined
       const target = monster ?? point
       return { x: (target.x - target.y - player.x + player.y) * 32,
@@ -76,18 +79,25 @@ class Traveler {
     const fraction = previous && next ? (stateAt - previous.at) / (next.at - previous.at) : 0
     const { width, height } = this.page.viewportSize()!
     const zoom = width < 600 ? 1 : height < 520 ? .95 : 1.22
-    const dx = kind === 'item' ? 13 : kind === 'gold' ? -13 : 0
-    const dy = kind === 'item' || kind === 'gold' ? 1 : kind ? -19 : 0
+    const offset = kind === 'item' || kind === 'gold' ? dropOffset(point as DropView) : undefined
+    const dx = offset?.x ?? 0
+    const dy = offset ? offset.y - 6 : kind === 'merchant' ? -34 : kind ? -19 : 0
     return {
       x: width / 2 + (a.x + (b.x - a.x) * fraction + dx) * zoom,
       y: height / 2 + (a.y + (b.y - a.y) * fraction + dy) * zoom,
     }
   }
 
-  private async click(point: Point, kind?: MonsterView['kind'] | DropView['kind']) {
+  private async click(point: Point, kind?: ClickTarget) {
     const at = this.screen(point, kind)
     if (this.touch) await this.page.touchscreen.tap(at.x, at.y)
     else await this.page.mouse.click(at.x, at.y)
+  }
+
+  async visitShop() {
+    await this.click(MERCHANT, 'merchant')
+    await this.wait(state => state.self.shop, '상점 도착')
+    await this.page.getByRole('heading', { name: MERCHANT.name }).waitFor()
   }
 
   async walk(tile: Point) {
@@ -120,6 +130,12 @@ class Traveler {
 await mkdir('.scratch', { recursive: true })
 await mkdir('docs/screens', { recursive: true })
 const dataDir = await mkdtemp(resolve('.scratch/screens-'))
+const desktopName = '솔빛검객'
+const phoneName = '달솔여행자'
+const store = new ProgressStore(dataDir)
+for (const name of [desktopName, phoneName]) store.write(name, {
+  ...freshProgress(), gold: 460, gear: [{ id: 1, item: 'bronzeSplinter', level: 6 }], nextGearId: 2,
+})
 const server = await startServer({ port: 0, dataDir })
 const url = `http://127.0.0.1:${server.port}`
 let browser: Browser | undefined
@@ -132,8 +148,8 @@ try {
   for (const page of [desktopPage, phonePage]) page.on('pageerror', error => errors.push(error))
   const desktop = new Traveler(desktopPage)
   const phone = new Traveler(phonePage, true)
-  await desktop.join(url, '솔빛검객')
-  await phone.join(url, '달솔여행자')
+  await desktop.join(url, desktopName)
+  await phone.join(url, phoneName)
   await phone.walk({ x: 29, y: 33 })
   await desktopPage.screenshot({ path: 'docs/screens/01-town-desktop.png' })
 
@@ -158,7 +174,7 @@ try {
   await phonePage.waitForTimeout(210)
   await phone.attack(respawn.monsters.find(monster => monster.id === nearby.id)!)
   const phoneVictory = await phone.wait(state => state.self.xp > 0 && state.drops.some(drop => drop.kind === 'item'), '휴대폰 사냥 완료')
-  for (const drop of phoneVictory.drops) await phone.loot(drop)
+  for (const drop of phoneVictory.drops.filter(drop => distance(drop, phone.player()) < 4)) await phone.loot(drop)
   await phonePage.getByRole('button', { name: '가방' }).tap()
   await phonePage.getByRole('heading', { name: '여행자의 가방' }).waitFor()
   await phonePage.screenshot({ path: 'docs/screens/03-pack-phone.png' })
@@ -175,6 +191,71 @@ try {
   await phone.walk({ x: 36, y: 32 })
   await phone.walk({ x: 30, y: 33 })
   await phonePage.screenshot({ path: 'docs/screens/04-town-phone-landscape.png' })
+  await phonePage.setViewportSize({ width: 390, height: 844 })
+  await phonePage.waitForTimeout(300)
+
+  for (const [traveler, mode] of [[desktop, 'desktop'], [phone, 'phone']] as const) {
+    const { page } = traveler
+    const act = async (target: ReturnType<Page['getByRole']>) => {
+      if (mode === 'phone') await target.tap()
+      else await target.click()
+    }
+    await traveler.visitShop()
+    for (const item of ['솔바람 물약', '부싯결 물약', '솔등 길매듭', '칼잎 새김지']) {
+      await act(page.getByRole('button', { name: `${item} 구매`, exact: true }))
+    }
+    await act(page.getByRole('button', { name: '솔바람 물약 구매', exact: true }))
+    await traveler.wait(state => state.self.inventory.pinewind === 2 && state.self.inventory.bladeScript === 1, '상점 물품 구매')
+    await act(page.getByRole('button', { name: '팔기', exact: true }))
+    await act(page.getByRole('button', { name: '부싯결 물약 판매', exact: true }))
+    await traveler.wait(state => !state.self.inventory.flintPulse, '상점 물품 판매')
+    await act(page.getByRole('button', { name: '사기', exact: true }))
+    await act(page.getByRole('button', { name: '부싯결 물약 구매', exact: true }))
+    await traveler.wait(state => state.self.inventory.flintPulse === 1, '가속 물약 재구매')
+    await act(page.getByRole('button', { name: '상점 닫기' }))
+    await traveler.wait(state => !state.self.shop, '상점 닫기')
+    await act(page.getByRole('button', { name: '가방', exact: true }))
+    if (mode === 'desktop') {
+      const wind = page.locator('#item-list .item').filter({ hasText: '솔바람 물약' })
+      await wind.dragTo(page.getByRole('button', { name: '2번 · 빈 칸' }))
+    } else {
+      await act(page.getByRole('button', { name: '솔바람 물약 퀵바 등록' }))
+      await act(page.getByRole('button', { name: '2번 · 빈 칸', exact: true }).and(page.locator('#selection-options button')))
+    }
+    for (const [item, key] of [['부싯결 물약', '3'], ['솔등 길매듭', '0']]) {
+      await act(page.getByRole('button', { name: `${item} 퀵바 등록` }))
+      await act(page.locator('#selection-options').getByRole('button', { name: `${key}번 · 빈 칸`, exact: true }))
+    }
+    await traveler.wait(state => state.self.quickbar[1] === 'pinewind' && state.self.quickbar[2] === 'flintPulse'
+      && state.self.quickbar[9] === 'homeSeal', '퀵바 열 칸에 등록')
+    await act(page.getByRole('button', { name: '가방 닫기' }))
+    if (mode === 'desktop') await page.keyboard.press('2')
+    else await act(page.getByRole('button', { name: '2번 · 솔바람 물약' }))
+    await act(page.getByRole('button', { name: '3번 · 부싯결 물약' }))
+    await traveler.wait(state => !!state.self.buffs.wind && !!state.self.buffs.spark, '가속 아이콘 2개 활성화')
+    const cells = await page.locator('#quickbar button').evaluateAll(buttons => buttons.map(button => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x, y, width, height }
+    }))
+    if (cells.length !== 10 || new Set(cells.map(cell => cell.y)).size !== (mode === 'phone' ? 2 : 1)
+      || cells.some(cell => cell.x < 0 || cell.x + cell.width > page.viewportSize()!.width)) {
+      throw new Error(`퀵바 화면 배치 오류 (${mode})`)
+    }
+    await traveler.visitShop()
+    await page.screenshot({ path: `docs/screens/${mode === 'desktop' ? '05' : '07'}-shop-${mode}.png` })
+    await act(page.getByRole('button', { name: '상점 닫기' }))
+    await traveler.wait(state => !state.self.shop, '강화 전 상점 닫기')
+    await act(page.getByRole('button', { name: '가방', exact: true }))
+    await act(page.getByRole('button', { name: '+6 불씨 단검 장착' }))
+    await traveler.wait(state => state.self.equipped.weapon === 1, '강화할 장비 착용')
+    await act(page.getByRole('button', { name: '칼잎 새김지 사용' }))
+    await act(page.getByRole('button', { name: '+6 불씨 단검 · 장착 중 → +7 · 50%' }))
+    await page.getByText('실패하면 사라집니다.', { exact: false }).waitFor()
+    await page.screenshot({ path: `docs/screens/${mode === 'desktop' ? '06' : '08'}-enhance-${mode}.png` })
+    await act(page.getByRole('button', { name: '취소', exact: true }))
+    if (traveler.state!.self.inventory.bladeScript !== 1) throw new Error('확인창을 취소했는데 주문서를 소모했습니다.')
+    await act(page.getByRole('button', { name: '가방 닫기' }))
+  }
 
   const literal = '<b>불씨</b>'
   await desktopPage.getByRole('textbox', { name: '채팅 메시지' }).fill(literal)
@@ -182,7 +263,7 @@ try {
   await phonePage.locator('#chat-lines').getByText(literal, { exact: true }).waitFor()
   if (await phonePage.locator('#chat-lines b').count()) throw new Error('채팅을 HTML로 해석했습니다.')
   if (errors.length) throw new AggregateError(errors, '브라우저 예외')
-  console.log('Chromium: 데스크톱 클릭·휴대폰 탭 사냥, 줍기·가방·채팅 확인, 화면 4장 저장')
+  console.log('Chromium: PC·폰 사냥, 줍기, 가방, 채팅, 상점 거래, 퀵바 배치·사용, 강화 확인창 검사, 화면 8장 저장')
 } finally {
   await browser?.close()
   await server.close()

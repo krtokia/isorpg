@@ -1,30 +1,43 @@
+import { ITEM_IDS, ITEMS } from '../../../shared/src/content.js'
 import type { MonsterKind } from '../../../shared/src/content.js'
+import type { PlayerView } from '../../../shared/src/protocol.js'
 import { directionVector } from './geometry.js'
 import { canvas, diamond, line, oval, poly } from './terrain.js'
 
 type Pen = CanvasRenderingContext2D
-export type Icon = 'gold' | 'potion' | 'blade' | 'greatblade'
+export type Icon = 'gold' | (typeof ITEMS)[keyof typeof ITEMS]['icon']
+export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(item => ITEMS[item].icon)])
+export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
+type Outfit = Pick<PlayerView, 'weapon' | 'armored' | 'glow'>
 
-function sword(pen: Pen, x: number, y: number, angle: number, large: boolean) {
+function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0) {
   const tip = large ? -36 : -22
   const width = large ? 4 : 2.5
   pen.save()
   pen.translate(x, y)
   pen.rotate(angle)
-  poly(pen, large ? '#848183' : '#dbd4ad', [[-width, -3], [-width, tip + 6], [0, tip],
+  if (glow) {
+    pen.shadowColor = glow === 2 ? '#ffb077' : '#91ebde'
+    pen.shadowBlur = glow === 2 ? 12 : 6
+  }
+  poly(pen, glow ? glow === 2 ? '#ffba85' : '#a7dac7' : large ? '#848183' : '#dbd4ad',
+    [[-width, -3], [-width, tip + 6], [0, tip],
     [width, tip + 6], [width, -3]], '#232826')
-  line(pen, large ? '#b4a09b' : '#ffebc1', [[0, tip + 3], [0, -4]])
+  pen.shadowBlur = 0
+  line(pen, large && !glow ? '#b4a09b' : '#ffebc1', [[0, tip + 3], [0, -4]])
   line(pen, '#302722', [[0, -4], [0, 4]], 4)
   line(pen, large ? '#ad6353' : '#ce9b55', [[-5, -3], [5, -3]], 2.4)
   oval(pen, '#ab7a50', 0, 5, 1.6, 1.7)
   pen.restore()
 }
 
-function traveler(pen: Pen, direction: number, other: boolean) {
+function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchant', outfit?: Outfit) {
   const aim = directionVector(direction)
   const lean = aim.x * 5
   const back = aim.y < -.25
-  const cloth = other ? '#81658c' : '#4c8e8d'
+  const other = kind === 'other'
+  const merchant = kind === 'merchant'
+  const cloth = merchant ? '#b5844d' : other ? '#81658c' : '#4c8e8d'
   const hem = other ? '#513b61' : '#2f5b62'
   const edge = other ? '#a18aab' : '#79b4a2'
   const cape = other ? '#4b3750' : '#3c433d'
@@ -42,13 +55,21 @@ function traveler(pen: Pen, direction: number, other: boolean) {
   line(pen, edge, [[-9, -34], [-7, -26], [-2, -24]], 2)
   line(pen, '#503b2c', [[-9, -19], [0, -17], [9, -20]], 3)
   diamond(pen, brass, 0, -17, 2.5, 2.5)
+  if (outfit?.armored) {
+    poly(pen, '#918469', [[-8, -36], [8, -36], [10, -25], [0, -21], [-10, -25]], '#463d32')
+    line(pen, '#baa787', [[-7, -32], [0, -29], [7, -32]])
+  }
   for (const side of [-1, 1]) {
     const hand = side * 12
     poly(pen, side < 0 ? '#a99b7f' : '#716c5a', [[hand - 4, -34], [hand + 3, -36], [hand + 4, -29],
       [hand + 2, -22], [hand - 2, -19], [hand - 5, -24]], '#30362c')
     line(pen, '#c5af83', [[hand - 3, -33], [hand + 2, -34]])
   }
-  sword(pen, 13, -19, .86 + aim.x * .28, false)
+  if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow)
+  if (merchant) {
+    poly(pen, '#784b32', [[10, -26], [20, -26], [22, -14], [18, -10], [10, -11]], '#372c22')
+    line(pen, '#dab47c', [[11, -23], [20, -23]], 2)
+  }
   oval(pen, '#272e28', lean, -44, 11, 12)
   poly(pen, back ? '#817763' : '#c3aa83', [[lean - 9, -46], [lean - 6, -53], [lean + 5, -55], [lean + 9, -49],
     [lean + 9, -41], [lean + 3, -35], [lean - 6, -38]], '#423b2f')
@@ -58,6 +79,12 @@ function traveler(pen: Pen, direction: number, other: boolean) {
   line(pen, '#493829', [[lean - 8, -43], [lean + 8, -46]], 2.5)
   if (!back) line(pen, '#201f1a', [[lean + aim.x * 3 - 4, -43], [lean + aim.x * 3 + 3, -44]], 1.5)
   diamond(pen, '#e7b472', lean, -49, 2, 3)
+  if (merchant) {
+    oval(pen, '#534331', lean, -49, 17, 4)
+    poly(pen, '#c39e62', [[lean - 14, -51], [lean - 6, -61], [lean + 5, -63], [lean + 14, -52],
+      [lean + 5, -49]], '#5b4730')
+    line(pen, '#efd49b', [[lean - 13, -51], [lean + 3, -51], [lean + 12, -53]])
+  }
 }
 
 function mossling(pen: Pen, direction: number) {
@@ -142,13 +169,14 @@ function knight(pen: Pen, direction: number) {
   }
 }
 
-export function drawActor(kind: MonsterKind | 'self' | 'other', direction: number) {
-  const texture = canvas(82, 94)
+export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', direction: number, outfit?: Outfit) {
+  const texture = canvas(112, 94)
   const pen = texture.getContext('2d')!
   pen.translate(40, 80)
   switch (kind) {
-    case 'self': traveler(pen, direction, false); break
-    case 'other': traveler(pen, direction, true); break
+    case 'self':
+    case 'other':
+    case 'merchant': traveler(pen, direction, kind, outfit); break
     case 'mossling': mossling(pen, direction); break
     case 'thornback': thornback(pen, direction); break
     case 'cinderKnight': knight(pen, direction); break
@@ -170,13 +198,27 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     oval(pen, '#b36c32', 5, 5, 6.5, 4.5)
     oval(pen, '#edb559', 5, 3, 6.5, 4.5)
     line(pen, '#ffda8c', [[1, 2], [4, 0], [9, 2]], 1.2)
-  } else if (icon === 'potion') {
+  } else if (icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
+    const liquid = { potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
     poly(pen, '#5e352f', [[-4, -9], [4, -9], [4, -4], [8, 1], [7, 9], [4, 12], [-4, 12],
       [-7, 9], [-8, 1], [-4, -4]], '#212c29')
-    poly(pen, '#c57755', [[-6, 1], [0, 3], [6, 1], [7, 5], [5, 10], [-4, 10], [-6, 8]])
+    poly(pen, liquid, [[-6, 1], [0, 3], [6, 1], [7, 5], [5, 10], [-4, 10], [-6, 8]])
     line(pen, '#f1bb94', [[-4, 0], [-5, 4], [-4, 7]], 1.4)
     line(pen, '#c99f67', [[-4, -10], [4, -10]], 3.5)
     line(pen, '#b6a37a', [[-5, -7], [5, -7]], 1.2)
+    if (icon !== 'potion') diamond(pen, '#f2e7bf', 2, 3, 2, 3.5)
+  } else if (icon === 'vest' || icon === 'mail') {
+    poly(pen, icon === 'vest' ? '#ac835c' : '#828d91', [[-7, -11], [-2, -9], [2, -9], [7, -11],
+      [12, -6], [9, -2], [8, 10], [0, 13], [-8, 10], [-9, -2], [-12, -6]], '#292c26')
+    line(pen, '#ede0b1', [[-8, -5], [0, -2], [8, -5]], 1.5)
+    line(pen, '#534638', [[-7, 6], [0, 8], [7, 6]], 2)
+  } else if (icon === 'return' || icon === 'bladeScript' || icon === 'coatScript') {
+    poly(pen, '#d7b77f', [[-9, -10], [8, -12], [11, -7], [8, -4], [8, 10], [-7, 12],
+      [-10, 9], [-8, 5]], '#50422d')
+    line(pen, '#8f7248', [[-7, 9], [7, 7]], 2)
+    const ink = icon === 'return' ? '#347463' : icon === 'bladeScript' ? '#994b43' : '#63618d'
+    diamond(pen, ink, 0, -1, 4, 5)
+    line(pen, '#efdab2', [[-1, 1], [2, -2]], 1.2)
   } else {
     const large = icon === 'greatblade'
     pen.scale(large ? .72 : .93, large ? .72 : .93)

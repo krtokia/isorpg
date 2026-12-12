@@ -14,6 +14,7 @@ export const WILD_NAME = '그늘숲'
 export const BOSS_NAME = '먹빛 폐사지'
 export const MAP_SIZE = 64
 export const SPAWN: Point = { x: 31, y: 32 }
+export const MERCHANT = { x: 33, y: 31, name: '솔등 상인 토담' }
 export const MAP_SEED = 2759
 
 export function tileNoise(x: number, y: number, salt = 0): number {

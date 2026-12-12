@@ -1,4 +1,4 @@
-import type { Inventory, ItemId, Loot, MonsterKind, WeaponId } from './content.js'
+import type { BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
 import type { Point } from './map.js'
 
 export const MAX_MESSAGE_BYTES = 1024
@@ -15,8 +15,17 @@ export type ClientMessage =
   | { type: 'move'; x: number; y: number }
   | { type: 'attack'; id: string }
   | { type: 'pickup'; id: string }
+  | { type: 'equip'; gearId: number }
   | { type: 'equip'; item: ItemId }
   | { type: 'use'; item: ItemId }
+  | { type: 'quickBind'; slot: number; item: ConsumableId | null }
+  | { type: 'quickUse'; slot: number }
+  | { type: 'enhance'; scroll: ScrollId; gearId: number; level: number; confirmRisk: boolean }
+  | { type: 'shopOpen' }
+  | { type: 'shopClose' }
+  | { type: 'buy'; item: ItemId }
+  | { type: 'sell'; item: ConsumableId }
+  | { type: 'sell'; gearId: number }
   | { type: 'chat'; text: string }
 
 export interface PlayerView extends Point {
@@ -26,6 +35,11 @@ export interface PlayerView extends Point {
   hp: number
   maxHp: number
   level: number
+  hasted: boolean
+  casting: boolean
+  weapon: 'blade' | 'greatblade' | null
+  armored: boolean
+  glow: number
 }
 
 export interface MonsterView extends Point {
@@ -36,15 +50,22 @@ export interface MonsterView extends Point {
   maxHp: number
 }
 
-export type DropView = Point & Loot & { id: string }
+export type DropView = Point & Loot & { id: string; pileIndex: number }
 
 export interface SelfView {
   xp: number
   nextXp: number
   gold: number
   inventory: Inventory
-  weapon: WeaponId | null
+  gear: Gear[]
+  equipped: Equipment
+  bagSlots: number
+  quickbar: (ConsumableId | null)[]
+  cooldowns: Partial<Record<ConsumableId, number>>
+  buffs: BuffTimes
+  shop: boolean
   attack: number
+  defense: number
   safe: boolean
 }
 
@@ -54,10 +75,15 @@ export type GameEvent =
   | { kind: 'respawn'; target: string; at: Point }
   | { kind: 'level'; target: string; at: Point }
   | { kind: 'heal'; target: string; at: Point; amount: number }
+  | { kind: 'return'; target: string; at: Point }
+  | { kind: 'enhance'; target: string; at: Point; success: boolean; text: string; announce: boolean }
+  | { kind: 'notice'; target: string; at: Point; text: string }
 
 export type ServerMessage =
   | { type: 'welcome'; id: string }
   | { type: 'state'; tick: number; players: PlayerView[]; monsters: MonsterView[];
       drops: DropView[]; self: SelfView; events: GameEvent[] }
   | { type: 'chat'; name: string; text: string }
+  | { type: 'notice'; text: string }
+  | { type: 'chooseEnhancement'; scroll: ScrollId }
   | { type: 'error'; text: string }

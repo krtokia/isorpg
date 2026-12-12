@@ -1,4 +1,4 @@
-import { ITEMS } from '../../shared/src/content.js'
+import { isGear, isScroll, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
 import type { ItemId } from '../../shared/src/content.js'
 import { MAP_SIZE } from '../../shared/src/map.js'
 import { CHAT_MAX_LENGTH, cleanName } from '../../shared/src/protocol.js'
@@ -12,6 +12,14 @@ function isItem(value: unknown): value is ItemId {
   return typeof value === 'string' && Object.hasOwn(ITEMS, value)
 }
 
+function isInteger(value: unknown, minimum = 0): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum
+}
+
+function isQuickSlot(value: unknown): value is number {
+  return isInteger(value) && value < QUICKBAR_SIZE
+}
+
 export function parseMessage(text: string): ClientMessage | undefined {
   let value: Record<string, unknown>
   try {
@@ -20,7 +28,7 @@ export function parseMessage(text: string): ClientMessage | undefined {
     return
   }
   if (!value || typeof value !== 'object') return
-  const { type, name, x, y, id, item } = value
+  const { type, name, x, y, id, item, slot, gearId, scroll, level, confirmRisk } = value
   switch (type) {
     case 'join':
       if (typeof name === 'string') return { type, name: cleanName(name) ?? '' }
@@ -33,8 +41,32 @@ export function parseMessage(text: string): ClientMessage | undefined {
       if (typeof id === 'string' && /^[md][0-9]{1,12}$/.test(id)) return { type, id }
       break
     case 'equip':
+      if (isInteger(gearId, 1)) return { type, gearId }
+      if (isItem(item) && isGear(item)) return { type, item }
+      break
     case 'use':
       if (isItem(item)) return { type, item }
+      break
+    case 'buy':
+      if (isItem(item)) return { type, item }
+      break
+    case 'quickBind':
+      if (isQuickSlot(slot) && (item === null || (isItem(item) && !isGear(item)))) return { type, slot, item }
+      break
+    case 'quickUse':
+      if (isQuickSlot(slot)) return { type, slot }
+      break
+    case 'shopOpen':
+    case 'shopClose':
+      return { type }
+    case 'sell':
+      if (isInteger(gearId, 1)) return { type, gearId }
+      if (isItem(item) && !isGear(item)) return { type, item }
+      break
+    case 'enhance':
+      if (isItem(scroll) && isScroll(scroll) && isInteger(gearId, 1) && isInteger(level) && typeof confirmRisk === 'boolean') {
+        return { type, scroll, gearId, level, confirmRisk }
+      }
       break
     case 'chat':
       if (typeof value.text === 'string') {
