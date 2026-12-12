@@ -1,0 +1,24 @@
+{
+  "name": "isorpg",
+  "private": true,
+  "type": "module",
+  "workspaces": ["client", "server", "shared"],
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "tsx watch --include 'shared/src/**/*.ts' server/src/main.ts --dev",
+    "build": "tsc -p server/tsconfig.json && tsc -p client/tsconfig.json && npm run build -w client",
+    "start": "node dist/server/src/main.js",
+    "test": "vitest run",
+    "screens": "tsx scripts/screens.ts",
+    "load": "tsx scripts/load.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.0",
+    "playwright": "^1.58.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.3.0",
+    "vitest": "^4.0.0"
+  }
+}

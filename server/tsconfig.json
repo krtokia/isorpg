@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "rootDir": "..",
+    "outDir": "../dist",
+    "types": ["node"]
+  },
+  "include": ["src", "../shared/src"]
+}

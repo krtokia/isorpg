@@ -1,0 +1,7 @@
+{
+  "name": "@isorpg/client",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": { "phaser": "^3.90.0" }
+}

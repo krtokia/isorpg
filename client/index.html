@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#151a17">
+    <title>잔불의 변방</title>
+  </head>
+  <body>
+    <main id="game" aria-label="쿼터뷰 타일맵"></main>
+    <div id="interface" class="interface" hidden>
+      <header class="topbar">
+        <div class="wordmark">
+          <span class="crest" aria-hidden="true"><i></i></span>
+          <div><span class="wordmark-en">EMBER MARCH</span><strong>잔불의 변방</strong></div>
+        </div>
+        <div class="place">
+          <span class="place-dot" aria-hidden="true"></span>
+          <div><strong id="area-name">솔등 마을</strong><small id="area-type">안전지대</small></div>
+        </div>
+        <div class="top-actions">
+          <span class="online"><i></i><span id="online-count">1명 접속</span></span>
+          <button class="tool-button" id="inventory-toggle" type="button" aria-controls="inventory" aria-expanded="false">
+            <span class="bag-icon" aria-hidden="true"></span> <span>가방</span><kbd>I</kbd>
+          </button>
+        </div>
+      </header>
+
+      <div id="target" class="target" hidden>
+        <div><strong id="target-name"></strong><small id="target-kind"></small></div>
+        <progress id="target-hp" aria-label="대상 생명력"></progress>
+      </div>
+
+      <aside class="navigation" aria-label="지역 지도">
+        <div class="map-heading"><span>변방 지도</span><span>N</span></div>
+        <canvas id="minimap" width="144" height="112" aria-label="현재 위치가 표시된 지도"></canvas>
+        <div class="map-footer"><span id="coordinates"></span><span class="map-legend"><i></i> 내 위치</span></div>
+      </aside>
+
+      <section id="inventory" class="inventory panel" aria-label="가방" hidden>
+        <div class="inventory-header">
+          <div><span class="eyebrow">FIELD PACK</span><h2>여행자의 가방</h2></div>
+          <button type="button" id="inventory-close" class="close-button" aria-label="가방 닫기">×</button>
+        </div>
+        <div class="equipment">
+          <span class="eyebrow">장착 무기</span><strong id="weapon-name"></strong><small id="weapon-power"></small>
+        </div>
+        <div class="items-heading"><span>소지품</span><span class="gold-label"><i></i><span id="pack-gold">0</span> 금화</span></div>
+        <ul id="item-list"></ul>
+        <p id="empty-pack" hidden>가방이 비어 있습니다.</p>
+      </section>
+
+      <section class="chat panel" aria-label="채팅">
+        <div class="chat-heading"><i></i> 변방 채널</div>
+        <div id="chat-lines" class="chat-lines" aria-live="polite"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" aria-label="채팅 메시지" maxlength="120" autocomplete="off" placeholder="메시지 입력">
+          <button type="submit" aria-label="채팅 보내기">↵</button>
+        </form>
+      </section>
+
+      <section class="status panel" aria-label="내 캐릭터 상태">
+        <div class="level"><small>LV</small><strong id="level">1</strong></div>
+        <div class="meters">
+          <div class="player-line"><strong id="hud-name"></strong><span id="hud-hp"></span></div>
+          <progress id="hp-meter" aria-label="생명력"></progress>
+          <div class="xp-line"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
+        </div>
+        <button type="button" id="quick-potion" class="quick-item" aria-label="솔진 약수 사용" title="솔진 약수 사용 (Q)">
+          <canvas id="quick-icon" width="30" height="30" aria-hidden="true"></canvas><span id="potion-count">0</span><kbd>Q</kbd>
+        </button>
+      </section>
+      <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기</div>
+    </div>
+
+    <div id="entry" class="entry">
+      <section class="entry-card panel" aria-labelledby="entry-title">
+        <span class="crest large" aria-hidden="true"><i></i></span>
+        <span class="eyebrow">EMBER MARCH</span>
+        <h1 id="entry-title">잔불의 변방</h1>
+        <p>솔등 마을에서 여정을 시작하세요.</p>
+        <form id="join-form">
+          <label for="name-input">여행자 이름</label>
+          <input id="name-input" name="name" placeholder="한글·영문·숫자 2~12자" minlength="2" maxlength="12" autocomplete="off" required>
+          <button id="join-button" type="submit">변방에 들어가기 <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="entry-error" id="entry-error" role="status"></p>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

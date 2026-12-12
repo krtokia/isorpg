@@ -1,0 +1,328 @@
+import Phaser from 'phaser'
+import { ITEMS, MONSTERS } from '../../../shared/src/content.js'
+import { getTile, MAP_SIZE, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import type { Point } from '../../../shared/src/map.js'
+import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
+import { drawActor, drawIcon } from './actors.js'
+import type { Icon } from './actors.js'
+import { directionVector, HALF_H, HALF_W, project, unproject } from './geometry.js'
+import { canvas, drawFeature, drawMinimapBase, drawTerrain, minimapPoint } from './terrain.js'
+
+type State = Extract<ServerMessage, { type: 'state' }>
+type Actor = PlayerView | MonsterView
+type MapInput = Extract<ClientMessage, { type: 'move' | 'attack' | 'pickup' }>
+
+interface Figure {
+  object: Phaser.GameObjects.Container
+  sprite: Phaser.GameObjects.Image
+  marks: Phaser.GameObjects.Graphics
+  height: number
+  width: number
+  kind: 'self' | 'other' | MonsterView['kind']
+  pose: number
+  hitAt: number
+  swingAt: number
+  prior?: Point
+}
+
+interface GroundIcon {
+  object: Phaser.GameObjects.Container
+  image: Phaser.GameObjects.Image
+}
+
+interface Frame {
+  receivedAt: number
+  actors: Map<string, Actor>
+  state: State
+}
+
+const INTERPOLATION_MS = 130
+const FONT = '"Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
+const actorHeights = { self: 56, other: 56, mossling: 31, thornback: 53, cinderKnight: 77 }
+const actorWidths = { self: 19, other: 19, mossling: 19, thornback: 23, cinderKnight: 26 }
+
+function monsterView(actor: Actor): actor is MonsterView {
+  return 'kind' in actor
+}
+
+export class Renderer extends Phaser.Scene {
+  private figures = new Map<string, Figure>()
+  private groundIcons = new Map<string, GroundIcon>()
+  private frames: Frame[] = []
+  private effects: { showAt: number; event: GameEvent }[] = []
+  private ownId?: string
+  private aim?: { id: string; type: 'attack' | 'pickup' }
+  private marker?: { point: Point; at: number }
+  private markerArt!: Phaser.GameObjects.Graphics
+  private miniBase: HTMLCanvasElement
+
+  constructor(private minimap: HTMLCanvasElement, private onInput: (intent: MapInput) => void) {
+    super('field')
+    this.miniBase = drawMinimapBase(minimap.width, minimap.height)
+  }
+
+  create() {
+    const { texture, left, top } = drawTerrain()
+    this.textures.addCanvas('terrain', texture)
+    this.add.image(left, top, 'terrain').setOrigin(0).setDepth(-3000)
+
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const tile = getTile({ x, y })!
+        if (!tile.feature) continue
+        const variant = tile.feature === 'shrine' ? Number(!tile.safe) : Math.floor(tileNoise(x, y, 4) * 3)
+        const key = tile.feature + variant
+        if (!this.textures.exists(key)) this.textures.addCanvas(key, drawFeature(tile.feature, variant))
+        const point = project({ x, y })
+        const object = this.add.image(point.x, point.y, key).setOrigin(.5, 107 / 132).setDepth(point.y)
+        if (tile.feature === 'cedar') object.setScale(.86 + tileNoise(x, y, 9) * .26)
+      }
+    }
+
+    for (const icon of ['gold', 'potion', 'blade', 'greatblade'] as Icon[]) {
+      const texture = canvas(32, 32)
+      drawIcon(texture, icon)
+      this.textures.addCanvas(icon, texture)
+    }
+
+    this.markerArt = this.add.graphics().setDepth(-1001)
+    const resize = () => {
+      const { width, height } = this.scale.gameSize
+      this.cameras.main.setZoom(width < 600 ? 1 : height < 520 ? .95 : 1.22)
+    }
+    resize()
+    this.scale.on(Phaser.Scale.Events.RESIZE, resize)
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.pointAt(pointer))
+    const point = project(SPAWN)
+    this.cameras.main.centerOn(point.x, point.y - 12)
+  }
+
+  identify(id?: string) {
+    this.ownId = id
+    this.frames = []
+    this.effects = []
+    this.aim = undefined
+    this.marker = undefined
+    for (const figure of this.figures.values()) figure.object.destroy()
+    for (const icon of this.groundIcons.values()) icon.object.destroy()
+    this.figures.clear()
+    this.groundIcons.clear()
+    const point = project(SPAWN)
+    this.cameras.main?.centerOn(point.x, point.y - 12)
+  }
+
+  receive(state: State) {
+    const receivedAt = performance.now()
+    this.frames.push({ state, receivedAt, actors: new Map(
+      [...state.players, ...state.monsters].map(actor => [actor.id, actor]),
+    ) })
+    if (this.frames.length > 12) this.frames.shift()
+    if (this.aim?.type === 'attack' && !state.monsters.some(monster => monster.id === this.aim?.id)) this.aim = undefined
+    if (this.aim?.type === 'pickup' && !state.drops.some(drop => drop.id === this.aim?.id)) this.aim = undefined
+    for (const event of state.events) this.effects.push({ showAt: receivedAt + INTERPOLATION_MS, event })
+    this.drawMinimap(state)
+  }
+
+  update() {
+    const now = performance.now()
+    const timeline = now - INTERPOLATION_MS
+    while (this.frames.length > 1 && this.frames[1].receivedAt <= timeline) this.frames.shift()
+    const [frame, successor] = this.frames
+    if (!frame) {
+      this.markerArt.clear()
+      return
+    }
+    const blend = successor
+      ? Phaser.Math.Clamp((timeline - frame.receivedAt) / (successor.receivedAt - frame.receivedAt), 0, 1) : 0
+
+    for (const [id, figure] of this.figures) {
+      if (!frame.actors.has(id)) {
+        figure.object.destroy()
+        this.figures.delete(id)
+      }
+    }
+
+    for (const [id, actor] of frame.actors) {
+      const next = successor?.actors.get(id)
+      const teleported = next && Math.max(Math.abs(next.x - actor.x), Math.abs(next.y - actor.y)) > 1.5
+      const point = project(next && !teleported ? {
+        x: Phaser.Math.Linear(actor.x, next.x, blend),
+        y: Phaser.Math.Linear(actor.y, next.y, blend),
+      } : actor)
+      const figure = this.figures.get(id) ?? this.newFigure(actor)
+      this.updateFigure(actor, figure, point, now)
+      if (id === this.ownId) this.cameras.main.centerOn(point.x, point.y - 16)
+    }
+
+    this.updateDrops(frame.state.drops, now)
+    this.drawMarker(now)
+    while (this.effects[0]?.showAt <= now) this.playEffect(this.effects.shift()!.event, now)
+  }
+
+  private actorTexture(kind: Figure['kind'], direction: number) {
+    const key = kind + direction
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, direction))
+    return key
+  }
+
+  private newFigure(actor: Actor) {
+    const kind = monsterView(actor) ? actor.kind : actor.id === this.ownId ? 'self' : 'other'
+    const height = actorHeights[kind]
+    const sprite = this.add.image(0, 0, this.actorTexture(kind, actor.direction)).setOrigin(40 / 82, 80 / 94)
+    const label = this.add.text(0, -height - 11, '', {
+      fontFamily: FONT, fontSize: kind === 'cinderKnight' ? '13px' : '11px', fontStyle: 'bold',
+      color: kind === 'self' ? '#f2d994' : kind === 'other' ? '#ddc2eb' : '#e7d5af',
+      stroke: '#222821', strokeThickness: 3, resolution: 2, padding: { x: 2, y: 1 },
+    }).setOrigin(.5, 1)
+    label.setText(monsterView(actor) ? MONSTERS[actor.kind].name : actor.name)
+    const marks = this.add.graphics()
+    const object = this.add.container(0, 0, [marks, sprite, label])
+    const figure: Figure = {
+      object, sprite, marks, height, width: actorWidths[kind], kind, pose: actor.direction, hitAt: -1000, swingAt: -1000,
+    }
+    this.figures.set(actor.id, figure)
+    return figure
+  }
+
+  private updateFigure(actor: Actor, figure: Figure, point: Point, now: number) {
+    const { object, sprite, marks, kind, height } = figure
+    object.setPosition(point.x, point.y).setDepth(point.y + .4 + (kind === 'self' ? .01 : 0))
+    if (figure.pose !== actor.direction) {
+      sprite.setTexture(this.actorTexture(kind, actor.direction))
+      figure.pose = actor.direction
+    }
+    const moving = figure.prior && Phaser.Math.Distance.BetweenPoints(point, figure.prior) > .04
+    figure.prior = point
+    const aim = directionVector(actor.direction)
+    const swing = Math.max(0, 1 - (now - figure.swingAt) / 205)
+    sprite.setPosition(aim.x * swing * 8, aim.y * swing * 6 + (moving ? -Math.abs(Math.sin(now / 71)) * 2.4 : 0))
+    if (now - figure.hitAt < 135) sprite.setAlpha(.72)
+    else sprite.setAlpha(1)
+
+    marks.clear()
+    const selected = this.aim?.id === actor.id
+    if (kind === 'self' || selected) {
+      const color = kind === 'self' ? 0xf0cb81 : 0xdb785e
+      marks.lineStyle(1, color, .9).strokeEllipse(0, 1, figure.width * 2 + 11, 16)
+      marks.fillStyle(color, 1)
+      marks.fillTriangle(aim.x * 28, aim.y * 9 + 2, aim.x * 18 - aim.y * 3,
+        aim.y * 5 + aim.x * 3 + 2, aim.x * 18 + aim.y * 3, aim.y * 5 - aim.x * 3 + 2)
+    }
+    const width = kind === 'cinderKnight' ? 48 : 32
+    const top = -height - 9
+    marks.fillStyle(0x25251e, 1).fillRect(-width / 2 - 1, top, width + 2, 5)
+    marks.fillStyle(0x4c3c30, 1).fillRect(-width / 2, top + 1, width, 3)
+    marks.fillStyle(monsterView(actor) ? 0xc46e53 : 0x9eb972, 1)
+      .fillRect(-width / 2, top + 1, width * actor.hp / actor.maxHp, 3)
+  }
+
+  private updateDrops(drops: DropView[], now: number) {
+    const ids = new Set(drops.map(drop => drop.id))
+    for (const [id, icon] of this.groundIcons) {
+      if (!ids.has(id)) {
+        icon.object.destroy()
+        this.groundIcons.delete(id)
+      }
+    }
+    for (const drop of drops) {
+      const point = project(drop)
+      const side = drop.kind === 'gold' ? -1 : 1
+      let icon = this.groundIcons.get(drop.id)
+      if (!icon) {
+        const shadow = this.add.ellipse(0, 1, 23, 8, 0x272219, .75).setStrokeStyle(1, 0xd6ad66, .6)
+        const image = this.add.image(0, -7, drop.kind === 'gold' ? 'gold' : ITEMS[drop.item].icon).setScale(.85)
+        const object = this.add.container(point.x + side * 13, point.y + side * 1.5 + 6, [shadow, image])
+        object.setDepth(1200 + point.y / MAP_SIZE)
+        icon = { object, image }
+        this.groundIcons.set(drop.id, icon)
+      }
+      icon.image.setY(-7 + Math.sin(now / 260) * 2)
+    }
+  }
+
+  private drawMarker(now: number) {
+    this.markerArt.clear()
+    if (!this.marker) return
+    const { point, at } = this.marker
+    const age = now - at
+    if (age > 1350) return
+    const { x, y } = project(point)
+    this.markerArt.lineStyle(1.5, 0xefcd8c, .86 * (1 - age / 1350))
+      .strokePoints([
+        { x, y: y - HALF_H * .7 }, { x: x + HALF_W * .7, y }, { x, y: y + HALF_H * .7 }, { x: x - HALF_W * .7, y },
+      ], true)
+  }
+
+  private pointAt(pointer: Phaser.Input.Pointer) {
+    if (!this.ownId || this.frames.length === 0) return
+    const point = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
+    const choices = [
+      ...[...this.figures].filter(([, figure]) => figure.kind !== 'self' && figure.kind !== 'other')
+        .filter(([, { object, width, height }]) => Math.abs(object.x - point.x) <= width + 4
+          && point.y >= object.y - height - 16 && point.y <= object.y + 8)
+        .map(([id, { object }]) => ({ id, depth: object.depth, type: 'attack' as const })),
+      ...[...this.groundIcons].filter(([, { object }]) => Math.abs(object.x - point.x) <= 13
+        && point.y >= object.y - 19 && point.y <= object.y + 7)
+        .map(([id, { object }]) => ({ id, depth: object.depth, type: 'pickup' as const })),
+    ]
+    const nearest = choices.sort((a, b) => b.depth - a.depth)[0]
+    if (nearest) {
+      this.aim = { id: nearest.id, type: nearest.type }
+      this.marker = undefined
+      this.onInput(this.aim)
+    } else {
+      const tile = unproject(point.x, point.y)
+      if (!getTile(tile)) return
+      this.aim = undefined
+      this.marker = { point: tile, at: performance.now() }
+      this.onInput({ type: 'move', ...tile })
+    }
+  }
+
+  private playEffect(event: GameEvent, now: number) {
+    const figure = this.figures.get(event.target)
+    const point = project(event.at)
+    if (event.kind === 'hit') {
+      const attacker = this.figures.get(event.attacker)
+      if (attacker) attacker.swingAt = now
+      if (figure && event.damage) figure.hitAt = now
+    }
+    if (event.kind === 'death' || event.kind === 'respawn') {
+      const ring = this.add.ellipse(point.x, point.y, 28, 11)
+        .setStrokeStyle(2, event.kind === 'death' ? 0xd68a62 : 0xf4d494, .9).setDepth(2000)
+      this.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 540, onComplete: () => ring.destroy() })
+      return
+    }
+    const text = event.kind === 'hit' ? (event.damage ? String(event.damage) : '빗나감')
+      : event.kind === 'heal' ? '+' + event.amount : '레벨 상승'
+    const color = event.kind === 'heal' ? '#c3de9f' : event.kind === 'level' ? '#ffe0a0'
+      : event.target === this.ownId ? '#ffa68e' : event.damage ? '#ffe6b1' : '#d9d9c5'
+    const label = this.add.text(figure?.object.x ?? point.x, (figure?.object.y ?? point.y) - (figure?.height ?? 40) - 23, text, {
+      fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? '22px' : '12px', fontStyle: 'bold',
+      color, stroke: '#282019', strokeThickness: 3, resolution: 2,
+    }).setOrigin(.5, 1).setDepth(2001)
+    this.tweens.add({ targets: label, y: label.y - 29, alpha: 0, duration: 860, ease: 'Sine.easeIn', onComplete: () => label.destroy() })
+  }
+
+  private drawMinimap(state: State) {
+    const { width, height } = this.minimap
+    const pen = this.minimap.getContext('2d')!
+    pen.drawImage(this.miniBase, 0, 0)
+    for (const monster of state.monsters) {
+      const { x, y } = minimapPoint(monster, width, height)
+      const size = monster.kind === 'cinderKnight' ? 4 : 2
+      pen.fillStyle = '#c77a59'
+      pen.fillRect(x - size / 2, y - size / 2, size, size)
+    }
+    for (const player of state.players) {
+      const { x, y } = minimapPoint(player, width, height)
+      const own = player.id === this.ownId
+      pen.fillStyle = own ? '#ffdf9b' : '#d5b4e2'
+      pen.fillRect(x - 2, y - 2, 4, 4)
+      if (own) {
+        pen.strokeStyle = '#ffdf9b90'
+        pen.strokeRect(x - 4.5, y - 4.5, 9, 9)
+      }
+    }
+  }
+}
