@@ -1,10 +1,11 @@
 // Run the production world at its normal 100 ms tick, without wall-clock waits.
+import type { MorphId } from '../shared/src/morph.js'
 import { World } from '../server/src/world.js'
 import { freshProgress } from '../server/src/progress.js'
 import { TICK_MS } from '../shared/src/content.js'
 import { deriveStats } from '../shared/src/stats.js'
 import type { Stat } from '../shared/src/stats.js'
-import { SKILLS, SKILL_IDS } from '../shared/src/skills.js'
+import { SKILLS, SKILL_IDS, isSkill } from '../shared/src/skills.js'
 import type { Job, SkillId } from '../shared/src/skills.js'
 
 const builds: Record<Job, Stat[]> = {
@@ -13,7 +14,7 @@ const builds: Record<Job, Stat[]> = {
 }
 type Scenario = 'hollow' | 'deep' | 'boss'
 
-function simulate(job: Job, scenario: Scenario, seed: number) {
+function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
   const world = new World(() => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
@@ -28,7 +29,12 @@ function simulate(job: Job, scenario: Scenario, seed: number) {
   data.gear = [{ id: 1, item: job === 'keeper' ? 'sootSaber' : 'mageStaff', level: 6 }, { id: 2, item: 'shaleCoat', level: 4 }]
   data.equipped = { weapon: 1, armor: 2 }
   data.nextGearId = 3
-  data.inventory = boss ? { fineTonic: 99, pinewind: 1, flintPulse: 1 } : { fineTonic: 99 }
+  data.inventory = { fineTonic: 99 }
+  if (boss) {
+    data.inventory.pinewind = 1
+    data.inventory[job === 'keeper' ? 'flintPulse' : 'manaStone'] = 1
+  }
+  if (form) data.inventory.morphScroll = 1
   data.autoSettings = { ...data.autoSettings, radius: boss ? 6 : 14, healHp: 85, pickup: 'gold', blink: true,
     mpFloor: 10, priority: priority.filter(id => data.skills.includes(id)), boss }
   const build = builds[job]
@@ -37,6 +43,7 @@ function simulate(job: Job, scenario: Scenario, seed: number) {
   data.hp = stats.maxHp
   data.mp = stats.maxMp
   const id = world.addPlayer(job, data)
+  if (form) world.input(id, { type: 'morph', form })
   world.input(id, { type: 'autoToggle' })
   let kills = 0, won = false, died = false, firstThree = 0
   let level = data.level
@@ -58,7 +65,7 @@ function simulate(job: Job, scenario: Scenario, seed: number) {
         if (kills === 3) firstThree = time / 1000
       }
       if (event.kind === 'respawn' && event.target === id) died = true
-      if (event.kind === 'skill' && event.skill !== 'bolt') casts.add(event.skill)
+      if (event.kind === 'skill' && isSkill(event.skill)) casts.add(event.skill)
     }
     won = boss && state.map === 'vault' && !state.monsters.some(m => m.kind === 'vaultKnight')
     world.clearEvents()
@@ -74,7 +81,15 @@ for (const job of ['keeper', 'weaver'] as const) {
   const seeds = [17, 37, 71, 97, 131]
   const hunts = seeds.map(seed => simulate(job, 'hollow', seed))
   const deep = seeds.map(seed => simulate(job, 'deep', seed))
-  const bosses = [...seeds, 163, 193, 229, 269, 307].map(seed => simulate(job, 'boss', seed))
+  const pairedSeeds = [...seeds, 163, 193, 229, 269, 307]
+  const forms: MorphId[] = job === 'keeper' ? ['skeleton', 'guardian', 'archer'] : ['wolf', 'archer', 'fireMage']
+  for (const form of [undefined, ...forms]) {
+    const runs = pairedSeeds.map(seed => simulate(job, 'deep', seed, form))
+    if (runs.some(run => run.kills !== 3)) throw new Error('변신 사냥 비교 중 처치 목표 미달')
+    console.log('morph', job, form ?? 'base', 'average seconds for 3 kills',
+      (runs.reduce((total, run) => total + run.seconds, 0) / runs.length).toFixed(2))
+  }
+  const bosses = pairedSeeds.map(seed => simulate(job, 'boss', seed))
   console.log(job, JSON.stringify({ hunt: hunts.map(r => r.kills), firstThree: hunts.map(r => r.firstThree),
     deepFights: deep.flatMap(r => r.fights), boss: bosses.map(({ won, died, seconds, potions, casts }) => ({ won, died, seconds, potions, casts })) }))
   const wins = bosses.filter(r => r.won)

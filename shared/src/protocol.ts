@@ -1,3 +1,4 @@
+import type { MorphId } from './morph.js'
 import type { DerivedStats, Stat } from './stats.js'
 import type { Job, SkillId } from './skills.js'
 import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
@@ -24,6 +25,8 @@ export type ClientMessage =
   | { type: 'quickBind'; slot: number; item: Binding | null }
   | { type: 'quickUse'; slot: number; id?: string; point?: Point }
   | { type: 'enhance'; scroll: ScrollId; gearId: number; level: number; confirmRisk: boolean }
+  | { type: 'morph'; form: MorphId }
+  | { type: 'cancelMorph' }
   | { type: 'allocate'; stat: Stat }
   | { type: 'resetStats'; cost: number }
   | { type: 'autoToggle' }
@@ -43,6 +46,7 @@ export interface PlayerView extends Point {
   hp: number
   maxHp: number
   level: number
+  morph: MorphId | null
   ward: boolean
   hasted: boolean
   casting: boolean
@@ -64,6 +68,8 @@ export interface MonsterView extends Point {
 export type DropView = Point & Loot & { id: string; pileIndex: number }
 
 export interface SelfView extends DerivedStats {
+  morphRemainingMs: number
+  lastMorph: MorphId | null
   points: number
   resetCost: number
   freeReset: boolean
@@ -82,14 +88,15 @@ export interface SelfView extends DerivedStats {
   buffs: BuffTimes
   shop: boolean
   safe: boolean
-  auto: { settings: AutoSettings; action: AutoAction | null; target?: string }
+  auto: { settings: AutoSettings; action: AutoAction | null; hint?: string; target?: string }
 }
 
 export type GameEvent =
-  | { kind: 'skill'; skill: SkillId | 'bolt'; caster: string; target: string; from: Point; at: Point }
+  | { kind: 'skill'; skill: SkillId | 'bolt' | 'arrow'; caster: string; target: string; from: Point; at: Point }
   | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number }
   | { kind: 'death'; target: string; at: Point }
   | { kind: 'respawn'; target: string; at: Point }
+  | { kind: 'morph'; target: string; at: Point }
   | { kind: 'level'; target: string; at: Point }
   | { kind: 'heal'; target: string; at: Point; amount: number }
   | { kind: 'return'; target: string; at: Point }
@@ -103,5 +110,6 @@ export type ServerMessage =
       drops: DropView[]; self: SelfView; events: GameEvent[]; announcements: string[] }
   | { type: 'chat'; name: string; text: string }
   | { type: 'notice'; text: string }
+  | { type: 'chooseMorph' }
   | { type: 'chooseEnhancement'; scroll: ScrollId }
   | { type: 'error'; text: string }

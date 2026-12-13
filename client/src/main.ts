@@ -112,7 +112,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   if (!state.monsters.some(m => m.id === targetId)) targetId = undefined
   map = state.map
   renderer.receive(state)
-  auto.update(self.auto, self.skills)
+  auto.update(self.auto, self.skills, self.lastMorph)
   const area = element('area-name')
   const areaName = map !== FIELD_MAP ? MAPS[map].name
     : self.safe ? TOWN_NAME : player.x >= 50 && player.y < 31 ? BOSS_NAME : WILD_NAME
@@ -208,6 +208,9 @@ joinForm.addEventListener('submit', event => {
       case 'notice':
         items.feedback(message.text)
         line(message.text)
+        break
+      case 'chooseMorph':
+        items.chooseMorph()
         break
       case 'chooseEnhancement':
         items.chooseEnhancement(message.scroll)

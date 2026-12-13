@@ -1,3 +1,5 @@
+import { isMorph, MORPHS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
+import type { MorphId } from '../../shared/src/morph.js'
 import { isJob, isSkill, SKILLS } from '../../shared/src/skills.js'
 import type { Job, SkillId } from '../../shared/src/skills.js'
 import { createHash } from 'node:crypto'
@@ -13,6 +15,9 @@ import { FIELD_MAP, isMapId, isWalkable, SPAWN } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 
 export interface Progress {
+  morph: MorphId | null
+  morphRemainingMs: number
+  lastMorph: MorphId | null
   allocated: Stats
   freeReset: boolean
   statNoticePending: boolean
@@ -38,6 +43,7 @@ export interface Progress {
 
 export function freshProgress(job: Job = 'keeper'): Progress {
   return {
+    morph: null, morphRemainingMs: 0, lastMorph: null,
     allocated: noAllocation(), freeReset: false, statNoticePending: false,
     job, mp: maxMp(1, job), skills: [], wards: {}, skillCooldowns: {},
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
@@ -137,9 +143,13 @@ export class ProgressStore {
       for (const key of STAT_KEYS) allocated[key] = count(data.allocated?.[key])
       if (pointsLeft(level, allocated) < 0) throw new Error('Invalid stat allocation')
     }
+    const eligible = (id: unknown) => isMorph(id) && MORPHS[id].level <= level ? id : null
+    const remaining = Math.min(count(data.morphRemainingMs), MORPH_DURATION_MS)
+    const morph = remaining ? eligible(data.morph) : null
     const bag = restoreBag(data)
     const limits = deriveStats({ job, level, allocated, ...bag })
     return {
+      morph, morphRemainingMs: morph ? remaining : 0, lastMorph: eligible(data.lastMorph),
       allocated, freeReset: legacy || data.freeReset === true, statNoticePending: legacy || data.statNoticePending === true,
       level, job, skills, wards, skillCooldowns,
       mp: Math.min(data.mp === undefined ? limits.maxMp : count(data.mp), limits.maxMp),

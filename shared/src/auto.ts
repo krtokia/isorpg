@@ -10,6 +10,7 @@ export interface AutoSettings {
   boss: boolean
   priority: SkillId[]
   blink: boolean
+  maintainMorph: boolean
   maintainWard: boolean
   skillHealHp: number
   mpFloor: number
@@ -29,19 +30,19 @@ export const AUTO_LIMITS = {
 
 export const DEFAULT_AUTO: Readonly<AutoSettings> = {
   radius: 8, healHp: 50, returnHp: 25, pickupRadius: 4, pickup: 'all', boss: false, haste: true,
-  priority: [], blink: false, maintainWard: true, skillHealHp: 45, mpFloor: 15,
+  priority: [], blink: false, maintainMorph: false, maintainWard: true, skillHealHp: 45, mpFloor: 15,
 }
 
 export function parseAutoSettings(value: unknown): AutoSettings | undefined {
   if (!value || typeof value !== 'object') return
-  const { priority, blink, maintainWard, skillHealHp, mpFloor } = { ...DEFAULT_AUTO, ...value }
+  const { priority, blink, maintainMorph, maintainWard, skillHealHp, mpFloor } = { ...DEFAULT_AUTO, ...value }
   if (!Array.isArray(priority) || priority.length > 3 || !priority.every(id => isSkill(id) && isOffensive(id))
-    || new Set(priority).size !== priority.length || typeof maintainWard !== 'boolean' || typeof blink !== 'boolean') return
+    || new Set(priority).size !== priority.length || typeof maintainMorph !== 'boolean' || typeof maintainWard !== 'boolean' || typeof blink !== 'boolean') return
   const { radius, healHp, returnHp, pickupRadius, pickup, boss, haste } = value as Partial<AutoSettings>
   if (typeof radius !== 'number' || typeof healHp !== 'number'
     || typeof returnHp !== 'number' || typeof pickupRadius !== 'number'
     || (pickup !== 'gold' && pickup !== 'all') || typeof boss !== 'boolean' || typeof haste !== 'boolean') return
-  const settings = { radius, healHp, returnHp, pickupRadius, pickup, boss, haste, priority, blink, maintainWard, skillHealHp, mpFloor }
+  const settings = { radius, healHp, returnHp, pickupRadius, pickup, boss, haste, priority, blink, maintainMorph, maintainWard, skillHealHp, mpFloor }
   for (const key of Object.keys(AUTO_LIMITS) as (keyof typeof AUTO_LIMITS)[]) {
     const { min, max } = AUTO_LIMITS[key]
     if (!Number.isInteger(settings[key]) || settings[key] < min || settings[key] > max) return

@@ -24,6 +24,11 @@ function scenario(index: number) {
   return { map, tile: spawns[map][index % 4], auto: index % 2 === 0, name: `부하${index + 1}` }
 }
 
+function mapForm(index: number) {
+  const { map } = scenario(index)
+  return map === 'vault' ? 'archer' : map === 'hollow' ? 'skeleton' : 'slime'
+}
+
 function percentile(values: number[], quantile: number) {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.ceil(sorted.length * quantile) - 1]
@@ -73,17 +78,20 @@ async function runBots() {
     data.allocated[job === 'keeper' ? 'strength' : 'magic'] = primary
     data.allocated[job === 'keeper' ? 'vitality' : 'mana'] = level - 1 - primary
     const { maxHp, maxMp } = deriveStats({ ...data, level })
-    store.write(name, { ...data, map, tile, level, skills: [attack], hp: maxHp, mp: maxMp,
+    const form = index % 3 === 0 ? mapForm(index) : null
+    store.write(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
+      lastMorph: form, hp: maxHp, mp: maxMp,
       gear: [{ id: 1, item: 'basaltMantle', level: 35 }, { id: 2, item: 'sootSaber', level: 1 }],
       equipped: { armor: 1, weapon: 2 }, nextGearId: 3,
-      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold' },
-      inventory: { emberTonic: 40, pinewind: 2, flintPulse: 2 },
+      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold', maintainMorph: !!form },
+      inventory: { emberTonic: 40, pinewind: 2, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
     })
   }
   const worker = fork(import.meta.filename, ['--server', data], { execArgv: ['--import', 'tsx'] })
   const sockets: WebSocket[] = []
   const timers: NodeJS.Timeout[] = []
   let states = 0
+  const morphed = new Set<string>()
   let autoStates = 0
   const casts = { splitCoal: 0, spindle: 0 }
   const observedMaps = new Map<number, MapId>()
@@ -108,10 +116,12 @@ async function runBots() {
         const message: ServerMessage = JSON.parse(data.toString())
         if (message.type === 'welcome') {
           id = message.id
+          if (!auto && index % 3 === 0) send({ type: 'morph', form: mapForm(index) })
           if (auto) send({ type: 'autoToggle' })
           joined()
         } else if (message.type === 'state') {
           states++
+          for (const player of message.players) if (player.morph) morphed.add(player.id)
           for (const e of message.events) {
             if (e.kind === 'skill' && e.caster === id && (e.skill === 'splitCoal' || e.skill === 'spindle')) casts[e.skill]++
           }
@@ -152,7 +162,8 @@ async function runBots() {
     for (const map of observedMaps.values()) maps[map]++
     if (!maps.hollow || !maps.vault || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
     if (!casts.spindle || !casts.splitCoal) throw new Error('직업별 스킬 시전 누락')
-    console.log(JSON.stringify({ bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
+    if (morphed.size !== 7) throw new Error('변신 봇 수 불일치')
+    console.log(JSON.stringify({ morphed: morphed.size, bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
   } finally {
     for (const timer of timers) clearTimeout(timer)
     for (const socket of sockets) socket.terminate()

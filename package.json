@@ -10,6 +10,7 @@
     "start": "node dist/server/src/main.js",
     "test": "vitest run",
     "screens": "tsx scripts/screens.ts",
+    "screens:6": "tsx scripts/morph-screens.ts",
     "load": "tsx scripts/load.ts",
     "balance": "tsx scripts/balance.ts"
   },

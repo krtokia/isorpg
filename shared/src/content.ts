@@ -32,8 +32,10 @@ export const ITEMS = {
   fineTonic: { kind: 'heal', name: '고급 물약', icon: 'finePotion', heal: 60, buy: 10, sell: 3 },
   royalTonic: { kind: 'heal', name: '최고급 물약', icon: 'royalPotion', heal: 120, buy: 32, sell: 8 },
   pinewind: { kind: 'speed', name: '신속 물약', icon: 'wind', buff: 'wind', buy: 6, sell: 2 },
-  flintPulse: { kind: 'speed', name: '투지 물약', icon: 'spark', buff: 'spark', buy: 12, sell: 4 },
+  flintPulse: { job: 'keeper', kind: 'speed', name: '투지 물약', icon: 'spark', buff: 'spark', buy: 12, sell: 4 },
   moonGleam: { kind: 'speed', name: '질풍 비약', icon: 'gleam', buff: 'gleam', buy: null, sell: 18 },
+  manaStone: { kind: 'material', name: '마력석', icon: 'stone', buy: 10, sell: 3 },
+  morphScroll: { kind: 'morph', name: '변신 주문서', icon: 'morphScroll', buy: 120, sell: 30 },
   homeSeal: { kind: 'return', name: '귀환석', icon: 'return', buy: 10, sell: 3 },
   bladeScript: { kind: 'enhance', name: '무기 주문서', icon: 'bladeScript', slot: 'weapon', buy: 110, sell: 35 },
   coatScript: { kind: 'enhance', name: '방어구 주문서', icon: 'coatScript', slot: 'armor', buy: 95, sell: 30 },
@@ -126,13 +128,13 @@ interface MonsterSpec {
 const mossling = {
   name: '슬라임', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
   leash: 7, stepMs: 510, respawnMs: 10_000, xp: 18, gold: 10, goldChance: 1,
-  loot: [['emberTonic', .25], ['bronzeSplinter', .0833], ['pineVest', .0267], ['homeSeal', .0233]],
+  loot: [['emberTonic', .25], ['bronzeSplinter', .0833], ['pineVest', .0267], ['homeSeal', .0233], ['manaStone', .012]],
 } as const satisfies MonsterSpec
 
 const thornback = {
   name: '멧돼지', shape: 'thornback', tone: 'field', hp: 49, attack: 8, defense: 0, attackMs: 950, sight: 5,
   leash: 9, stepMs: 380, respawnMs: 16_000, xp: 34, gold: 24, goldChance: 1,
-  loot: [['emberTonic', .15], ['briarEdge', .1833], ['briarCoat', .06], ['homeSeal', .0433], ['moonGleam', .0133]],
+  loot: [['emberTonic', .15], ['briarEdge', .1833], ['briarCoat', .06], ['homeSeal', .0433], ['moonGleam', .0133], ['morphScroll', .004]],
 } as const satisfies MonsterSpec
 
 const cinderKnight = {
@@ -146,7 +148,7 @@ const cinderKnight = {
 export const MONSTERS = {
   mossling, thornback, cinderKnight,
   sootMoss: { ...mossling, name: '동굴 슬라임', tone: 'cave', defense: 1,
-    loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06], ['shaleCoat', .04], ['coatScript', .008], ['royalTonic', .025]] },
+    loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06], ['shaleCoat', .04], ['coatScript', .008], ['royalTonic', .025], ['manaStone', .018]] },
   shaleTusk: { ...thornback, name: '동굴 멧돼지', tone: 'cave', defense: 2,
     loot: [['emberTonic', .13], ['homeSeal', .055], ['sootSaber', .12], ['shaleCoat', .09],
       ['moonGleam', .022], ['bladeScript', .016], ['coatScript', .016], ['book_fault', .003], ['book_scatter', .003], ['royalTonic', .04]] },
@@ -154,7 +156,7 @@ export const MONSTERS = {
     loot: [['emberTonic', .22], ['homeSeal', .045], ['basaltBrand', .05], ['basaltMantle', .035], ['coatScript', .014], ['royalTonic', .045]] },
   basaltTusk: { ...thornback, name: '뿔멧돼지', tone: 'crypt', hp: 170, defense: 2,
     loot: [['emberTonic', .12], ['homeSeal', .065], ['basaltBrand', .11], ['basaltMantle', .08],
-      ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024], ['book_fault', .006], ['book_scatter', .006], ['royalTonic', .07], ['crystalStaff', .035]] },
+      ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024], ['book_fault', .006], ['book_scatter', .006], ['royalTonic', .07], ['crystalStaff', .035], ['morphScroll', .008]] },
   vaultKnight: { ...cinderKnight, name: '심연의 흑기사', tone: 'crypt', hp: 1650, attack: 23.6, stepMs: 590, defense: 3, respawnMs: 150_000, gold: 100,
     loot: [['basaltBrand', .39], ['basaltMantle', .245], ['homeSeal', .14], ['moonGleam', .17],
       ['bladeScript', .065], ['coatScript', .065], ['book_fault', .01], ['book_scatter', .01], ['royalTonic', .65], ['crystalStaff', .22]] },

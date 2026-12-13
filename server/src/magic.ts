@@ -1,4 +1,6 @@
-import { isBoss } from '../../shared/src/content.js'
+import { consume } from './bag.js'
+import { MORPHS } from '../../shared/src/morph.js'
+import { isBoss, SPEED_BUFFS } from '../../shared/src/content.js'
 import { JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isWalkable, MERCHANT, samePoint } from '../../shared/src/map.js'
@@ -30,6 +32,8 @@ function victims(player: Player, area: Area, at: Point, radius: number) {
 export function castError(player: Player, aim: Aim, area: Area, now: number) {
   const spec = SKILLS[aim.skill]
   if (!player.skills.includes(aim.skill) || spec.job !== player.job || spec.level > player.level) return '익히지 않은 스킬입니다.'
+  if (player.morph && !MORPHS[player.morph].skills) return '이 모습에서는 스킬을 쓸 수 없습니다.'
+  if (spec.effect.kind === 'haste' && !player.inventory.manaStone) return '가속에 필요한 마력석이 없습니다.'
   if (player.returnAt !== undefined || player.step) return '멈춘 뒤 사용할 수 있습니다.'
   if ((player.cooldowns[aim.skill] ?? 0) > now) return '스킬을 다시 준비하고 있습니다.'
   if (player.mp < spec.mp) return 'MP가 부족합니다.'
@@ -74,6 +78,7 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   const effect = spec.effect
   const mob = spec.target === 'mob' ? area.monsters.get(aim.id!) : undefined
   const at = mob?.tile ?? (spec.target === 'ground' ? aim.point! : player.tile)
+  if (effect.kind === 'haste') consume(player, 'manaStone')
   player.mp -= spec.mp
   player.cooldowns[skill] = now + spec.cooldown
   player.attackAt = now + MAGIC.recoveryMs
@@ -81,7 +86,8 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   emit({ kind: 'skill', skill, caster: player.id, target: mob?.id ?? player.id, from: player.tile, at })
   if ('power' in effect) {
     const targets = effect.kind === 'wave' ? victims(player, area, at, effect.radius) : [mob!]
-    const hit = Math.round(deriveStats(player, now).attack * effect.power)
+    const bonus = player.job === 'weaver' && player.morph ? MORPHS[player.morph].spellPower : 1
+    const hit = Math.round(deriveStats(player, now).attack * effect.power * bonus)
     for (const target of targets) {
       if (effect.kind === 'stun') {
         target.stunnedUntil = now + effect.duration
@@ -90,6 +96,8 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
       if (effect.kind === 'slow') target.slowedUntil = now + effect.duration
       damage(target, Math.max(1, hit - target.spec.defense))
     }
+  } else if (effect.kind === 'haste') {
+    player.buffUntil.spark = now + SPEED_BUFFS.spark.duration
   } else if (effect.kind === 'ward') {
     player.wards[skill] = now + effect.duration
   } else if (effect.kind === 'heal') {

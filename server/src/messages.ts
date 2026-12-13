@@ -1,3 +1,4 @@
+import { isMorph } from '../../shared/src/morph.js'
 import { STAT_NAMES } from '../../shared/src/stats.js'
 import type { Stat } from '../../shared/src/stats.js'
 import { isJob, isSkill } from '../../shared/src/skills.js'
@@ -79,6 +80,10 @@ export function parseMessage(text: string): ClientMessage | undefined {
     case 'resetStats':
       if (isInteger(value.cost)) return { type, cost: value.cost }
       break
+    case 'morph':
+      if (isMorph(value.form)) return { type, form: value.form }
+      break
+    case 'cancelMorph':
     case 'autoToggle':
     case 'shopOpen':
     case 'shopClose':

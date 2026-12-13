@@ -1,10 +1,12 @@
-import { deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
+import { isMorph, MORPH_DURATION_MS, MORPHS } from '../../shared/src/morph.js'
+import type { MorphId } from '../../shared/src/morph.js'
+import { basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
 import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
-import { isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
+import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
-  actionTimes, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
-  isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
+  BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
+  isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import type { AutoAction } from '../../shared/src/auto.js'
@@ -27,10 +29,11 @@ type Intent = { type: 'move'; path: Point[] }
   | { type: 'attack' | 'pickup'; id: string; target?: Point; path: Point[] }
   | { type: 'shopOpen'; target?: Point; path: Point[] }
 
-export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns'>, Motion {
+export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns' | 'morphRemainingMs'>, Motion {
   id: string
   name: string
   attackAt: number
+  morphUntil: number
   buffUntil: BuffTimes
   regenAt: number
   cast?: Aim & { until: number }
@@ -38,7 +41,7 @@ export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns'>, Moti
   returnAt?: number
   shop: boolean
   intent?: Intent
-  auto?: { center: Point; action: AutoAction; roamAt: number }
+  auto?: { center: Point; action: AutoAction; roamAt: number; stoneHintUntil?: number }
 }
 
 export interface Monster extends Motion {
@@ -63,7 +66,7 @@ interface Drop {
 
 type State = Extract<ServerMessage, { type: 'state' }>
 type GameplayMessage = Exclude<ClientMessage, { type: 'join' | 'chat' }>
-type Reply = Extract<ServerMessage, { type: 'notice' | 'chooseEnhancement' }>
+type Reply = Extract<ServerMessage, { type: 'notice' | 'chooseEnhancement' | 'chooseMorph' }>
 
 function notice(text: string): Reply {
   return { type: 'notice', text }
@@ -142,13 +145,13 @@ export class World {
     return prefix + ++this.number
   }
 
-  addPlayer(name: string, { buffs, wards, skillCooldowns, ...progress }: Progress): string {
+  addPlayer(name: string, { buffs, wards, skillCooldowns, morphRemainingMs, ...progress }: Progress): string {
     const id = this.id('p')
     const buffUntil: BuffTimes = {}
     for (const buff of Object.keys(buffs) as BuffId[]) buffUntil[buff] = this.now + buffs[buff]!
     const player: Player = {
       ...progress, allocated: { ...progress.allocated }, ...restoreBag(progress), quickbar: [...progress.quickbar], autoSettings: { ...progress.autoSettings },
-      id, name, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + REGEN_MS,
+      id, name, morphUntil: this.now + morphRemainingMs, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + REGEN_MS,
       skills: [...progress.skills], wards: {}, cooldowns: {},
     }
     for (const skill of player.skills) {
@@ -169,7 +172,8 @@ export class World {
       const ms = (player.cooldowns[skill] ?? 0) - this.now
       if (ms > 0) skillCooldowns[skill] = Math.ceil(ms)
     }
-    return { allocated: { ...player.allocated }, freeReset: player.freeReset, statNoticePending: player.statNoticePending,
+    return { morph: player.morph, morphRemainingMs: this.morphRemaining(player), lastMorph: player.lastMorph,
+      allocated: { ...player.allocated }, freeReset: player.freeReset, statNoticePending: player.statNoticePending,
       job: player.job, mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now), skillCooldowns,
       level, xp, gold, inventory: { ...inventory }, gear: gear.map(entry => ({ ...entry })),
       equipped: { ...equipped }, nextGearId, quickbar: [...quickbar], buffs: activeTimes(buffUntil, this.now),
@@ -190,6 +194,14 @@ export class World {
     if (!player || player.hp <= 0) return
     const area = this.area(player.map)
     switch (message.type) {
+      case 'morph':
+        return this.transform(player, message.form)
+      case 'cancelMorph':
+        if (player.morph) {
+          this.clearMorph(player)
+          player.autoSettings.maintainMorph = false
+        }
+        break
       case 'allocate':
         if (pointsLeft(player.level, player.allocated) <= 0) return notice('남은 포인트가 없습니다.')
         player.allocated[message.stat]++
@@ -259,6 +271,8 @@ export class World {
         const gear = player.gear.find(entry => 'gearId' in message ? message.gearId === entry.id : message.item === entry.item)
         if (gear) {
           const slot = ITEMS[gear.item].slot
+          if (slot === 'weapon' && player.morph && MORPHS[player.morph].naturalWeapon !== null
+            && player.equipped.weapon !== gear.id) return notice('이 모습에서는 무기를 쓸 수 없습니다.')
           player.equipped[slot] = player.equipped[slot] === gear.id ? null : gear.id
           this.clampHealth(player)
         }
@@ -279,6 +293,7 @@ export class World {
           if (error) return notice(error)
           break
         }
+        if (item === 'morphScroll' && player.lastMorph) return this.transform(player, player.lastMorph)
         if (item) return this.useManually(player, item)
         break
       }
@@ -298,6 +313,25 @@ export class World {
       case 'enhance':
         return this.enhance(player, message)
     }
+  }
+
+  private morphRemaining(player: Player) {
+    return player.morph ? Math.max(0, Math.ceil(player.morphUntil - this.now)) : 0
+  }
+
+  private transform(player: Player, form: MorphId) {
+    if (!isMorph(form)) return notice('모습을 다시 고르세요.')
+    if (MORPHS[form].level > player.level) return notice(`레벨 ${MORPHS[form].level}에 변신할 수 있습니다.`)
+    if (!consume(player, 'morphScroll')) return notice('변신 주문서가 없습니다.')
+    player.morph = player.lastMorph = form
+    player.morphUntil = this.now + MORPH_DURATION_MS
+    this.emit(player, { kind: 'morph', target: player.id, at: position(player, this.now) })
+  }
+
+  private clearMorph(player: Player) {
+    player.morph = null
+    player.morphUntil = 0
+    this.emit(player, { kind: 'morph', target: player.id, at: position(player, this.now) })
   }
 
   private clampHealth(player: Player) {
@@ -337,6 +371,9 @@ export class World {
     if (!player.inventory[item] || this.now < (player.cooldowns[item] ?? 0)) return
     if (isScroll(item)) return { type: 'chooseEnhancement', scroll: item }
     const spec = ITEMS[item]
+    if (spec.kind === 'material') return notice('가속을 시전할 때 마력석을 사용합니다.')
+    if (spec.kind === 'morph') return { type: 'chooseMorph' }
+    if ('job' in spec && spec.job !== player.job) return notice('기사만 쓸 수 있다.')
     if (spec.kind === 'book') {
       const error = learnError(player, spec.skill)
       if (error) return notice(error)
@@ -447,11 +484,11 @@ export class World {
     for (const area of this.areas.values()) {
       area.view = {
         players: [...area.players.values()].map((player): PlayerView => {
-          const weapon = equippedGear(player, 'weapon')
+          const weapon = player.morph && MORPHS[player.morph].naturalWeapon !== null ? null : equippedGear(player, 'weapon')
           const spec = weapon && ITEMS[weapon.item]
           const glow = weapon?.level ?? 0
           return {
-            ...position(player, now), id: player.id, name: player.name, job: player.job, level: player.level, direction: player.direction,
+            ...position(player, now), id: player.id, name: player.name, job: player.job, morph: player.morph, level: player.level, direction: player.direction,
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: player.returnAt !== undefined || !!player.cast,
@@ -486,10 +523,12 @@ export class World {
         resetCost: resetPrice(player.level, player.freeReset), freeReset: player.freeReset,
         xp: player.xp, nextXp: xpNeeded(player.level), gold: player.gold, inventory, bagSlots: bagSlots(player),
         gear: player.gear.map(gear => ({ ...gear })), equipped: { ...player.equipped }, quickbar: [...player.quickbar],
+        morphRemainingMs: this.morphRemaining(player), lastMorph: player.lastMorph,
         buffs: activeTimes(player.buffUntil, this.now), cooldowns: activeTimes(player.cooldowns, this.now),
         mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now),
         shop: this.canTrade(player), safe: isSafe(player.tile, player.map),
-        auto: { settings: { ...player.autoSettings }, action, target },
+        auto: { settings: { ...player.autoSettings }, action, target,
+          hint: (player.auto?.stoneHintUntil ?? 0) > this.now ? '마력석 없음 · 가속 대기' : undefined },
       },
     }
   }
@@ -500,6 +539,7 @@ export class World {
   }
 
   private updatePlayer(player: Player) {
+    if (player.morph && player.morphUntil <= this.now) this.clearMorph(player)
     if (this.now >= player.regenAt) {
       const idle = !player.intent && !player.step && !player.cast && !player.auto && this.now >= player.attackAt
       const stats = deriveStats(player, this.now)
@@ -545,7 +585,7 @@ export class World {
     const since = player.arrivedAt ?? this.now
     const intent = player.intent
     if (!intent || player.step || player.cast) return
-    const { stepMs } = actionTimes(player.buffUntil, since)
+    const stepMs = movementMs(player, since)
     if (intent.type === 'move') {
       const to = intent.path.shift()
       if (to) stepTo(player, to, since, stepMs)
@@ -564,7 +604,7 @@ export class World {
 
     const interaction = monster ? (point: Point) => walking(point) && isMonsterWalkable(point, player.map) : walking
     if ((!monster || interaction(player.tile)) && (!merchant || isSafe(player.tile, player.map))
-      && (monster ? visibleEnemy(player, target, JOBS[player.job].range) : nextTo(player.tile, target, interaction))) {
+      && (monster ? visibleEnemy(player, target, basicRange(player)) : nextTo(player.tile, target, interaction))) {
       if (merchant) {
         player.shop = true
         player.intent = undefined
@@ -614,21 +654,31 @@ export class World {
     }
 
     if (supplies.heal && potion) this.use(player, potion)
+    if (settings.maintainMorph && !player.morph && player.lastMorph && player.inventory.morphScroll) {
+      this.transform(player, player.lastMorph)
+    }
     if (settings.haste) {
       for (const item of BUFF_ITEMS) {
+        if (item === 'flintPulse' && player.job !== 'keeper') continue
         if ((player.buffUntil[ITEMS[item].buff] ?? 0) <= this.now) this.use(player, item)
       }
     }
+    const skillsAllowed = !player.morph || MORPHS[player.morph].skills
+    const needsHaste = skillsAllowed && settings.maintainWard && player.skills.includes('haste')
+      && (player.buffUntil.spark ?? 0) <= this.now
+    if (needsHaste && !player.inventory.manaStone) auto.stoneHintUntil ??= this.now + 4_000
+    else auto.stoneHintUntil = undefined
     if (player.step) return
 
     const hasMana = player.mp * 100 >= stats.maxMp * settings.mpFloor
-    const ready = hasMana && player.attackAt <= this.now
+    const ready = skillsAllowed && hasMana && player.attackAt <= this.now
     if (ready) {
       for (const skill of player.skills) {
         const effect = SKILLS[skill].effect
         const heal = effect.kind === 'heal' && player.hp * 100 < stats.maxHp * settings.skillHealHp
         const ward = effect.kind === 'ward' && settings.maintainWard && (player.wards[skill] ?? 0) <= this.now
-        if ((heal || ward) && !beginCast(player, { skill }, area, this.now)) return
+        const haste = effect.kind === 'haste' && needsHaste && !!player.inventory.manaStone
+        if ((heal || ward || haste) && !beginCast(player, { skill }, area, this.now)) return
       }
     }
 
@@ -654,7 +704,7 @@ export class World {
       return
     }
     for (const target of autoTargets(area.monsters.values(), player.tile, settings, combatTile)) {
-      const alreadyNear = combatTile(player.tile) && visibleEnemy(player, target.tile, JOBS[player.job].range)
+      const alreadyNear = combatTile(player.tile) && visibleEnemy(player, target.tile, basicRange(player))
       const path = alreadyNear ? [] : this.interactionPath(player.tile, target.tile, walking, combatTile, false)
       if (path === null) continue
       player.intent = { type: 'attack', id: target.id, target: target.tile, path }
@@ -666,7 +716,7 @@ export class World {
     if (this.now < auto.roamAt) return
     const choices = neighbors(player.tile, walking)
     const next = choices[Math.floor(this.random() * choices.length)]
-    if (next) stepTo(player, next, this.now, 480)
+    if (next) stepTo(player, next, this.now, 480 * movementMs(player, this.now) / PLAYER_STEP_MS)
     auto.roamAt = this.now + 1200
   }
 
@@ -693,11 +743,11 @@ export class World {
         if (!beginCast(player, { skill, id: target.id }, area, this.now)) return
       }
     }
-    if (player.job === 'weaver' && gap <= 2 && player.attackAt > this.now) {
+    if (player.job === 'weaver' && basicRange(player) > 1 && gap <= 2 && player.attackAt > this.now) {
       const next = neighbors(player.tile, retreat).filter(p => distance(p, target.tile) > gap)
         .sort((a, b) => safety(b) - safety(a) || distance(a, player.auto!.center) - distance(b, player.auto!.center))[0]
       if (next) {
-        stepTo(player, next, this.now, actionTimes(player.buffUntil, this.now).stepMs)
+        stepTo(player, next, this.now, movementMs(player, this.now))
         if (player.intent?.type === 'attack') player.intent.target = undefined
       }
     }
@@ -708,7 +758,7 @@ export class World {
     player.direction = facing(player.tile, monster.tile)
     const stats = deriveStats(player, this.now)
     player.attackAt = this.now + stats.attackMs
-    if (player.job === 'weaver') this.emit(player, { kind: 'skill', skill: 'bolt', caster: player.id,
+    if (basicRange(player) > 1) this.emit(player, { kind: 'skill', skill: player.morph === 'archer' ? 'arrow' : 'bolt', caster: player.id,
       target: monster.id, from: player.tile, at: monster.tile })
     const hit = rollDamage(stats.attack, this.random, 1 - stats.hit)
     const damage = hit ? Math.max(1, hit - monster.spec.defense) : 0
@@ -828,6 +878,7 @@ export class World {
     this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage })
     player.hp -= damage
     if (player.hp <= 0) {
+      if (player.morph) this.clearMorph(player)
       this.cancelReturn(player)
       this.emit(player, { kind: 'death', target: player.id, at: player.tile })
       player.hp = deriveStats(player, this.now).maxHp

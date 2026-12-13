@@ -126,12 +126,13 @@
           <select id="auto-pickup"><option value="all">금화와 아이템</option><option value="gold">금화만</option></select>
           <label class="auto-check"><input id="auto-boss" type="checkbox"> 보스 공격</label>
           <label class="auto-check"><input id="auto-haste" type="checkbox"> 가속 물약 자동 유지</label>
+          <label class="auto-check"><input id="auto-morph" type="checkbox"> 변신 유지 (마지막 모습)</label>
           <label for="auto-first">공격 스킬 1순위</label><select id="auto-first"></select>
           <label for="auto-second">공격 스킬 2순위</label><select id="auto-second"></select>
           <label for="auto-third">공격 스킬 3순위</label><select id="auto-third"></select>
           <label for="auto-mana">스킬 사용 MP 하한 (%)</label><input id="auto-mana" type="number" required>
           <label for="auto-mend">회복 스킬 HP (%)</label><input id="auto-mend" type="number" required>
-          <label class="auto-check"><input id="auto-ward" type="checkbox"> 스킬 버프 유지</label>
+          <label class="auto-check"><input id="auto-ward" type="checkbox"> 스킬 버프 유지 <small id="auto-ward-names"></small></label>
           <label class="auto-check"><input id="auto-blink" type="checkbox"> 접근당하면 순간이동</label>
           <button type="submit">저장</button>
         </form>

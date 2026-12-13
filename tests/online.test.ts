@@ -188,6 +188,83 @@ describe('실제 WebSocket 서버', () => {
     expect(back.state!.self.cooldowns.spindle).toBeGreaterThan(0)
   }, 25_000)
 
+  it('마력석과 책을 산 마법사의 실제 걸음이 빨라지고 두 직업의 변신·사냥·저장이 동기화된다', async () => {
+    const store = new ProgressStore(dataDir)
+    const name = '변신마법사'
+    store.write(name, { ...freshProgress('weaver'), level: 35, tile: MERCHANT, gold: 400 })
+    store.write('늑대기사', { ...freshProgress(), level: 20, tile: { x: 40, y: 32 },
+      inventory: { morphScroll: 1 }, gear: [{ id: 1, item: 'basaltBrand', level: 6 }],
+      equipped: { weapon: 1, armor: null }, nextGearId: 2 })
+    const [mage, knight] = await Promise.all([new Bot(server.port).join(name), new Bot(server.port).join('늑대기사')])
+    mage.send({ type: 'shopOpen' })
+    await mage.until(s => s.self.shop, '상점')
+    for (const item of ['manaStone', 'book_haste', 'morphScroll'] as const) mage.send({ type: 'buy', item })
+    await mage.until(s => s.self.inventory.morphScroll === 1, '책·재료·주문서 구매')
+    mage.send({ type: 'use', item: 'book_haste' })
+    mage.send({ type: 'quickBind', item: 'haste', slot: 1 })
+    mage.send({ type: 'quickBind', item: 'morphScroll', slot: 2 })
+    await mage.until(s => s.self.quickbar[1] === 'haste', '가속 등록')
+    const walk = async (x: number) => {
+      mage.send({ type: 'move', x, y: 32 })
+      return mage.until(s => mage.player(s).x === x && mage.player(s).y === 32, '직선 이동')
+    }
+    const stride = async (end: number) => {
+      const start = mage.state!.tick
+      await walk(end)
+      const middle = mage.snapshots.filter(s => s.tick > start && mage.player(s).x > 28 && mage.player(s).x < 34)
+      const a = middle[0], b = middle.at(-1)!
+      expect(middle.length).toBeGreaterThan(7)
+      return 100 * (b.tick - a.tick) / Math.abs(mage.player(b).x - mage.player(a).x)
+    }
+    await walk(27)
+    const normal = await stride(35)
+    mage.send({ type: 'quickUse', slot: 1 })
+    const buffed = await mage.until(s => !!s.self.buffs.spark, '가속 발동')
+    expect(buffed.self.inventory.manaStone).toBeUndefined()
+    const fast = await stride(27)
+    expect(normal).toBeCloseTo(250, -1)
+    expect(normal / fast).toBeCloseTo(1.15, 1)
+
+    mage.send({ type: 'quickUse', slot: 2 })
+    await eventually(() => mage.messages.find(m => m.type === 'chooseMorph'), '첫 퀵바 선택창')
+    mage.send({ type: 'morph', form: 'fireMage' })
+    knight.send({ type: 'morph', form: 'wolf' })
+    await knight.until(s => s.players.some(p => p.id === mage.id && p.morph === 'fireMage'), '마법사의 모습 수신')
+    await mage.until(s => s.players.some(p => p.id === knight.id && p.morph === 'wolf' && !p.weapon), '기사의 모습 수신')
+    expect(mage.snapshots.flatMap(s => s.events)).toContainEqual(expect.objectContaining({ kind: 'morph', target: knight.id }))
+    expect(knight.state!.self.equipped.weapon).toBe(1)
+    const nearest = knight.state!.monsters.filter(m => m.kind === 'mossling')
+      .sort((a, b) => distance(a, knight.player()) - distance(b, knight.player()))[0]
+    knight.send({ type: 'attack', id: nearest.id })
+    await knight.until(s => s.events.some(e => e.kind === 'death' && e.target === nearest.id), '발톱 공격으로 처치')
+    await mage.close()
+    const saved = store.read(name)
+    expect(saved.morphRemainingMs).toBeGreaterThan(1_780_000)
+    await new Promise(done => setTimeout(done, 600))
+    const back = await new Bot(server.port).join(name)
+    expect(back.player().morph).toBe('fireMage')
+    expect(back.state!.self.lastMorph).toBe('fireMage')
+    expect(saved.morphRemainingMs - back.state!.self.morphRemainingMs).toBeGreaterThanOrEqual(0)
+    expect(saved.morphRemainingMs - back.state!.self.morphRemainingMs).toBeLessThan(300)
+    back.send({ type: 'cancelMorph' })
+    await knight.until(s => s.players.some(p => p.id === back.id && p.morph === null), '변신 해제 공유')
+    expect(knight.snapshots.flatMap(s => s.events)).toContainEqual(expect.objectContaining({ kind: 'morph', target: back.id }))
+  }, 25_000)
+
+  it('자동 봇이 짧게 남은 2단과 마지막 모습을 실제 소모품으로 연장한다', async () => {
+    const store = new ProgressStore(dataDir)
+    store.write('유지마법사', { ...freshProgress('weaver'), level: 15, skills: ['haste'], lastMorph: 'skeleton',
+      morph: 'skeleton', morphRemainingMs: 850, buffs: { spark: 850 }, inventory: { morphScroll: 1, manaStone: 1 } })
+    const bot = await new Bot(server.port).join('유지마법사')
+    bot.send({ type: 'autoSettings', settings: { ...DEFAULT_AUTO, maintainMorph: true } })
+    bot.send({ type: 'autoToggle' })
+    const renewed = await bot.until(s => s.self.morphRemainingMs > 1_790_000 && (s.self.buffs.spark ?? 0) > 295_000,
+      '마지막 모습과 재료 스킬 유지')
+    expect(renewed.self.inventory).toEqual({})
+    expect(renewed.self.auto.action).not.toBeNull()
+    expect(bot.player().morph).toBe('skeleton')
+  })
+
   it('기사의 범위 스킬 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
     const store = new ProgressStore(dataDir)
     store.write('회전검객', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })

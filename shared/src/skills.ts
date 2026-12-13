@@ -14,6 +14,7 @@ type Effect =
   | { kind: 'stun' | 'slow'; power: number; duration: number }
   | { kind: 'ward'; stat: 'attack' | 'defense'; bonus: number; duration: number }
   | { kind: 'heal'; fraction: number }
+  | { kind: 'haste'; moveSpeed: number }
   | { kind: 'blink' }
 
 interface Art {
@@ -38,6 +39,7 @@ export const SKILLS = {
   fault: { job: 'keeper', name: '대지 가르기', level: 24, price: null, mp: 16, cast: 600, cooldown: 8500, range: 0, target: 'self', effect: { kind: 'wave', radius: 3, power: 2.3 } },
   spindle: { job: 'weaver', name: '마법 화살', level: 1, price: 0, mp: 5, cast: 300, cooldown: 2300, range: 4, target: 'mob', effect: { kind: 'strike', power: 2.25 } },
   snag: { job: 'weaver', name: '얼음 족쇄', level: 5, price: 45, mp: 7, cast: 200, cooldown: 6500, range: 4, target: 'mob', effect: { kind: 'slow', duration: 3800, power: 1.25 } },
+  haste: { job: 'weaver', name: '가속', level: 5, price: 45, mp: 12, cast: 400, cooldown: 2000, range: 0, target: 'self', effect: { kind: 'haste', moveSpeed: 1.15 } },
   hemStep: { job: 'weaver', name: '순간이동', level: 9, price: 85, mp: 11, cast: 200, cooldown: 6200, range: 4, target: 'ground', effect: { kind: 'blink' } },
   ashLens: { job: 'weaver', name: '마력 집중', level: 13, price: 140, mp: 9, cast: 400, cooldown: 14000, range: 0, target: 'self', effect: { kind: 'ward', stat: 'attack', bonus: 7, duration: 32000 } },
   mend: { job: 'weaver', name: '치유', level: 18, price: 220, mp: 14, cast: 500, cooldown: 9000, range: 0, target: 'self', effect: { kind: 'heal', fraction: .40 } },
@@ -71,6 +73,7 @@ export function skillDescription(skill: SkillId) {
     case 'stun': return `타격 후 ${effect.duration / 1000}초 기절`
     case 'slow': return `타격 후 ${effect.duration / 1000}초 이동 둔화`
     case 'heal': return `내 최대 HP의 ${Math.round(effect.fraction * 100)}% + 마력에 따른 추가 회복`
+    case 'haste': return '마력석 1개 · 5분간 2단 가속 · 이동 ×1.15 / 공격 ×1.33'
     case 'blink': return '보이는 빈 바닥으로 순간이동'
     case 'ward': return `${effect.duration / 1000}초 동안 ${effect.stat === 'attack' ? '공격력' : '방어력'} +${effect.bonus}`
   }

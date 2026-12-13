@@ -1,4 +1,4 @@
-import { SKILLS } from '../../../shared/src/skills.js'
+import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
 import { isBoss, ITEMS, MONSTERS } from '../../../shared/src/content.js'
 import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
@@ -39,6 +39,7 @@ interface Frame {
 
 const INTERPOLATION_MS = 130
 const FONT = '"Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
+const formHeights = { slime: 28, boar: 49, skeleton: 55, wolf: 43, guardian: 59, archer: 55, fireMage: 61, blackKnight: 70 }
 const actorHeights = { self: 56, other: 56, mossling: 31, thornback: 53, cinderKnight: 77 }
 const actorWidths = { self: 19, other: 19, mossling: 19, thornback: 23, cinderKnight: 26 }
 const merchantPoint = project(MERCHANT)
@@ -214,7 +215,7 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.glow ?? ''}`
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.glow ?? ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit))
     return key
   }
@@ -265,7 +266,12 @@ export class Renderer extends Phaser.Scene {
   }
 
   private updateFigure(actor: Actor, figure: Figure, point: Point, now: number) {
-    const { object, sprite, marks, kind, height } = figure
+    const { object, sprite, marks, kind } = figure
+    if (!monsterView(actor)) {
+      figure.height = actor.morph ? formHeights[actor.morph] : actorHeights.self
+      figure.width = actor.morph ? 25 : actorWidths.self
+    }
+    const { height } = figure
     object.setPosition(point.x, point.y).setDepth(point.y + .4 + (kind === 'self' ? .01 : 0))
     const pose = this.actorTexture(kind, actor)
     if (figure.pose !== pose) {
@@ -282,6 +288,7 @@ export class Renderer extends Phaser.Scene {
 
     marks.clear()
     if (!monsterView(actor)) {
+      if (actor.morph) marks.lineStyle(2, kind === 'self' ? 0xf0cb81 : 0x96e4d1, .95).strokeEllipse(0, 2, 57, 19)
       if (actor.hasted) {
         marks.lineStyle(1.4, 0xa8d899, .6).strokeEllipse(0, 0, 42, 13)
         marks.fillStyle(0xc3edb0, .8).fillCircle(17 * Math.cos(now / 160), 5 * Math.sin(now / 160), 2)
@@ -404,6 +411,15 @@ export class Renderer extends Phaser.Scene {
     if (event.kind === 'notice') return
     const figure = this.figures.get(event.target)
     const point = project(event.at)
+    if (event.kind === 'morph') {
+      for (const [dx, dy] of [[-14, -12], [12, -17], [-5, -31], [4, -3]]) {
+        const puff = this.add.ellipse(point.x + dx, point.y + dy, 23, 16, 0xc9efda, .72).setDepth(2000)
+        this.effectArt.add(puff)
+        this.tweens.add({ targets: puff, y: puff.y - 21, scale: 1.6, alpha: 0, duration: 550,
+          onComplete: () => this.finishEffect(puff) })
+      }
+      return
+    }
     if (event.kind === 'skill') {
       this.drawSkill(event)
       return
@@ -436,7 +452,7 @@ export class Renderer extends Phaser.Scene {
 
   private drawSkill(event: Extract<GameEvent, { kind: 'skill' }>) {
     const start = project(event.from), end = project(event.at)
-    const spec = event.skill === 'bolt' ? undefined : SKILLS[event.skill]
+    const spec = isSkill(event.skill) ? SKILLS[event.skill] : undefined
     const effect = spec?.effect
     const color = spec?.job === 'keeper' ? 0xffb76c : 0x8ee6da
     const ring = (p: Point, width: number, height: number) => {
@@ -455,15 +471,20 @@ export class Renderer extends Phaser.Scene {
         this.effectArt.add(light)
         this.tweens.add({ targets: light, scaleX: 2, scaleY: .25, alpha: 0, duration: 440, onComplete: () => this.finishEffect(light) })
       }
-    } else if (effect?.kind === 'heal' || effect?.kind === 'ward') {
+    } else if (effect?.kind === 'haste' || effect?.kind === 'heal' || effect?.kind === 'ward') {
       ring(end, 38, 15)
       ring({ x: end.x, y: end.y - 20 }, 30, 11)
     } else {
       const bolt = this.add.graphics().setPosition(start.x, start.y - 28).setDepth(2000)
       bolt.setRotation(Math.atan2(end.y - start.y + 10, end.x - start.x))
-      bolt.fillStyle(color, .35).fillTriangle(-32, 0, 2, -6, 2, 6)
-      bolt.fillStyle(color, 1).fillEllipse(0, 0, 16, 8)
-      bolt.fillStyle(0xfff1c9, 1).fillEllipse(3, 0, 8, 4)
+      if (event.skill === 'arrow') {
+        bolt.lineStyle(2, 0xd8b379).lineBetween(-21, 0, 2, 0)
+        bolt.fillStyle(0xd9e8cc).fillTriangle(5, 0, -1, -3, -1, 3)
+      } else {
+        bolt.fillStyle(color, .35).fillTriangle(-32, 0, 2, -6, 2, 6)
+        bolt.fillStyle(color, 1).fillEllipse(0, 0, 16, 8)
+        bolt.fillStyle(0xfff1c9, 1).fillEllipse(3, 0, 8, 4)
+      }
       this.effectArt.add(bolt)
       this.tweens.add({ targets: bolt, x: end.x, y: end.y - 18, duration: 270, onComplete: () => this.finishEffect(bolt) })
     }

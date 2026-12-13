@@ -1,3 +1,5 @@
+import { MORPHS, MORPH_IDS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
+import type { MorphId } from '../../shared/src/morph.js'
 import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import {
@@ -7,7 +9,7 @@ import {
 import type { Binding, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
 import { MERCHANT } from '../../shared/src/map.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
-import { drawIcon } from './render/actors.js'
+import { drawIcon, drawMorph } from './render/actors.js'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T
@@ -42,6 +44,8 @@ function description(item: ItemId): string {
       const art = SKILLS[spec.skill]
       return `${JOBS[art.job].name} · Lv.${art.level} · ${skillDescription(spec.skill)}`
     }
+    case 'material': return '마법사 · 가속 시전 재료'
+    case 'morph': return '모습을 골라 30분간 변신'
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
     case 'return': return '변방 마을로 귀환'
@@ -50,7 +54,7 @@ function description(item: ItemId): string {
     case 'speed': {
       const buff = SPEED_BUFFS[spec.buff]
       const stage = spec.buff === 'wind' ? '1단' : spec.buff === 'spark' ? '2단' : '2.5단'
-      return `${stage} · ${buff.step === 1 ? '공격' : '이동·공격'} ×${buff.attack} · ${buff.duration / 60_000}분`
+      return `${'job' in spec ? JOBS[spec.job].name + ' 전용 · ' : ''}${stage} · ${buff.step === 1 ? '공격' : '이동·공격'} ×${buff.attack} · ${buff.duration / 60_000}분`
     }
   }
 }
@@ -81,8 +85,24 @@ function timeLabel(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+function formDetails(id: MorphId) {
+  const f = MORPHS[id]
+  const bonuses: string[] = []
+  if (f.attack) bonuses.push(`공격 +${f.attack}`)
+  if (f.defense) bonuses.push(`방어 ${f.defense > 0 ? '+' : ''}${f.defense}`)
+  if (f.hit) bonuses.push(`명중 +${Math.round(f.hit * 100)}%p`)
+  if (f.evade) bonuses.push(`회피 +${Math.round(f.evade * 100)}%p`)
+  if (f.magic) bonuses.push(`마력 +${f.magic} · 주문 ×${f.spellPower}`)
+  return [`이동 ×${f.moveSpeed} · 공속 ×${f.attackSpeed}`, bonuses.join(' · '),
+    f.naturalWeapon === null ? `무기 사용 · ${f.range}칸 · 스킬 가능`
+      : `맨몸 공격 +${f.naturalWeapon} · ${f.range}칸 · 스킬 제한`].filter(Boolean).join('\n')
+}
+
 export class ItemsUi {
   private self?: SelfView
+  private morphBadge = button('', () => this.send({ type: 'cancelMorph' }))
+  private morphTime = document.createElement('span')
+  private badgeForm?: MorphId
   private packKey = ''
   private shopKey = ''
   private shopTab: 'buy' | 'sell' = 'buy'
@@ -91,6 +111,7 @@ export class ItemsUi {
   private skillsKey = ''
   private job: PlayerView['job'] = 'keeper'
   private level = 1
+  private morph: MorphId | null = null
   private inventory = element('inventory')
   private shop = element('shop')
   private dialog = element<HTMLDialogElement>('selection')
@@ -139,10 +160,13 @@ export class ItemsUi {
     const time = document.createElement('span')
     badge.append(icon(item, 22), time)
     element('buffs').append(badge)
-    return { badge, buff, skill, time, name }
+    return { badge, buff, skill, time, name, picture: badge.querySelector('canvas')! }
   })
 
   constructor(private send: (message: ClientMessage) => void, private aim: (slot: number, id: SkillId) => void) {
+    this.morphBadge.className = 'buff morph-buff'
+    this.morphBadge.hidden = true
+    element('buffs').append(this.morphBadge)
     element('skills-toggle').addEventListener('click', () => this.openSkills())
     element('shop-name').textContent = MERCHANT.name
     element('inventory-toggle').addEventListener('click', () => this.togglePack())
@@ -155,6 +179,11 @@ export class ItemsUi {
   update(self: SelfView, player: PlayerView) {
     this.self = self
     this.job = player.job
+    this.morph = player.morph
+    if (this.dialog.open && this.dialog.classList.contains('form-picker') && player.level !== this.level) {
+      this.level = player.level
+      this.chooseMorph()
+    }
     this.level = player.level
     const skillsKey = JSON.stringify([player.job, self.skills])
     if (skillsKey !== this.skillsKey) {
@@ -168,7 +197,7 @@ export class ItemsUi {
           button('퀵바 등록', () => this.chooseSlot(id), `${spec.name} 퀵바 등록`))
       }))
     }
-    const key = JSON.stringify([self.gold, self.inventory, self.gear, self.equipped, self.attack, self.defense])
+    const key = JSON.stringify([self.gold, self.inventory, self.gear, self.equipped, self.attack, self.defense, player.morph])
     if (key !== this.packKey) {
       this.packKey = key
       this.renderPack(self)
@@ -199,15 +228,36 @@ export class ItemsUi {
       view.control.setAttribute('aria-disabled', String(!usable))
     }
     let hasBuff = false
-    for (const { buff, skill, badge, time, name } of this.buffBadges) {
+    for (const { buff, skill, badge, time, name, picture } of this.buffBadges) {
       const remaining = (buff ? self.buffs[buff] : self.wards[skill!]) ?? 0
       hasBuff ||= remaining > 0
       badge.hidden = remaining <= 0
       badge.classList.toggle('expiring', remaining > 0 && remaining <= BUFF_WARNING_MS)
       time.textContent = timeLabel(remaining)
-      badge.setAttribute('aria-label', `${name} ${time.textContent}`)
+      const mageHaste = buff === 'spark' && player.job === 'weaver'
+      const label = mageHaste ? SKILLS.haste.name : name
+      if (badge.title !== label) {
+        badge.title = label
+        drawIcon(picture, mageHaste ? 'haste' : 'spark')
+      }
+      badge.setAttribute('aria-label', `${label} ${time.textContent}`)
     }
-    element('buffs').hidden = !hasBuff
+    this.morphBadge.hidden = !player.morph
+    if (player.morph) {
+      const name = MORPHS[player.morph].name
+      const time = timeLabel(self.morphRemainingMs)
+      if (player.morph !== this.badgeForm) {
+        this.badgeForm = player.morph
+        const picture = drawMorph(player.morph, 0)
+        picture.setAttribute('aria-hidden', 'true')
+        this.morphBadge.replaceChildren(picture, this.morphTime)
+      }
+      this.morphTime.textContent = `${name} · ${time} ×`
+      this.morphBadge.title = '변신 해제'
+      this.morphBadge.setAttribute('aria-label', `변신 해제 · ${name} ${time}`)
+      this.morphBadge.classList.toggle('expiring', self.morphRemainingMs <= BUFF_WARNING_MS)
+    }
+    element('buffs').hidden = !hasBuff && !player.morph
     if (!self.shop) {
       this.shop.hidden = true
       this.shopKey = ''
@@ -260,6 +310,31 @@ export class ItemsUi {
     this.setPack(false)
   }
 
+  chooseMorph() {
+    const options = MORPH_IDS.map(id => {
+      const form = MORPHS[id]
+      const option = button('', () => {
+        this.send({ type: 'morph', form: id })
+        this.dialog.close()
+      })
+      option.disabled = form.level > this.level
+      const portrait = drawMorph(id, 0)
+      portrait.setAttribute('aria-hidden', 'true')
+      const copy = document.createElement('span')
+      const title = document.createElement('strong'), detail = document.createElement('small')
+      title.textContent = form.name
+      const level = document.createElement('em')
+      level.textContent = `Lv.${form.level}${option.disabled ? ' 필요' : ''}`
+      detail.textContent = formDetails(id)
+      title.append(level)
+      copy.append(title, detail)
+      option.append(portrait, copy)
+      return option
+    })
+    this.showChoice('변신 고르기', `레벨 ${this.level} · 주문서 1장 · 지속 ${MORPH_DURATION_MS / 60_000}분`, options)
+    this.dialog.classList.add('form-picker')
+  }
+
   chooseEnhancement(scroll: ScrollId) {
     const self = this.self
     if (!self) return
@@ -287,6 +362,7 @@ export class ItemsUi {
   }
 
   private showChoice(title: string, detail: string, options: HTMLButtonElement[], grid = false) {
+    this.dialog.classList.remove('form-picker')
     element('selection-title').textContent = title
     this.detail.hidden = !detail
     this.detail.textContent = detail
@@ -314,9 +390,13 @@ export class ItemsUi {
   }
 
   private renderPack(self: SelfView) {
+    const naturalWeapon = this.morph ? MORPHS[this.morph].naturalWeapon : null
     for (const slot of ['weapon', 'armor'] as const) {
       const gear = self.gear.find(entry => entry.id === self.equipped[slot])
       element(`${slot}-name`).textContent = gear ? gearName(gear) : slot === 'weapon' ? '맨손' : '맨몸'
+      if (slot === 'weapon' && naturalWeapon !== null) {
+        element('weapon-name').textContent = gear ? `맨몸 공격 · ${gearName(gear)} 보관 중` : '맨몸 공격'
+      }
       element(`${slot}-power`).textContent = slot === 'weapon' ? `공격력 ${self.attack}` : `방어력 ${self.defense}`
     }
     element('pack-gold').textContent = String(self.gold)
@@ -329,8 +409,9 @@ export class ItemsUi {
       const verb = spec.kind === 'book' ? '익히기' : '사용'
       const use = button(verb, () => this.send({ type: 'use', item }), `${spec.name} ${verb}`)
       const bind = button('퀵바 등록', () => this.chooseSlot(item), `${spec.name} 퀵바 등록`)
-      const row = itemRow(item, `${spec.name} × ${count}`, description(item), use, ...(spec.kind === 'book' ? [] : [bind]))
-      row.draggable = true
+      const row = itemRow(item, `${spec.name} × ${count}`, description(item),
+        ...(spec.kind === 'material' ? [] : spec.kind === 'book' ? [use] : [use, bind]))
+      row.draggable = spec.kind !== 'material'
       row.addEventListener('dragstart', event => {
         if (!event.dataTransfer) return
         event.dataTransfer.setData('application/x-isorpg-item', item)
@@ -341,8 +422,9 @@ export class ItemsUi {
     for (const gear of self.gear) {
       const equipped = self.equipped[ITEMS[gear.item].slot] === gear.id
       const action = equipped ? '해제' : '장착'
-      rows.push(itemRow(gear.item, gearName(gear), gearDescription(ITEMS[gear.item], gearPower(gear)),
-        button(action, () => this.send({ type: 'equip', gearId: gear.id }), `${gearName(gear)} ${action}`)))
+      const equip = button(action, () => this.send({ type: 'equip', gearId: gear.id }), `${gearName(gear)} ${action}`)
+      equip.disabled = !equipped && ITEMS[gear.item].slot === 'weapon' && naturalWeapon !== null
+      rows.push(itemRow(gear.item, gearName(gear), gearDescription(ITEMS[gear.item], gearPower(gear)), equip))
     }
     element('item-list').replaceChildren(...rows)
     element('empty-pack').hidden = rows.length > 0

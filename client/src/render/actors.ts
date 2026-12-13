@@ -1,3 +1,5 @@
+import type { MorphId } from '../../../shared/src/morph.js'
+import { archer, fireMage, guardian, skeleton, wolf } from './forms.js'
 import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import type { SkillId } from '../../../shared/src/skills.js'
 import { ITEM_IDS, ITEMS, MONSTERS } from '../../../shared/src/content.js'
@@ -10,7 +12,7 @@ type Pen = CanvasRenderingContext2D
 export type Icon = SkillId | 'gold' | (typeof ITEMS)[keyof typeof ITEMS]['icon']
 export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(item => ITEMS[item].icon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow'>
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow'> & { morph?: MorphId | null }
 
 function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0) {
   const tip = large ? -36 : -22
@@ -175,7 +177,22 @@ function knight(pen: Pen, direction: number, eyeColor: string) {
   }
 }
 
+const formArt: Record<MorphId, (pen: Pen, direction: number, eyes: string) => void> = {
+  slime: mossling, boar: thornback, skeleton, wolf, guardian, archer, fireMage, blackKnight: knight,
+}
+
+export function drawMorph(form: MorphId, direction: number) {
+  const texture = canvas(112, 94)
+  const pen = texture.getContext('2d')!
+  pen.translate(40, 80)
+  oval(pen, '#142e2d80', 0, 1, 22, 7)
+  pen.scale(.91, .91)
+  formArt[form](pen, direction, '#aff1e3')
+  return texture
+}
+
 export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', direction: number, outfit?: Outfit) {
+  if (outfit?.morph) return drawMorph(outfit.morph, direction)
   const texture = canvas(112, 94)
   const pen = texture.getContext('2d')!
   pen.translate(40, 80)
@@ -220,6 +237,8 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     } else if (effect.kind === 'heal') {
       line(pen, ink, [[-6, 0], [6, 0]], 3)
       line(pen, ink, [[0, -6], [0, 6]], 3)
+    } else if (effect.kind === 'haste') {
+      for (const y of [-5, 1, 7]) line(pen, ink, [[-7,y+1],[2,y+1],[7,y-4]], 2)
     } else if (effect.kind === 'blink') {
       for (const x of [-4, 2]) line(pen, ink, [[x - 2, -6], [x + 3, 0], [x - 2, 6]], 2)
     } else if (effect.kind === 'slow' || effect.kind === 'stun') {
@@ -249,6 +268,10 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     line(pen, '#c99f67', [[-4, -10], [4, -10]], 3.5)
     line(pen, '#b6a37a', [[-5, -7], [5, -7]], 1.2)
     if (icon !== 'potion') diamond(pen, '#f2e7bf', 2, 3, 2, 3.5)
+  } else if (icon === 'stone') {
+    poly(pen, '#478f95', [[-9,2],[-4,-10],[4,-13],[9,-3],[6,8],[-2,12]], '#233e47')
+    poly(pen, '#a2e9dc', [[-4,-10],[4,-13],[2,0],[-2,9],[-4,2]])
+    line(pen, '#d6fff1', [[-7,2],[-3,-8],[1,-10]])
   } else if (icon === 'staff') {
     line(pen, '#c6a278', [[-8, 12], [7, -10]], 3)
     diamond(pen, '#92dedf', 7, -10, 4, 5)
@@ -260,11 +283,11 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
       [12, -6], [9, -2], [8, 10], [0, 13], [-8, 10], [-9, -2], [-12, -6]], '#292c26')
     line(pen, '#ede0b1', [[-8, -5], [0, -2], [8, -5]], 1.5)
     line(pen, '#534638', [[-7, 6], [0, 8], [7, 6]], 2)
-  } else if (icon === 'bladeScript' || icon === 'coatScript') {
+  } else if (icon === 'morphScroll' || icon === 'bladeScript' || icon === 'coatScript') {
     poly(pen, '#d7b77f', [[-9, -10], [8, -12], [11, -7], [8, -4], [8, 10], [-7, 12],
       [-10, 9], [-8, 5]], '#50422d')
     line(pen, '#8f7248', [[-7, 9], [7, 7]], 2)
-    const ink = icon === 'bladeScript' ? '#994b43' : '#63618d'
+    const ink = icon === 'morphScroll' ? '#397869' : icon === 'bladeScript' ? '#994b43' : '#63618d'
     diamond(pen, ink, 0, -1, 4, 5)
     line(pen, '#efdab2', [[-1, 1], [2, -2]], 1.2)
   } else {
