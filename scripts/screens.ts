@@ -6,7 +6,7 @@ import { dropOffset } from '../client/src/render/geometry.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
 import { SKILLS, SKILL_IDS } from '../shared/src/skills.js'
-import { maxHp, maxMp } from '../shared/src/content.js'
+import { maxHp, maxMp } from '../shared/src/stats.js'
 import { distance, exitAt, isWalkable, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
 import { lineClear } from '../shared/src/path.js'
 import type { MapId, Point } from '../shared/src/map.js'
@@ -173,8 +173,8 @@ for (const name of [desktopName, phoneName]) store.write(name, {
   ...freshProgress(), gold: 460, gear: [{ id: 1, item: 'bronzeSplinter', level: 6 }], nextGearId: 2,
 })
 const expeditions = [
-  { mode: 'desktop', names: ['돌문검객', '잿층검객', '먹돌검객'] },
-  { mode: 'phone', names: ['돌문여행자', '잿층여행자', '먹돌여행자'] },
+  { mode: 'desktop', names: ['돌문검객', '동굴검객', '심연검객'] },
+  { mode: 'phone', names: ['돌문여행자', '동굴여행자', '심연여행자'] },
 ] as const
 for (const { names } of expeditions) {
   const level = 18
@@ -233,9 +233,9 @@ try {
   const before = phone.player()
   const tonic = phone.state!.self.inventory.emberTonic ?? 0
   if (before.hp < before.maxHp && tonic) {
-    await phonePage.locator('#inventory').getByRole('button', { name: '솔진 약수 사용' }).tap()
+    await phonePage.locator('#inventory').getByRole('button', { name: '물약 사용' }).tap()
     await phone.wait(state => phone.player(state).hp > before.hp && (state.self.inventory.emberTonic ?? 0) === tonic - 1,
-      '가방에서 약수 사용')
+      '가방에서 물약 사용')
   }
   await phonePage.getByRole('button', { name: '가방 닫기' }).tap()
   await phone.walk({ x: 36, y: 32 })
@@ -245,7 +245,7 @@ try {
     isMobile: true, hasTouch: true })
   landscapePage.on('pageerror', error => errors.push(error))
   const landscape = new Traveler(landscapePage, true)
-  await landscape.join(url, '솔등길잡이', { job: 'keeper' })
+  await landscape.join(url, '마을길잡이', { job: 'keeper' })
   await landscape.walk({ x: 30, y: 33 })
   await landscapePage.screenshot({ path: 'docs/screens/04-town-phone-landscape.png' })
   await landscapePage.close()
@@ -257,28 +257,28 @@ try {
       else await target.click()
     }
     await traveler.visitShop()
-    for (const item of ['솔바람 물약', '부싯결 물약', '솔등 길매듭', '칼잎 새김지']) {
+    for (const item of ['고급 물약', '나무 지팡이', '신속 물약', '투지 물약', '귀환석', '무기 주문서']) {
       await act(page.getByRole('button', { name: `${item} 구매`, exact: true }))
     }
-    await act(page.getByRole('button', { name: '솔바람 물약 구매', exact: true }))
+    await act(page.getByRole('button', { name: '신속 물약 구매', exact: true }))
     await traveler.wait(state => state.self.inventory.pinewind === 2 && state.self.inventory.bladeScript === 1, '상점 물품 구매')
     await act(page.getByRole('button', { name: '팔기', exact: true }))
-    await act(page.getByRole('button', { name: '부싯결 물약 판매', exact: true }))
+    await act(page.getByRole('button', { name: '투지 물약 판매', exact: true }))
     await traveler.wait(state => !state.self.inventory.flintPulse, '상점 물품 판매')
     await act(page.getByRole('button', { name: '사기', exact: true }))
-    await act(page.getByRole('button', { name: '부싯결 물약 구매', exact: true }))
+    await act(page.getByRole('button', { name: '투지 물약 구매', exact: true }))
     await traveler.wait(state => state.self.inventory.flintPulse === 1, '가속 물약 재구매')
     await act(page.getByRole('button', { name: '상점 닫기' }))
     await traveler.wait(state => !state.self.shop, '상점 닫기')
     await act(page.getByRole('button', { name: '가방', exact: true }))
     if (mode === 'desktop') {
-      const wind = page.locator('#item-list .item').filter({ hasText: '솔바람 물약' })
+      const wind = page.locator('#item-list .item').filter({ hasText: '신속 물약' })
       await wind.dragTo(page.getByRole('button', { name: '2번 · 빈 칸' }))
     } else {
-      await act(page.getByRole('button', { name: '솔바람 물약 퀵바 등록' }))
+      await act(page.getByRole('button', { name: '신속 물약 퀵바 등록' }))
       await act(page.getByRole('button', { name: '2번 · 빈 칸', exact: true }).and(page.locator('#selection-options button')))
     }
-    for (const [item, key] of [['부싯결 물약', '3'], ['솔등 길매듭', '0']]) {
+    for (const [item, key] of [['투지 물약', '3'], ['귀환석', '0']]) {
       await act(page.getByRole('button', { name: `${item} 퀵바 등록` }))
       await act(page.locator('#selection-options').getByRole('button', { name: `${key}번 · 빈 칸`, exact: true }))
     }
@@ -286,8 +286,8 @@ try {
       && state.self.quickbar[9] === 'homeSeal', '퀵바 열 칸에 등록')
     await act(page.getByRole('button', { name: '가방 닫기' }))
     if (mode === 'desktop') await page.keyboard.press('2')
-    else await act(page.getByRole('button', { name: '2번 · 솔바람 물약' }))
-    await act(page.getByRole('button', { name: '3번 · 부싯결 물약' }))
+    else await act(page.getByRole('button', { name: '2번 · 신속 물약' }))
+    await act(page.getByRole('button', { name: '3번 · 투지 물약' }))
     await traveler.wait(state => !!state.self.buffs.wind && !!state.self.buffs.spark, '가속 아이콘 2개 활성화')
     const cells = await page.locator('#quickbar button').evaluateAll(buttons => buttons.map(button => {
       const { x, y, width, height } = button.getBoundingClientRect()
@@ -302,10 +302,11 @@ try {
     await act(page.getByRole('button', { name: '상점 닫기' }))
     await traveler.wait(state => !state.self.shop, '강화 전 상점 닫기')
     await act(page.getByRole('button', { name: '가방', exact: true }))
-    await act(page.getByRole('button', { name: '+6 불씨 단검 장착' }))
+    await page.screenshot({ path: `docs/screens/ed5-pack-${mode}.png` })
+    await act(page.getByRole('button', { name: '+6 단검 장착' }))
     await traveler.wait(state => state.self.equipped.weapon === 1, '강화할 장비 착용')
-    await act(page.getByRole('button', { name: '칼잎 새김지 사용' }))
-    await act(page.getByRole('button', { name: '+6 불씨 단검 · 장착 중 → +7 · 50%' }))
+    await act(page.getByRole('button', { name: '무기 주문서 사용' }))
+    await act(page.getByRole('button', { name: '+6 단검 · 장착 중 → +7 · 50%' }))
     await page.getByText('실패하면 사라집니다.', { exact: false }).waitFor()
     await page.screenshot({ path: `docs/screens/${mode === 'desktop' ? '06' : '08'}-enhance-${mode}.png` })
     await act(page.getByRole('button', { name: '취소', exact: true }))
@@ -327,7 +328,7 @@ try {
     await traveler.join(url, names[0])
     await traveler.enter(MAPS.field.exits[0].at, 'hollow')
     await capture(base + 2, 'hollow')
-    const toggle = page.getByRole('button', { name: '자동', exact: true })
+    const toggle = page.getByRole('button', { name: '자동사냥', exact: true })
     if (mode === 'desktop') {
       await page.locator('#join-button').evaluate(button => button.blur())
       await page.keyboard.press('a')
@@ -353,19 +354,19 @@ try {
     await traveler.wait(state => state.map === 'vault' && state.monsters.some(actor => actor.kind === 'vaultKnight'), '2층 보스 표시')
     await capture(base + 3, 'vault')
     await act(page.getByRole('button', { name: '가방', exact: true }))
-    await act(page.getByRole('button', { name: '솔등 길매듭 사용' }))
+    await act(page.getByRole('button', { name: '귀환석 사용' }))
     await traveler.wait(state => state.map === 'field', '던전에서 마을 귀환')
   }
 
   for (const [traveler, mode] of [[desktop, 'desktop'], [phone, 'phone']] as const) {
     const { page } = traveler
-    const capture = (scene: string) => `docs/screens/ed4-${scene}-${mode}.png`
+    const capture = (scene: string) => `docs/screens/ed5-${scene}-${mode}.png`
     const act = (target: ReturnType<Page['locator']>) => mode === 'phone' ? target.tap() : target.click()
     const job = mode === 'phone' ? 'weaver' : 'keeper'
-    await traveler.join(url, job === 'keeper' ? '첫숯불' : '이슬재', { job, capture: capture('jobs') })
+    await traveler.join(url, job === 'keeper' ? '새기사' : '새마법사', { job, capture: capture('jobs') })
     if (traveler.player().job !== job) throw new Error('직업 선택 오류')
     await traveler.visitShop()
-    const starter = job === 'keeper' ? '숯금쪼개기 기술서' : '불씨북실 술법서'
+    const starter = job === 'keeper' ? '기술서: 강타' : '마법서: 마법 화살'
     await act(page.getByRole('button', { name: starter + ' 구매', exact: true }))
     await act(page.locator('#shop-close'))
     await traveler.wait(state => !state.self.shop, '상점 닫기')
@@ -374,37 +375,44 @@ try {
     await traveler.wait(state => state.self.skills.length === 1, '기술서 익히기')
     await act(page.locator('#inventory-close'))
 
-    const name = job === 'keeper' ? '가마노을' : '해진솔기'
+    const name = job === 'keeper' ? '동굴기사' : '동굴마법사'
     const skill = job === 'keeper' ? 'kilnRing' : 'spindle'
     const data = freshProgress(job)
     const start = job === 'keeper' ? { map: 'hollow' as const, tile: { x: 18, y: 16 } }
       : { map: 'vault' as const, tile: { x: 5, y: 9 } }
     store.write(name, { ...data, level: 24, ...start,
       hp: maxHp(24, job), mp: maxMp(24, job), skills: SKILL_IDS.filter(id => SKILLS[id].job === job),
-      inventory: { emberTonic: 30, dewInk: 8 }, gear: [{ id: 1, item: 'shaleCoat', level: 4 }],
+      inventory: { emberTonic: 30, dewInk: 8, fineTonic: 8, royalTonic: 2 }, gear: [{ id: 1, item: 'shaleCoat', level: 4 }],
       equipped: { armor: 1, weapon: null }, nextGearId: 2,
       autoSettings: { ...data.autoSettings, priority: [skill] },
     })
     await traveler.join(url, name)
+    await act(page.locator('#stat-toggle'))
+    const stat = job === 'keeper' ? 'strength' : 'magic'
+    const before = traveler.state!.self.stats[stat]
+    await act(page.getByRole('button', { name: (job === 'keeper' ? '힘' : '마력') + ' 1점 배분' }))
+    await traveler.wait(s => s.self.stats[stat] === before + 1 && s.self.points === 22, '상태창 포인트 배분')
+    await page.screenshot({ path: capture('stats') })
+    await act(page.getByRole('button', { name: '상태창 닫기' }))
     await act(page.locator('#skills-toggle'))
     await page.locator('#skills-list li').first().waitFor()
     await page.screenshot({ path: capture('skills') })
     await act(page.getByRole('button', { name: SKILLS[skill].name + ' 퀵바 등록' }))
     await act(page.locator('#selection-options').getByRole('button', { name: '2번 · 빈 칸' }))
-    await traveler.wait(state => state.self.quickbar[1] === skill, '기술 퀵바 등록')
-    await act(page.getByRole('button', { name: '기술 창 닫기' }))
+    await traveler.wait(state => state.self.quickbar[1] === skill, '스킬 퀵바 등록')
+    await act(page.getByRole('button', { name: '스킬 창 닫기' }))
     await act(page.locator('#auto-toggle'))
-    await traveler.wait(state => state.events.some(e => e.kind === 'skill' && e.caster === traveler.id && e.skill === skill), '자동 기술 사용')
+    await traveler.wait(state => state.events.some(e => e.kind === 'skill' && e.caster === traveler.id && e.skill === skill), '자동 스킬 사용')
     await page.waitForTimeout(200)
     await page.screenshot({ path: capture(job === 'keeper' ? 'wave' : 'hunt') })
     if (job === 'weaver') {
       await act(page.locator('#auto-toggle'))
       await act(page.locator('#skills-toggle'))
-      await act(page.getByRole('button', { name: '솔기건넘 퀵바 등록' }))
+      await act(page.getByRole('button', { name: '순간이동 퀵바 등록' }))
       await act(page.locator('#selection-options').getByRole('button', { name: '3번 · 빈 칸' }))
-      await act(page.getByRole('button', { name: '기술 창 닫기' }))
-      await traveler.wait(state => state.self.quickbar[2] === 'hemStep', '이동 기술 등록')
-      await act(page.getByRole('button', { name: '3번 · 솔기건넘' }))
+      await act(page.getByRole('button', { name: '스킬 창 닫기' }))
+      await traveler.wait(state => state.self.quickbar[2] === 'hemStep', '이동 스킬 등록')
+      await act(page.getByRole('button', { name: '3번 · 순간이동' }))
       await page.locator('#aim-prompt').waitFor()
       const current = traveler.player()
       const origin = { x: Math.round(current.x), y: Math.round(current.y) }
@@ -421,7 +429,7 @@ try {
   }
 
   if (errors.length) throw new AggregateError(errors, '브라우저 예외')
-  console.log('Chromium: PC·폰 사냥·줍기·가방·채팅·상점·퀵바·강화, 자동 설정·던전 이동·귀환 확인, 직업 선택·책 습득·스킬 퀵바·순간이동 확인, 화면 23장 저장')
+  console.log('Chromium: PC·폰 사냥·줍기·가방·채팅·상점·퀵바·강화, 자동 설정·던전 이동·귀환 확인, 직업 선택·책 습득·스킬 퀵바·순간이동 확인, 상태창 배분 확인, 화면 27장 저장')
 } finally {
   await browser?.close()
   await server.close()

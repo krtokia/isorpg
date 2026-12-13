@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { maxHp, maxMp, rollLoot } from '../shared/src/content.js'
+import { rollLoot } from '../shared/src/content.js'
+import { maxHp, maxMp, REGEN_MS } from '../shared/src/stats.js'
 import { DEFAULT_AUTO } from '../shared/src/auto.js'
 import { MERCHANT } from '../shared/src/map.js'
 import { lineClear } from '../shared/src/path.js'
-import { MAGIC, SKILLS } from '../shared/src/skills.js'
+import { SKILLS } from '../shared/src/skills.js'
 import type { Job, SkillId } from '../shared/src/skills.js'
 import { parseMessage } from '../server/src/messages.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
@@ -24,7 +25,7 @@ function setup(job: Job, skills: SkillId[], overrides: Partial<Progress> = {}) {
   return { world, id, state, cast }
 }
 
-describe('기술 판정과 성장', () => {
+describe('스킬 판정과 성장', () => {
   it('완료 틱에 MP를 한 번 쓰며 시전·공유 지연 및 개별 재사용을 적용한다', () => {
     const { world, id, state, cast } = setup('weaver', ['spindle', 'snag'], { level: 5, map: 'hollow', tile: { x: 8, y: 8 }, mp: 20 })
     const mob = state().monsters[0].id
@@ -34,7 +35,7 @@ describe('기술 판정과 성장', () => {
     expect(state().self.mp).toBe(20)
     world.tick(400)
     expect(state().self.mp).toBe(15)
-    expect(cast(0, mob)).toMatchObject({ text: '기술을 다시 준비하고 있습니다.' })
+    expect(cast(0, mob)).toMatchObject({ text: '스킬을 다시 준비하고 있습니다.' })
     expect(cast(1, mob)).toBeUndefined()
     world.tick(949)
     expect(state().self.mp).toBe(15)
@@ -112,7 +113,7 @@ describe('기술 판정과 성장', () => {
     }
   })
 
-  it('기술 버프는 가속과 공존하고 같은 기술을 시전하면 시간만 갱신한다', () => {
+  it('스킬 버프는 가속과 공존하고 같은 스킬을 시전하면 시간만 갱신한다', () => {
     const { world, state, cast } = setup('keeper', ['kilnHide'], { tile: MERCHANT, buffs: { wind: 90000 } })
     const base = state().self.defense
     cast(0)
@@ -147,13 +148,13 @@ describe('기술 판정과 성장', () => {
     expect(town.world.progress(town.id)).toMatchObject({ tile: { x: 34, y: 32 }, mp: 9 })
   })
 
-  it('자동 회복 HP 기준과 버프 유지, 공격 기술 차순위를 실제 발동에 반영한다', () => {
+  it('자동 회복 HP 기준과 버프 유지, 공격 스킬 차순위를 실제 발동에 반영한다', () => {
     const support = setup('weaver', ['mend', 'ashLens'], { hp: 50, tile: MERCHANT,
       autoSettings: { ...DEFAULT_AUTO, healHp: 1, skillHealHp: 75, maintainWard: true } })
     support.world.input(support.id, { type: 'autoToggle' })
     for (let t = 200; t <= 1700; t += 100) support.world.tick(t)
     expect(support.state().events.filter(e => e.kind === 'skill').map(e => e.skill)).toEqual(['mend', 'ashLens'])
-    expect(support.world.progress(support.id)!.hp).toBe(50 + Math.ceil(maxHp(20, 'weaver') * .4))
+    expect(support.world.progress(support.id)!.hp).toBe(50 + Math.ceil(maxHp(20, 'weaver') * .4) + 9)
 
     const attack = setup('weaver', ['snag', 'spindle'], { level: 5, map: 'hollow', tile: { x: 8, y: 8 },
       skillCooldowns: { snag: 5000 }, autoSettings: { ...DEFAULT_AUTO, priority: ['snag', 'spindle'] } })
@@ -170,10 +171,10 @@ describe('기술 판정과 성장', () => {
     world.tick(200)
     expect(world.input(id, { type: 'buy', item: 'book_snag' })).toMatchObject({ text: '레벨 5에 익힐 수 있습니다.' })
     expect(world.input(id, { type: 'buy', item: 'book_fault' })).toMatchObject({ text: '상점에서 판매하지 않는 물건입니다.' })
-    expect(use('book_splitCoal')).toMatchObject({ text: '숯등지기 전용입니다.' })
+    expect(use('book_splitCoal')).toMatchObject({ text: '기사 전용입니다.' })
     expect(use('book_snag')).toMatchObject({ text: '레벨 5에 익힐 수 있습니다.' })
     use('book_spindle')
-    expect(use('book_spindle')).toMatchObject({ text: '이미 익힌 기술입니다.' })
+    expect(use('book_spindle')).toMatchObject({ text: '이미 익힌 스킬입니다.' })
     expect(state().self).toMatchObject({ skills: ['spindle'], gold: 500, inventory: { book_splitCoal: 1, book_snag: 1, book_spindle: 1 } })
     expect(rollLoot('vaultKnight', () => 0, 'vault')).toContainEqual({ kind: 'item', item: 'book_scatter', amount: 1 })
   })
@@ -183,9 +184,9 @@ describe('기술 판정과 성장', () => {
     world.input(id, { type: 'use', item: 'dewInk' })
     world.input(id, { type: 'use', item: 'dewInk' })
     expect(state().self.mp).toBe(30)
-    world.tick(MAGIC.regenMs)
-    expect(state().self.mp).toBe(30 + MAGIC.townMp)
-    for (let tick = 2; tick <= 40; tick++) world.tick(tick * MAGIC.regenMs)
+    world.tick(REGEN_MS)
+    expect(state().self.mp).toBe(37)
+    for (let tick = 2; tick <= 40; tick++) world.tick(tick * REGEN_MS)
     expect(state().self.mp).toBe(state().self.maxMp)
     world.input(id, { type: 'use', item: 'dewInk' })
     expect(state().self.inventory.dewInk).toBe(1)

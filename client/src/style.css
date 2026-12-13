@@ -285,3 +285,22 @@ progress::-moz-progress-bar { background: #c86b54; }
   .online { display: none; }
   .chat { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 216px); }
 }
+
+#stat-toggle { width: 48px; min-height: 44px; padding: 2px; color: var(--paper); }
+#stat-toggle small { font-size: 10px; }
+#stat-toggle.has-points { color: #ffda86; border-color: #dab577; }
+#stat-dialog { width: min(382px, calc(100% - 20px)); max-height: 90dvh; padding: 16px; color: var(--paper); pointer-events: auto; }
+#stat-dialog::backdrop { background: #101610a8; }
+#stat-dialog h2 { margin: 2px 0 0; font-size: 22px; }
+#stat-job, #stat-points { color: var(--gold); }
+#stat-points { font-size: 14px; margin: 12px 0 4px; }
+#stat-list { list-style: none; margin: 0; padding: 0; }
+#stat-list li { display: grid; grid-template-columns: 36px 1fr 34px 44px; align-items: center; border-bottom: 1px solid #494b3a; }
+#stat-list small, .derived dt, #stat-rule { color: #c2c2ac; font-size: 12px; }
+#stat-list button, #stat-reset, #shop-reset { border: 1px solid #8d724c; color: var(--paper); background: #443925; min-height: 40px; }
+#stat-list button { font-size: 19px; margin: 2px 0; }
+.derived { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+.derived dd { margin: 2px 0; font-variant-numeric: tabular-nums; }
+#stat-dialog footer { border-top: 1px solid var(--line); padding-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#stat-reset { flex-shrink: 0; }
+#shop-reset { margin-top: 6px; min-height: 32px; }

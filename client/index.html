@@ -16,11 +16,11 @@
         </div>
         <div class="place">
           <span class="place-dot" aria-hidden="true"></span>
-          <div><strong id="area-name">솔등 마을</strong><small id="area-type">안전지대</small></div>
+          <div><strong id="area-name">변방 마을</strong><small id="area-type">안전지대</small></div>
         </div>
         <div class="top-actions">
           <span class="online"><i></i><span id="online-count">1명 접속</span></span>
-          <button class="tool-button" id="skills-toggle" type="button" aria-haspopup="dialog">기술 <kbd>K</kbd></button>
+          <button class="tool-button" id="skills-toggle" type="button" aria-haspopup="dialog">스킬 <kbd>K</kbd></button>
           <button class="tool-button" id="inventory-toggle" type="button" aria-label="가방" aria-controls="inventory" aria-expanded="false">
             <span class="bag-icon" aria-hidden="true"></span> <span>가방</span><kbd>I</kbd>
           </button>
@@ -40,7 +40,7 @@
 
       <section id="inventory" class="inventory panel" aria-label="가방" hidden>
         <div class="inventory-header">
-          <div><span class="eyebrow">FIELD PACK</span><h2>여행자의 가방</h2></div>
+          <div><span class="eyebrow">소지품</span><h2>여행자의 가방</h2></div>
           <button type="button" id="inventory-close" class="close-button" aria-label="가방 닫기">×</button>
         </div>
         <div class="equipment">
@@ -54,7 +54,7 @@
 
       <section id="shop" class="inventory panel" aria-labelledby="shop-name" hidden>
         <div class="inventory-header">
-          <div><span class="eyebrow">솔등 마을 상점</span><h2 id="shop-name"></h2></div>
+          <div><span class="eyebrow">변방 마을 상점</span><h2 id="shop-name"></h2></div>
           <button type="button" id="shop-close" class="close-button" aria-label="상점 닫기">×</button>
         </div>
         <div class="shop-tabs">
@@ -62,6 +62,7 @@
           <button type="button" id="shop-sell" aria-pressed="false">팔기</button>
           <span class="gold-label"><i></i><span id="shop-gold">0</span> 금화</span>
         </div>
+        <button id="shop-reset" type="button">능력치 재분배</button>
         <p id="shop-feedback" role="status"></p>
         <ul id="shop-list" class="item-list"></ul>
       </section>
@@ -76,27 +77,40 @@
       </section>
 
       <section class="status panel" aria-label="내 캐릭터 상태">
-        <div class="level"><small>LV</small><strong id="level">1</strong></div>
+        <button class="level" id="stat-toggle" aria-label="상태창" aria-haspopup="dialog"><small>상태창</small><strong id="level">1</strong></button>
         <div class="meters">
           <div class="player-line"><strong id="hud-name"></strong><span id="hud-hp"></span></div>
           <progress id="hp-meter" aria-label="생명력"></progress>
-          <div class="mp-line"><span id="hud-mp"></span><progress id="mp-meter" aria-label="마력"></progress></div>
+          <div class="mp-line"><span id="hud-mp"></span><progress id="mp-meter" aria-label="현재 MP"></progress></div>
           <div class="xp-line"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
         </div>
         <div id="buffs" class="buffs" aria-label="지속 효과" hidden></div>
         <div class="auto-control">
           <span id="auto-action" role="status"></span>
-          <button id="auto-toggle" type="button" aria-label="자동" aria-pressed="false" aria-keyshortcuts="A">자동 <kbd>A</kbd></button>
+          <button id="auto-toggle" type="button" aria-label="자동사냥" aria-pressed="false" aria-keyshortcuts="A">자동사냥 <kbd>A</kbd></button>
           <button id="auto-options" type="button" aria-haspopup="dialog">자동 설정</button>
         </div>
         <div id="quickbar" class="quickbar" aria-label="퀵바"></div>
       </section>
       <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기 <i></i> 1–0 퀵바</div>
       <div id="aim-prompt" hidden><span></span> <button type="button">취소</button></div>
+      <dialog id="stat-dialog" class="panel" aria-labelledby="stat-title">
+        <div class="inventory-header"><div><small id="stat-job"></small><h2 id="stat-title">상태창</h2></div>
+          <form method="dialog"><button class="close-button" aria-label="상태창 닫기">×</button></form></div>
+        <h3 id="stat-points"></h3>
+        <ul id="stat-list"></ul>
+        <dl class="derived">
+          <div><dt>공격력</dt><dd></dd></div><div><dt>방어력</dt><dd></dd></div>
+          <div><dt>명중</dt><dd></dd></div><div><dt>회피</dt><dd></dd></div>
+          <div><dt>공격 속도</dt><dd></dd></div><div><dt>최대 HP / MP</dt><dd></dd></div>
+          <div><dt>전투 중 HP / MP 회복 (2초)</dt><dd></dd></div><div><dt>스킬 추가 회복량</dt><dd></dd></div>
+        </dl>
+        <footer><small id="stat-rule"></small><button type="button" id="stat-reset"></button></footer>
+      </dialog>
       <dialog id="skill-dialog" class="panel" aria-labelledby="skill-title">
-        <div class="inventory-header"><div><span class="eyebrow" id="skill-job"></span><h2 id="skill-title">익힌 기술</h2></div>
-          <form method="dialog"><button class="close-button" aria-label="기술 창 닫기">×</button></form></div>
-        <ul id="skills-list" class="item-list"></ul><p id="skills-empty">마을의 솔등 상인에게 첫 책을 받아 가방에서 익히세요.</p>
+        <div class="inventory-header"><div><span class="eyebrow" id="skill-job"></span><h2 id="skill-title">익힌 스킬</h2></div>
+          <form method="dialog"><button class="close-button" aria-label="스킬 창 닫기">×</button></form></div>
+        <ul id="skills-list" class="item-list"></ul><p id="skills-empty">마을의 상인에게 첫 책을 받아 가방에서 익히세요.</p>
       </dialog>
       <dialog id="auto-dialog" class="panel" aria-labelledby="auto-title">
         <div class="inventory-header">
@@ -112,13 +126,13 @@
           <select id="auto-pickup"><option value="all">금화와 아이템</option><option value="gold">금화만</option></select>
           <label class="auto-check"><input id="auto-boss" type="checkbox"> 보스 공격</label>
           <label class="auto-check"><input id="auto-haste" type="checkbox"> 가속 물약 자동 유지</label>
-          <label for="auto-first">공격 기술 1순위</label><select id="auto-first"></select>
-          <label for="auto-second">공격 기술 2순위</label><select id="auto-second"></select>
-          <label for="auto-third">공격 기술 3순위</label><select id="auto-third"></select>
-          <label for="auto-mana">기술 사용 MP 하한 (%)</label><input id="auto-mana" type="number" required>
-          <label for="auto-mend">회복 기술 HP (%)</label><input id="auto-mend" type="number" required>
-          <label class="auto-check"><input id="auto-ward" type="checkbox"> 기술 버프 유지</label>
-          <label class="auto-check"><input id="auto-blink" type="checkbox"> 접근당하면 솔기건넘</label>
+          <label for="auto-first">공격 스킬 1순위</label><select id="auto-first"></select>
+          <label for="auto-second">공격 스킬 2순위</label><select id="auto-second"></select>
+          <label for="auto-third">공격 스킬 3순위</label><select id="auto-third"></select>
+          <label for="auto-mana">스킬 사용 MP 하한 (%)</label><input id="auto-mana" type="number" required>
+          <label for="auto-mend">회복 스킬 HP (%)</label><input id="auto-mend" type="number" required>
+          <label class="auto-check"><input id="auto-ward" type="checkbox"> 스킬 버프 유지</label>
+          <label class="auto-check"><input id="auto-blink" type="checkbox"> 접근당하면 순간이동</label>
           <button type="submit">저장</button>
         </form>
       </dialog>
@@ -137,7 +151,7 @@
         <span class="crest large" aria-hidden="true"><i></i></span>
         <span class="eyebrow">EMBER MARCH</span>
         <h1 id="entry-title">잔불의 변방</h1>
-        <p id="entry-caption">솔등 마을에서 여정을 시작하세요.</p>
+        <p id="entry-caption">변방 마을에서 여정을 시작하세요.</p>
         <form id="join-form">
           <label for="name-input">여행자 이름</label>
           <input id="name-input" name="name" placeholder="한글·영문·숫자 2~12자" minlength="2" maxlength="12" autocomplete="off" required>
@@ -145,8 +159,8 @@
         </form>
         <div id="job-choice" hidden>
           <h2>직업 선택</h2>
-          <button type="button" data-job="keeper"><canvas width="64" height="64"></canvas><span><strong>숯등지기</strong><small>근접 · 높은 생명력<br>화덕의 열기를 두르고 앞줄을 지킵니다.</small></span></button>
-          <button type="button" data-job="weaver"><canvas width="64" height="64"></canvas><span><strong>재실술사</strong><small>원거리 · 높은 마력<br>불씨를 엮어 적을 늦추고 거리를 벌립니다.</small></span></button>
+          <button type="button" data-job="keeper"><canvas width="64" height="64"></canvas><span><strong>기사</strong><small>근접 · 높은 생명력<br>검과 갑옷을 갖추고 앞줄을 지킵니다.</small></span></button>
+          <button type="button" data-job="weaver"><canvas width="64" height="64"></canvas><span><strong>마법사</strong><small>원거리 · 높은 마력<br>마법으로 적을 늦추고 멀리서 공격합니다.</small></span></button>
           <button type="button" id="back-name">이름 다시 입력</button>
         </div>
         <p class="entry-error" id="entry-error" role="status"></p>

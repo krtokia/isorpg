@@ -1,3 +1,4 @@
+import type { DerivedStats, Stat } from './stats.js'
 import type { Job, SkillId } from './skills.js'
 import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
 import type { MapId, Point } from './map.js'
@@ -23,6 +24,8 @@ export type ClientMessage =
   | { type: 'quickBind'; slot: number; item: Binding | null }
   | { type: 'quickUse'; slot: number; id?: string; point?: Point }
   | { type: 'enhance'; scroll: ScrollId; gearId: number; level: number; confirmRisk: boolean }
+  | { type: 'allocate'; stat: Stat }
+  | { type: 'resetStats'; cost: number }
   | { type: 'autoToggle' }
   | { type: 'autoSettings'; settings: AutoSettings }
   | { type: 'shopOpen' }
@@ -43,7 +46,7 @@ export interface PlayerView extends Point {
   ward: boolean
   hasted: boolean
   casting: boolean
-  weapon: 'blade' | 'greatblade' | null
+  weapon: 'blade' | 'greatblade' | 'staff' | null
   armored: boolean
   glow: number
 }
@@ -60,7 +63,10 @@ export interface MonsterView extends Point {
 
 export type DropView = Point & Loot & { id: string; pileIndex: number }
 
-export interface SelfView {
+export interface SelfView extends DerivedStats {
+  points: number
+  resetCost: number
+  freeReset: boolean
   xp: number
   nextXp: number
   gold: number
@@ -69,15 +75,12 @@ export interface SelfView {
   equipped: Equipment
   bagSlots: number
   mp: number
-  maxMp: number
   skills: SkillId[]
   wards: Partial<Record<SkillId, number>>
   quickbar: (Binding | null)[]
   cooldowns: Partial<Record<Binding, number>>
   buffs: BuffTimes
   shop: boolean
-  attack: number
-  defense: number
   safe: boolean
   auto: { settings: AutoSettings; action: AutoAction | null; target?: string }
 }

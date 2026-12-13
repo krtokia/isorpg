@@ -1,3 +1,5 @@
+import { STAT_NAMES } from '../../shared/src/stats.js'
+import type { Stat } from '../../shared/src/stats.js'
 import { isJob, isSkill } from '../../shared/src/skills.js'
 import { isGear, isScroll, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
 import type { ItemId } from '../../shared/src/content.js'
@@ -71,6 +73,12 @@ export function parseMessage(text: string): ClientMessage | undefined {
       if (settings) return { type, settings }
       break
     }
+    case 'allocate':
+      if (typeof value.stat === 'string' && Object.hasOwn(STAT_NAMES, value.stat)) return { type, stat: value.stat as Stat }
+      break
+    case 'resetStats':
+      if (isInteger(value.cost)) return { type, cost: value.cost }
+      break
     case 'autoToggle':
     case 'shopOpen':
     case 'shopClose':

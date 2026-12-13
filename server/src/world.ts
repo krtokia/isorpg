@@ -1,9 +1,10 @@
-import { beginCast, defense, finishCast, learnError, power, visibleEnemy } from './magic.js'
+import { deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
+import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
 import { isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   actionTimes, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
-  isGear, isScroll, ITEMS, MAP_COMBAT, maxHp, maxMp, monsterStats, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
+  isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import type { AutoAction } from '../../shared/src/auto.js'
@@ -146,8 +147,8 @@ export class World {
     const buffUntil: BuffTimes = {}
     for (const buff of Object.keys(buffs) as BuffId[]) buffUntil[buff] = this.now + buffs[buff]!
     const player: Player = {
-      ...progress, ...restoreBag(progress), quickbar: [...progress.quickbar], autoSettings: { ...progress.autoSettings },
-      id, name, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + MAGIC.regenMs,
+      ...progress, allocated: { ...progress.allocated }, ...restoreBag(progress), quickbar: [...progress.quickbar], autoSettings: { ...progress.autoSettings },
+      id, name, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + REGEN_MS,
       skills: [...progress.skills], wards: {}, cooldowns: {},
     }
     for (const skill of player.skills) {
@@ -168,7 +169,8 @@ export class World {
       const ms = (player.cooldowns[skill] ?? 0) - this.now
       if (ms > 0) skillCooldowns[skill] = Math.ceil(ms)
     }
-    return { job: player.job, mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now), skillCooldowns,
+    return { allocated: { ...player.allocated }, freeReset: player.freeReset, statNoticePending: player.statNoticePending,
+      job: player.job, mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now), skillCooldowns,
       level, xp, gold, inventory: { ...inventory }, gear: gear.map(entry => ({ ...entry })),
       equipped: { ...equipped }, nextGearId, quickbar: [...quickbar], buffs: activeTimes(buffUntil, this.now),
       map, autoSettings: { ...autoSettings }, tile, hp }
@@ -188,8 +190,24 @@ export class World {
     if (!player || player.hp <= 0) return
     const area = this.area(player.map)
     switch (message.type) {
+      case 'allocate':
+        if (pointsLeft(player.level, player.allocated) <= 0) return notice('남은 포인트가 없습니다.')
+        player.allocated[message.stat]++
+        break
+      case 'resetStats': {
+        if (pointsLeft(player.level, player.allocated) === player.level - 1) return notice('배분한 포인트가 없습니다.')
+        const cost = resetPrice(player.level, player.freeReset)
+        if (cost !== message.cost) return notice('재분배 비용을 다시 확인하세요.')
+        if (cost && !this.canTrade(player)) return notice('상인에게 다가가 상점을 여세요.')
+        if (player.gold < cost) return notice('금화가 부족합니다.')
+        player.gold -= cost
+        if (player.level > 10) player.freeReset = false
+        player.allocated = noAllocation()
+        this.clampHealth(player)
+        return notice('능력치 포인트를 돌려받았습니다.')
+      }
       case 'autoSettings': {
-        if (!message.settings.priority.every(id => player.skills.includes(id))) return notice('익힌 공격 기술을 선택하세요.')
+        if (!message.settings.priority.every(id => player.skills.includes(id))) return notice('익힌 공격 스킬을 선택하세요.')
         player.autoSettings = { ...message.settings }
         const auto = player.auto
         if (auto && auto.action !== 'return') {
@@ -242,6 +260,7 @@ export class World {
         if (gear) {
           const slot = ITEMS[gear.item].slot
           player.equipped[slot] = player.equipped[slot] === gear.id ? null : gear.id
+          this.clampHealth(player)
         }
         break
       }
@@ -281,6 +300,12 @@ export class World {
     }
   }
 
+  private clampHealth(player: Player) {
+    const { maxHp, maxMp } = deriveStats(player, this.now)
+    player.hp = Math.min(player.hp, maxHp)
+    player.mp = Math.min(player.mp, maxMp)
+  }
+
   private stopAuto(player: Player) {
     if (!player.auto) return
     player.cast = undefined
@@ -317,10 +342,10 @@ export class World {
       if (error) return notice(error)
       consume(player, item)
       player.skills.push(spec.skill)
-      return notice(`${SKILLS[spec.skill].name} 기술을 익혔습니다.`)
+      return notice(`${SKILLS[spec.skill].name} 스킬을 익혔습니다.`)
     }
     if (spec.kind === 'return') {
-      if (isSafe(player.tile, player.map)) return notice('이미 솔등 마을에 있습니다.')
+      if (isSafe(player.tile, player.map)) return notice('이미 변방 마을에 있습니다.')
       if (player.returnAt !== undefined) return
       player.intent = undefined
       player.cast = undefined
@@ -328,18 +353,21 @@ export class World {
       return
     }
     if (spec.kind === 'heal') {
-      const amount = Math.min(spec.heal, maxHp(player.level, player.job) - player.hp)
+      const amount = Math.min(spec.heal, deriveStats(player, this.now).maxHp - player.hp)
       if (!amount) return
       player.hp += amount
       this.emit(player, { kind: 'heal', target: player.id, at: player.tile, amount })
     } else if (spec.kind === 'mana') {
-      const amount = Math.min(spec.restore, maxMp(player.level, player.job) - player.mp)
+      const amount = Math.min(spec.restore, deriveStats(player, this.now).maxMp - player.mp)
       if (!amount) return
       player.mp += amount
     } else {
       player.buffUntil[spec.buff] = this.now + SPEED_BUFFS[spec.buff].duration
     }
     consume(player, item)
+    if (spec.kind === 'heal') {
+      for (const id of HEAL_ITEMS) player.cooldowns[id] = this.now + POTION_COOLDOWN_MS
+    }
     player.cooldowns[item] = this.now + POTION_COOLDOWN_MS
   }
 
@@ -355,7 +383,10 @@ export class World {
     const success = chance === 1 || this.random() < chance
     const beforeName = gearName(gear)
     if (success) gear.level = nextLevel
-    else removeGear(player, gear)
+    else {
+      removeGear(player, gear)
+      this.clampHealth(player)
+    }
     const text = success ? `${player.name} 님이 ${gearName(gear)} 강화에 성공했습니다.`
       : `${player.name} 님의 ${beforeName} 장비가 강화에 실패해 사라졌습니다.`
     this.emit(player, { kind: 'enhance', target: player.id, at: player.tile, success, text,
@@ -421,10 +452,11 @@ export class World {
           const glow = weapon?.level ?? 0
           return {
             ...position(player, now), id: player.id, name: player.name, job: player.job, level: player.level, direction: player.direction,
-            hp: player.hp, maxHp: maxHp(player.level, player.job),
+            hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: player.returnAt !== undefined || !!player.cast,
-            weapon: spec?.slot === 'weapon' ? spec.icon : null, armored: player.equipped.armor !== null,
+            weapon: spec?.slot === 'weapon' ? spec.icon : null,
+            armored: player.equipped.armor !== null && equippedGear(player, 'armor')?.item !== 'robe',
             glow: glow >= 9 ? 2 : glow >= 7 ? 1 : 0,
           }
         }),
@@ -450,11 +482,13 @@ export class World {
     return { type: 'state', tick: this.tickNumber, map: player.map, online: this.players.size,
       ...area.view, events, announcements,
       self: {
+        ...deriveStats(player, this.now), points: pointsLeft(player.level, player.allocated),
+        resetCost: resetPrice(player.level, player.freeReset), freeReset: player.freeReset,
         xp: player.xp, nextXp: xpNeeded(player.level), gold: player.gold, inventory, bagSlots: bagSlots(player),
         gear: player.gear.map(gear => ({ ...gear })), equipped: { ...player.equipped }, quickbar: [...player.quickbar],
         buffs: activeTimes(player.buffUntil, this.now), cooldowns: activeTimes(player.cooldowns, this.now),
-        mp: player.mp, maxMp: maxMp(player.level, player.job), skills: [...player.skills], wards: activeTimes(player.wards, this.now),
-        shop: this.canTrade(player), attack: power(player, this.now), defense: defense(player, this.now), safe: isSafe(player.tile, player.map),
+        mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now),
+        shop: this.canTrade(player), safe: isSafe(player.tile, player.map),
         auto: { settings: { ...player.autoSettings }, action, target },
       },
     }
@@ -468,9 +502,10 @@ export class World {
   private updatePlayer(player: Player) {
     if (this.now >= player.regenAt) {
       const idle = !player.intent && !player.step && !player.cast && !player.auto && this.now >= player.attackAt
-      const gain = isSafe(player.tile, player.map) ? MAGIC.townMp : idle ? MAGIC.idleMp : MAGIC.fieldMp
-      player.mp = Math.min(maxMp(player.level, player.job), player.mp + gain)
-      player.regenAt = this.now + MAGIC.regenMs
+      const stats = deriveStats(player, this.now)
+      player.hp = Math.min(stats.maxHp, player.hp + stats.hpRegen)
+      player.mp = Math.min(stats.maxMp, player.mp + mpRecovery(stats.mpRegen, isSafe(player.tile, player.map), idle))
+      player.regenAt = this.now + REGEN_MS
     }
     if (player.cast) {
       if (this.now >= player.cast.until) {
@@ -563,7 +598,10 @@ export class World {
     const auto = player.auto!
     const settings = player.autoSettings
     // Quickbar slots refer to the same inventory stack used by the bag.
-    const supplies = autoSupplies(settings, player.hp, maxHp(player.level, player.job), !!player.inventory.emberTonic, bagSlots(player))
+    const stats = deriveStats(player, this.now)
+    const available = HEAL_ITEMS.filter(item => player.inventory[item])
+    const potion = available.find(item => ITEMS[item].heal >= stats.maxHp - player.hp) ?? available.at(-1)
+    const supplies = autoSupplies(settings, player.hp, stats.maxHp, !!potion, bagSlots(player))
     if (supplies.stop) {
       this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: supplies.stop })
       if (!isSafe(player.tile, player.map)) this.use(player, 'homeSeal')
@@ -575,7 +613,7 @@ export class World {
       return
     }
 
-    if (supplies.heal) this.use(player, 'emberTonic')
+    if (supplies.heal && potion) this.use(player, potion)
     if (settings.haste) {
       for (const item of BUFF_ITEMS) {
         if ((player.buffUntil[ITEMS[item].buff] ?? 0) <= this.now) this.use(player, item)
@@ -583,12 +621,12 @@ export class World {
     }
     if (player.step) return
 
-    const hasMana = player.mp * 100 >= maxMp(player.level, player.job) * settings.mpFloor
+    const hasMana = player.mp * 100 >= stats.maxMp * settings.mpFloor
     const ready = hasMana && player.attackAt <= this.now
     if (ready) {
       for (const skill of player.skills) {
         const effect = SKILLS[skill].effect
-        const heal = effect.kind === 'heal' && player.hp * 100 < maxHp(player.level, player.job) * settings.skillHealHp
+        const heal = effect.kind === 'heal' && player.hp * 100 < stats.maxHp * settings.skillHealHp
         const ward = effect.kind === 'ward' && settings.maintainWard && (player.wards[skill] ?? 0) <= this.now
         if ((heal || ward) && !beginCast(player, { skill }, area, this.now)) return
       }
@@ -668,10 +706,11 @@ export class World {
   private hitMonster(player: Player, monster: Monster, area: Area) {
     if (this.now < player.attackAt) return
     player.direction = facing(player.tile, monster.tile)
-    player.attackAt = this.now + actionTimes(player.buffUntil, this.now).attackMs
+    const stats = deriveStats(player, this.now)
+    player.attackAt = this.now + stats.attackMs
     if (player.job === 'weaver') this.emit(player, { kind: 'skill', skill: 'bolt', caster: player.id,
       target: monster.id, from: player.tile, at: monster.tile })
-    const hit = rollDamage(power(player, this.now), this.random)
+    const hit = rollDamage(stats.attack, this.random, 1 - stats.hit)
     const damage = hit ? Math.max(1, hit - monster.spec.defense) : 0
     this.damageMonster(player, monster, area, damage)
   }
@@ -685,8 +724,10 @@ export class World {
     this.emit(player, { kind: 'death', target: monster.id, at: monster.tile })
     const progress = gainXp(player.level, player.xp, monster.spec.xp)
     if (player.level !== progress.level) {
-      player.hp = maxHp(progress.level, player.job)
-      player.mp = maxMp(progress.level, player.job)
+      player.level = progress.level
+      const stats = deriveStats(player, this.now)
+      player.hp = stats.maxHp
+      player.mp = stats.maxMp
       this.emit(player, { kind: 'level', target: player.id, at: player.tile })
     }
     Object.assign(player, progress)
@@ -781,14 +822,15 @@ export class World {
     monster.direction = facing(monster.tile, player.tile)
     const { spec } = monster
     monster.attackAt = this.now + spec.attackMs
-    const hit = rollDamage(spec.attack, this.random)
-    const damage = hit ? Math.max(1, hit - defense(player, this.now)) : 0
+    const stats = deriveStats(player, this.now)
+    const hit = rollDamage(spec.attack, this.random, stats.evade)
+    const damage = hit ? Math.max(1, hit - stats.defense) : 0
     this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage })
     player.hp -= damage
     if (player.hp <= 0) {
       this.cancelReturn(player)
       this.emit(player, { kind: 'death', target: player.id, at: player.tile })
-      player.hp = maxHp(player.level, player.job)
+      player.hp = deriveStats(player, this.now).maxHp
       player.xp -= deathXpLoss(player.xp)
       this.changeMap(player, FIELD_MAP, SPAWN)
       this.emit(player, { kind: 'respawn', target: player.id, at: SPAWN })

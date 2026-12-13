@@ -111,7 +111,7 @@ describe('귀환', () => {
     world.input(helpless, { type: 'use', item: 'homeSeal' })
     world.tick(800)
     expect(world.state(helpless)!.players[0]).toMatchObject({ ...wild, hp: 0, casting: false })
-    const player = world.addPlayer('폐사지객',
+    const player = world.addPlayer('폐허손님',
       { ...freshProgress(), hp: 1, tile: { x: 52, y: 27 }, inventory: { homeSeal: 1 } })
     world.input(player, { type: 'use', item: 'homeSeal' })
     world.tick(900)
@@ -175,7 +175,7 @@ describe('강화', () => {
       expect(lost).toBeGreaterThan(0)
       expect(log).toHaveBeenCalledTimes(24 * 11)
       expect(JSON.parse(String(log.mock.calls.at(-1)?.[0]))).toMatchObject({
-        event: 'enhance', player: '새김꾼23', item: '불씨 단검', before: 6, success: expect.any(Boolean),
+        event: 'enhance', player: '새김꾼23', item: '단검', before: 6, success: expect.any(Boolean),
       })
     } finally {
       log.mockRestore()

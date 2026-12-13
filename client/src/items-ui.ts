@@ -44,9 +44,9 @@ function description(item: ItemId): string {
     }
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
-    case 'return': return '솔등 마을로 귀환'
+    case 'return': return '변방 마을로 귀환'
     case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '몸통 방어구 강화'
-    case 'gear': return `${spec.slot === 'weapon' ? '공격력' : '방어력'} +${spec.power}`
+    case 'gear': return gearDescription(spec, spec.power)
     case 'speed': {
       const buff = SPEED_BUFFS[spec.buff]
       const stage = spec.buff === 'wind' ? '1단' : spec.buff === 'spark' ? '2단' : '2.5단'
@@ -71,8 +71,9 @@ function itemRow(item: ItemId | SkillId, title: string, detail: string, ...actio
   return row
 }
 
-function gearDescription(gear: Gear) {
-  return `${ITEMS[gear.item].slot === 'weapon' ? '공격력' : '방어력'} +${gearPower(gear)}`
+function gearDescription(spec: (typeof ITEMS)[Gear['item']], power: number) {
+  const bonus = 'magic' in spec ? ` · 마력 +${spec.magic}` : 'mana' in spec ? ` · 마나 +${spec.mana}` : ''
+  return `${spec.slot === 'weapon' ? '공격력' : '방어력'} +${power}${bonus}`
 }
 
 function timeLabel(ms: number) {
@@ -194,7 +195,7 @@ export class ItemsUi {
       view.control.classList.toggle('depleted', !available)
       view.control.classList.toggle('cooling', cooldown > 0)
       const usable = available && cooldown <= 0
-        && !(item === 'emberTonic' && player.hp === player.maxHp)
+        && !(item && !isSkill(item) && ITEMS[item].kind === 'heal' && player.hp === player.maxHp)
       view.control.setAttribute('aria-disabled', String(!usable))
     }
     let hasBuff = false
@@ -340,7 +341,7 @@ export class ItemsUi {
     for (const gear of self.gear) {
       const equipped = self.equipped[ITEMS[gear.item].slot] === gear.id
       const action = equipped ? '해제' : '장착'
-      rows.push(itemRow(gear.item, gearName(gear), gearDescription(gear),
+      rows.push(itemRow(gear.item, gearName(gear), gearDescription(ITEMS[gear.item], gearPower(gear)),
         button(action, () => this.send({ type: 'equip', gearId: gear.id }), `${gearName(gear)} ${action}`)))
     }
     element('item-list').replaceChildren(...rows)
@@ -392,7 +393,7 @@ export class ItemsUi {
         const sell = button(worn ? '장착 중' : `${ITEMS[gear.item].sell} 금화`,
           () => this.send({ type: 'sell', gearId: gear.id }), `${gearName(gear)} 판매`)
         sell.disabled = worn
-        rows.push(itemRow(gear.item, gearName(gear), gearDescription(gear), sell))
+        rows.push(itemRow(gear.item, gearName(gear), gearDescription(ITEMS[gear.item], gearPower(gear)), sell))
       }
     }
     if (!rows.length) {

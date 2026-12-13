@@ -9,12 +9,12 @@ export interface Tile {
 }
 
 export const WORLD_NAME = '잔불의 변방'
-export const TOWN_NAME = '솔등 마을'
-export const WILD_NAME = '그늘숲'
-export const BOSS_NAME = '먹빛 폐사지'
+export const TOWN_NAME = '변방 마을'
+export const WILD_NAME = '마을 앞 숲'
+export const BOSS_NAME = '숲속 폐허'
 export const MAP_SIZE = 64
 export const SPAWN: Point = { x: 31, y: 32 }
-export const MERCHANT = { x: 33, y: 31, name: '솔등 상인 토담' }
+export const MERCHANT = { x: 33, y: 31, name: '상인' }
 export const MAP_SEED = 2759
 
 export function tileNoise(x: number, y: number, salt = 0): number {
@@ -116,22 +116,22 @@ function dungeon(ground: 'cave' | 'crypt', walls: readonly [number, number, numb
 export const MAPS: Record<MapId, MapSpec> = {
   field: {
     name: WORLD_NAME, size: MAP_SIZE, ground: tiles,
-    exits: [{ at: { x: 57, y: 25 }, to: 'hollow', arrival: { x: 5, y: 7 }, name: '잿바위 굴 입구', feature: 'gate' }],
+    exits: [{ at: { x: 57, y: 25 }, to: 'hollow', arrival: { x: 5, y: 7 }, name: '바위 동굴 입구', feature: 'gate' }],
   },
   hollow: {
-    name: '잿바위 굴 1층', size: DUNGEON_SIZE,
+    name: '바위 동굴 1층', size: DUNGEON_SIZE,
     ground: dungeon('cave', [
       [12, 1, 13, 6], [12, 11, 13, 23], [12, 29, 13, 38],
       [24, 1, 25, 13], [24, 19, 25, 32], [24, 37, 25, 38],
       [2, 18, 7, 19], [16, 29, 20, 30], [32, 9, 38, 10], [28, 24, 33, 25],
     ], [[5, 5], [10, 8], [15, 9], [20, 16], [27, 17], [33, 15], [31, 28], [35, 32], [23, 34], [8, 25]]),
     exits: [
-      { at: { x: 4, y: 7 }, to: 'field', arrival: { x: 56, y: 25 }, name: '그늘숲으로', feature: 'gate' },
+      { at: { x: 4, y: 7 }, to: 'field', arrival: { x: 56, y: 25 }, name: '마을 앞 숲으로', feature: 'gate' },
       { at: { x: 35, y: 34 }, to: 'vault', arrival: { x: 5, y: 6 }, name: '2층 계단', feature: 'stairsDown' },
     ],
   },
   vault: {
-    name: '잿바위 굴 2층', size: DUNGEON_SIZE,
+    name: '바위 동굴 2층', size: DUNGEON_SIZE,
     ground: dungeon('crypt', [
       [10, 1, 10, 4], [10, 9, 10, 15], [1, 15, 6, 15], [15, 8, 26, 8], [31, 8, 38, 8],
       [14, 15, 14, 27], [19, 15, 23, 15], [23, 16, 23, 25], [18, 30, 27, 30],

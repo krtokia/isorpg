@@ -3,7 +3,9 @@ import type { Job, SkillId } from '../../shared/src/skills.js'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isGear, ITEM_IDS, ITEMS, maxHp, maxMp, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
+import { isGear, ITEM_IDS, ITEMS, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
+import type { Stats } from '../../shared/src/stats.js'
+import { deriveStats, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '../../shared/src/stats.js'
 import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
 import { DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
 import type { AutoSettings } from '../../shared/src/auto.js'
@@ -11,6 +13,9 @@ import { FIELD_MAP, isMapId, isWalkable, SPAWN } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 
 export interface Progress {
+  allocated: Stats
+  freeReset: boolean
+  statNoticePending: boolean
   job: Job
   skills: SkillId[]
   mp: number
@@ -33,6 +38,7 @@ export interface Progress {
 
 export function freshProgress(job: Job = 'keeper'): Progress {
   return {
+    allocated: noAllocation(), freeReset: false, statNoticePending: false,
     job, mp: maxMp(1, job), skills: [], wards: {}, skillCooldowns: {},
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
     equipped: { weapon: null, armor: null }, nextGearId: 1,
@@ -125,18 +131,27 @@ export class ProgressStore {
     const savedMap = isMapId(data.map) ? data.map : FIELD_MAP
     const tile = data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y)
       && isWalkable(data.tile, savedMap) ? data.tile : undefined
+    const legacy = data.allocated === undefined
+    const allocated = noAllocation()
+    if (!legacy) {
+      for (const key of STAT_KEYS) allocated[key] = count(data.allocated?.[key])
+      if (pointsLeft(level, allocated) < 0) throw new Error('Invalid stat allocation')
+    }
+    const bag = restoreBag(data)
+    const limits = deriveStats({ job, level, allocated, ...bag })
     return {
+      allocated, freeReset: legacy || data.freeReset === true, statNoticePending: legacy || data.statNoticePending === true,
       level, job, skills, wards, skillCooldowns,
-      mp: Math.min(data.mp === undefined ? maxMp(level, job) : count(data.mp), maxMp(level, job)),
+      mp: Math.min(data.mp === undefined ? limits.maxMp : count(data.mp), limits.maxMp),
       xp: Math.min(count(data.xp), xpNeeded(level) - 1),
       gold: count(data.gold),
-      ...restoreBag(data),
+      ...bag,
       quickbar,
       buffs,
       map: tile ? savedMap : FIELD_MAP,
       autoSettings: parseAutoSettings(data.autoSettings) ?? { ...DEFAULT_AUTO },
       tile: tile ?? SPAWN,
-      hp: Math.min(count(data.hp) || maxHp(level, job), maxHp(level, job)),
+      hp: Math.min(count(data.hp) || limits.maxHp, limits.maxHp),
     }
   }
 

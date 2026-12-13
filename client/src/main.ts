@@ -1,3 +1,4 @@
+import { StatsUi } from './stats-ui.js'
 import { isJob, JOBS, SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { drawActor } from './render/actors.js'
@@ -43,6 +44,7 @@ const items = new ItemsUi(send, (slot, skill) => {
     prompt.hidden = false
   }
 })
+const stats = new StatsUi(send)
 const auto = new AutoUi(send)
 let map: MapId = FIELD_MAP
 
@@ -128,6 +130,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   meter('mp-meter', self.mp, self.maxMp)
   meter('xp-meter', self.xp, self.nextXp)
   items.update(self, player)
+  stats.update(self, player)
 
   const target = state.monsters.find(monster => monster.id === (self.auto.action ? self.auto.target : targetId))
   element('target').hidden = !target
@@ -141,7 +144,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   for (const event of state.events) {
     if (event.kind === 'enhance' && (event.announce || event.target === ownId)) line(event.text)
     if (event.target !== ownId) continue
-    if (event.kind === 'level') line(`레벨 ${player.level}에 도달했습니다.`)
+    if (event.kind === 'level') line(`레벨 ${player.level}에 도달했습니다. 상태창에서 능력치를 배분하세요.`)
     if (event.kind === 'respawn') line(`${TOWN_NAME}에서 부활했습니다.`)
     if (event.kind === 'return') line(`${TOWN_NAME}으로 귀환했습니다.`)
     if (event.kind === 'notice') line(event.text)
@@ -153,7 +156,7 @@ const joinForm = element<HTMLFormElement>('join-form')
 for (const button of jobChoice.querySelectorAll<HTMLButtonElement>('[data-job]')) {
   const job = button.dataset.job
   if (!isJob(job)) continue
-  const portrait = drawActor('self', 0, { job, weapon: 'blade', armored: job === 'keeper', glow: 0 })
+  const portrait = drawActor('self', 0, { job, weapon: job === 'weaver' ? 'staff' : 'blade', armored: job === 'keeper', glow: 0 })
   button.querySelector('canvas')!.getContext('2d')!.drawImage(portrait, 10, 19, 64, 64, 0, 0, 64, 64)
   button.onclick = () => send({ type: 'join', name: nameInput.value, job })
 }
@@ -187,6 +190,7 @@ joinForm.addEventListener('submit', event => {
         cancelAim()
         ownId = message.id
         targetId = undefined
+        stats.dialog.close()
         items.reset()
         auto.reset()
         renderer.identify(ownId)
@@ -217,6 +221,7 @@ joinForm.addEventListener('submit', event => {
   connection.addEventListener('close', event => {
     socket = undefined
     ownId = undefined
+    stats.dialog.close()
     renderer.identify()
     items.reset()
     auto.reset()
@@ -224,7 +229,7 @@ joinForm.addEventListener('submit', event => {
     gameInterface.hidden = true
     entry.hidden = false
     joinButton.disabled = false
-    element('entry-caption').textContent = '솔등 마을에서 여정을 시작하세요.'
+    element('entry-caption').textContent = '변방 마을에서 여정을 시작하세요.'
     jobChoice.hidden = true
     joinForm.hidden = false
     cancelAim()
@@ -241,7 +246,7 @@ element<HTMLFormElement>('chat-form').addEventListener('submit', event => {
   chatInput.blur()
 })
 document.addEventListener('keydown', event => {
-  if (!ownId || event.isComposing || event.repeat || auto.dialog.open || event.target instanceof HTMLInputElement) return
+  if (!ownId || event.isComposing || event.repeat || auto.dialog.open || stats.dialog.open || event.target instanceof HTMLInputElement) return
   if (element<HTMLDialogElement>('skill-dialog').open) return
   if (event.key === 'Escape') {
     event.preventDefault()

@@ -118,6 +118,7 @@ export async function startServer(options: ServerOptions) {
         }
         const key = message.name.toLowerCase()
         const old = sessions.get(key)
+        let showStatNotice = false
         try {
           if (message.chooseJob && !message.job && !old && !store.exists(message.name)) {
             send(socket, { type: 'chooseJob' })
@@ -127,6 +128,11 @@ export async function startServer(options: ServerOptions) {
           }
           if (old) save(old)
           const progress = store.read(message.name, message.job)
+          if (progress.statNoticePending) {
+            showStatNotice = true
+            progress.statNoticePending = false
+            store.write(message.name, progress)
+          }
           if (old) {
             world.removePlayer(old.id)
             old.socket.close(4001, 'name replaced')
@@ -139,6 +145,7 @@ export async function startServer(options: ServerOptions) {
         sessions.set(key, session)
         clearTimeout(joinTimeout)
         send(socket, { type: 'welcome', id: session.id })
+        if (showStatNotice) send(socket, { type: 'notice', text: '능력치가 생겼습니다. 상태창에서 포인트를 배분하세요. 첫 재분배는 무료입니다.' })
         return
       }
       if (!session || sessions.get(session.name.toLowerCase()) !== session || message.type === 'join') return

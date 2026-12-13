@@ -1,5 +1,5 @@
-import { BOOKS, JOBS } from './skills.js'
-import type { Job, SkillId } from './skills.js'
+import { BOOKS } from './skills.js'
+import type { SkillId } from './skills.js'
 import type { MapId, Point } from './map.js'
 
 export const TICK_MS = 100
@@ -27,25 +27,31 @@ export const ENHANCEMENT = {
 } as const
 
 export const ITEMS = {
+  dewInk: { kind: 'mana', name: '마나 물약', icon: 'mana', restore: 30, buy: 5, sell: 1 },
+  emberTonic: { kind: 'heal', name: '물약', icon: 'potion', heal: 24, buy: 3, sell: 1 },
+  fineTonic: { kind: 'heal', name: '고급 물약', icon: 'finePotion', heal: 60, buy: 10, sell: 3 },
+  royalTonic: { kind: 'heal', name: '최고급 물약', icon: 'royalPotion', heal: 120, buy: 32, sell: 8 },
+  pinewind: { kind: 'speed', name: '신속 물약', icon: 'wind', buff: 'wind', buy: 6, sell: 2 },
+  flintPulse: { kind: 'speed', name: '투지 물약', icon: 'spark', buff: 'spark', buy: 12, sell: 4 },
+  moonGleam: { kind: 'speed', name: '질풍 비약', icon: 'gleam', buff: 'gleam', buy: null, sell: 18 },
+  homeSeal: { kind: 'return', name: '귀환석', icon: 'return', buy: 10, sell: 3 },
+  bladeScript: { kind: 'enhance', name: '무기 주문서', icon: 'bladeScript', slot: 'weapon', buy: 110, sell: 35 },
+  coatScript: { kind: 'enhance', name: '방어구 주문서', icon: 'coatScript', slot: 'armor', buy: 95, sell: 30 },
+  woodStaff: { kind: 'gear', slot: 'weapon', name: '나무 지팡이', icon: 'staff', power: 1, magic: 2, buy: 24, sell: 8 },
+  mageStaff: { kind: 'gear', slot: 'weapon', name: '마법 지팡이', icon: 'staff', power: 4, magic: 5, buy: null, sell: 34 },
+  crystalStaff: { kind: 'gear', slot: 'weapon', name: '수정 지팡이', icon: 'staff', power: 8, magic: 9, buy: null, sell: 84 },
+  robe: { kind: 'gear', slot: 'armor', name: '로브', icon: 'robe', power: 1, mana: 4, buy: 26, sell: 8 },
+  bronzeSplinter: { kind: 'gear', slot: 'weapon', name: '단검', icon: 'blade', power: 4, buy: 22, sell: 7 },
+  briarEdge: { kind: 'gear', slot: 'weapon', name: '장검', icon: 'blade', power: 6, buy: null, sell: 14 },
+  duskBrand: { kind: 'gear', slot: 'weapon', name: '대검', icon: 'greatblade', power: 9, buy: null, sell: 32 },
+  pineVest: { kind: 'gear', slot: 'armor', name: '가죽갑옷', icon: 'vest', power: 2, buy: 25, sell: 8 },
+  briarCoat: { kind: 'gear', slot: 'armor', name: '징박은 가죽갑옷', icon: 'vest', power: 4, buy: null, sell: 15 },
+  ashMail: { kind: 'gear', slot: 'armor', name: '사슬갑옷', icon: 'mail', power: 6, buy: null, sell: 28 },
+  sootSaber: { kind: 'gear', slot: 'weapon', name: '강철 장검', icon: 'blade', power: 13, buy: null, sell: 52 },
+  basaltBrand: { kind: 'gear', slot: 'weapon', name: '흑철 대검', icon: 'greatblade', power: 19, buy: null, sell: 84 },
+  shaleCoat: { kind: 'gear', slot: 'armor', name: '비늘갑옷', icon: 'mail', power: 10, buy: null, sell: 48 },
+  basaltMantle: { kind: 'gear', slot: 'armor', name: '판금갑옷', icon: 'mail', power: 15, buy: null, sell: 76 },
   ...BOOKS,
-  dewInk: { kind: 'mana', name: '이슬먹물', icon: 'mana', restore: 30, buy: 5, sell: 1 },
-  emberTonic: { kind: 'heal', name: '솔진 약수', icon: 'potion', heal: 24, buy: 3, sell: 1 },
-  pinewind: { kind: 'speed', name: '솔바람 물약', icon: 'wind', buff: 'wind', buy: 6, sell: 2 },
-  flintPulse: { kind: 'speed', name: '부싯결 물약', icon: 'spark', buff: 'spark', buy: 12, sell: 4 },
-  moonGleam: { kind: 'speed', name: '달서리 비약', icon: 'gleam', buff: 'gleam', buy: null, sell: 18 },
-  homeSeal: { kind: 'return', name: '솔등 길매듭', icon: 'return', buy: 10, sell: 3 },
-  bladeScript: { kind: 'enhance', name: '칼잎 새김지', icon: 'bladeScript', slot: 'weapon', buy: 110, sell: 35 },
-  coatScript: { kind: 'enhance', name: '겹솔 새김지', icon: 'coatScript', slot: 'armor', buy: 95, sell: 30 },
-  bronzeSplinter: { kind: 'gear', slot: 'weapon', name: '불씨 단검', icon: 'blade', power: 4, buy: 22, sell: 7 },
-  briarEdge: { kind: 'gear', slot: 'weapon', name: '가시결 도검', icon: 'blade', power: 6, buy: null, sell: 14 },
-  duskBrand: { kind: 'gear', slot: 'weapon', name: '잔재검', icon: 'greatblade', power: 9, buy: null, sell: 32 },
-  pineVest: { kind: 'gear', slot: 'armor', name: '솔껍질 덧옷', icon: 'vest', power: 2, buy: 25, sell: 8 },
-  briarCoat: { kind: 'gear', slot: 'armor', name: '가시실 겹옷', icon: 'vest', power: 4, buy: null, sell: 15 },
-  ashMail: { kind: 'gear', slot: 'armor', name: '먹재 비늘옷', icon: 'mail', power: 6, buy: null, sell: 28 },
-  sootSaber: { kind: 'gear', slot: 'weapon', name: '그을결 칼', icon: 'blade', power: 13, buy: null, sell: 52 },
-  basaltBrand: { kind: 'gear', slot: 'weapon', name: '먹돌 벼림검', icon: 'greatblade', power: 19, buy: null, sell: 84 },
-  shaleCoat: { kind: 'gear', slot: 'armor', name: '잿층 겹갑', icon: 'mail', power: 10, buy: null, sell: 48 },
-  basaltMantle: { kind: 'gear', slot: 'armor', name: '먹돌 판갑', icon: 'mail', power: 15, buy: null, sell: 76 },
 } as const
 export type ItemId = keyof typeof ITEMS
 export type GearSlot = keyof typeof ENHANCEMENT
@@ -60,6 +66,7 @@ export type Gear = { id: number; item: GearId; level: number }
 export type Equipment = Record<GearSlot, Gear['id'] | null>
 export type Loot = { kind: 'gold'; amount: number } | { kind: 'item'; item: ItemId; amount: number }
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[]
+export const HEAL_ITEMS = ['emberTonic', 'fineTonic', 'royalTonic'] as const
 export const BUFF_ITEMS = ['pinewind', 'flintPulse', 'moonGleam'] as const
 export const QUICKBAR_KEYS = '1234567890'
 
@@ -117,40 +124,40 @@ interface MonsterSpec {
 }
 
 const mossling = {
-  name: '이끼톨', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
+  name: '슬라임', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
   leash: 7, stepMs: 510, respawnMs: 10_000, xp: 18, gold: 10, goldChance: 1,
   loot: [['emberTonic', .25], ['bronzeSplinter', .0833], ['pineVest', .0267], ['homeSeal', .0233]],
 } as const satisfies MonsterSpec
 
 const thornback = {
-  name: '가시멧발', shape: 'thornback', tone: 'field', hp: 49, attack: 8, defense: 0, attackMs: 950, sight: 5,
+  name: '멧돼지', shape: 'thornback', tone: 'field', hp: 49, attack: 8, defense: 0, attackMs: 950, sight: 5,
   leash: 9, stepMs: 380, respawnMs: 16_000, xp: 34, gold: 24, goldChance: 1,
   loot: [['emberTonic', .15], ['briarEdge', .1833], ['briarCoat', .06], ['homeSeal', .0433], ['moonGleam', .0133]],
 } as const satisfies MonsterSpec
 
 const cinderKnight = {
-  name: '흑재 기사', shape: 'cinderKnight', tone: 'field', hp: 148, attack: 17, defense: 0, attackMs: 840,
+  name: '흑기사', shape: 'cinderKnight', tone: 'field', hp: 148, attack: 17, defense: 0, attackMs: 840,
   sight: 6, leash: 10, stepMs: 320, respawnMs: 40_000, xp: 110, gold: 90, goldChance: 1,
   loot: [['duskBrand', .3333], ['ashMail', .1833], ['homeSeal', .1167], ['moonGleam', .12],
-    ['bladeScript', .04], ['coatScript', .04]],
+    ['bladeScript', .04], ['coatScript', .04], ['mageStaff', .12]],
 } as const satisfies MonsterSpec
 
 // The field keeps its original damage rules. Cave armor starts from these base values.
 export const MONSTERS = {
   mossling, thornback, cinderKnight,
-  sootMoss: { ...mossling, name: '그을이끼톨', tone: 'cave', defense: 1,
-    loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06], ['shaleCoat', .04], ['coatScript', .008]] },
-  shaleTusk: { ...thornback, name: '잿돌멧발', tone: 'cave', defense: 2,
+  sootMoss: { ...mossling, name: '동굴 슬라임', tone: 'cave', defense: 1,
+    loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06], ['shaleCoat', .04], ['coatScript', .008], ['royalTonic', .025]] },
+  shaleTusk: { ...thornback, name: '동굴 멧돼지', tone: 'cave', defense: 2,
     loot: [['emberTonic', .13], ['homeSeal', .055], ['sootSaber', .12], ['shaleCoat', .09],
-      ['moonGleam', .022], ['bladeScript', .016], ['coatScript', .016], ['book_fault', .003], ['book_scatter', .003]] },
-  flintMoss: { ...mossling, name: '먹돌이끼톨', tone: 'crypt', defense: 1,
-    loot: [['emberTonic', .22], ['homeSeal', .045], ['basaltBrand', .05], ['basaltMantle', .035], ['coatScript', .014]] },
-  basaltTusk: { ...thornback, name: '먹뿔멧발', tone: 'crypt', defense: 2,
+      ['moonGleam', .022], ['bladeScript', .016], ['coatScript', .016], ['book_fault', .003], ['book_scatter', .003], ['royalTonic', .04]] },
+  flintMoss: { ...mossling, name: '검은 슬라임', tone: 'crypt', hp: 110, defense: 1,
+    loot: [['emberTonic', .22], ['homeSeal', .045], ['basaltBrand', .05], ['basaltMantle', .035], ['coatScript', .014], ['royalTonic', .045]] },
+  basaltTusk: { ...thornback, name: '뿔멧돼지', tone: 'crypt', hp: 170, defense: 2,
     loot: [['emberTonic', .12], ['homeSeal', .065], ['basaltBrand', .11], ['basaltMantle', .08],
-      ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024], ['book_fault', .006], ['book_scatter', .006]] },
-  vaultKnight: { ...cinderKnight, name: '흑층 문지기', tone: 'crypt', defense: 3, respawnMs: 150_000, gold: 100,
+      ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024], ['book_fault', .006], ['book_scatter', .006], ['royalTonic', .07], ['crystalStaff', .035]] },
+  vaultKnight: { ...cinderKnight, name: '심연의 흑기사', tone: 'crypt', hp: 1650, attack: 23.6, stepMs: 590, defense: 3, respawnMs: 150_000, gold: 100,
     loot: [['basaltBrand', .39], ['basaltMantle', .245], ['homeSeal', .14], ['moonGleam', .17],
-      ['bladeScript', .065], ['coatScript', .065], ['book_fault', .01], ['book_scatter', .01]] },
+      ['bladeScript', .065], ['coatScript', .065], ['book_fault', .01], ['book_scatter', .01], ['royalTonic', .65], ['crystalStaff', .22]] },
 } as const satisfies Record<string, MonsterSpec>
 
 export type MonsterKind = keyof typeof MONSTERS
@@ -196,19 +203,6 @@ export function monsterStats(kind: MonsterKind, map: MapId) {
     defense: Math.round(spec.defense * stats), xp: spec.xp * rewards, gold: spec.gold * rewards }
 }
 
-export function maxHp(level: number, job: Job = 'keeper'): number {
-  return JOBS[job].hp + (level - 1) * JOBS[job].hpGrowth
-}
-
-export function maxMp(level: number, job: Job) {
-  return JOBS[job].mp + (level - 1) * JOBS[job].mpGrowth
-}
-
-export function attackPower(level: number, weapon: WeaponId | Gear | null, job: Job = 'keeper'): number {
-  const power = typeof weapon === 'string' ? ITEMS[weapon].power : weapon ? gearPower(weapon) : 0
-  return JOBS[job].attack + Math.floor((level - 1) * JOBS[job].attackGrowth) + power
-}
-
 export function xpNeeded(level: number): number {
   return 30 + (level - 1) * 22
 }
@@ -226,8 +220,8 @@ export function deathXpLoss(xp: number): number {
   return xp > 0 ? Math.max(1, Math.floor(xp * 0.12)) : 0
 }
 
-export function rollDamage(power: number, random: () => number): number {
-  if (random() < 0.12) return 0
+export function rollDamage(power: number, random: () => number, missChance = .12): number {
+  if (random() < missChance) return 0
   return Math.max(1, power + Math.floor(random() * 5) - 2)
 }
 

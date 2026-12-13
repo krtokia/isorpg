@@ -68,7 +68,7 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
       [hand + 2, -22], [hand - 2, -19], [hand - 5, -24]], '#30362c')
     line(pen, '#c5af83', [[hand - 3, -33], [hand + 2, -34]])
   }
-  if (weaver) {
+  if (outfit?.weapon === 'staff' || (weaver && !outfit?.weapon)) {
     line(pen, '#967451', [[12, -4], [17, -43]], 3)
     diamond(pen, outfit?.glow ? '#ffe5a5' : '#9be9df', 17, -44, 4, 6)
   } else if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow)
@@ -240,8 +240,8 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     oval(pen, '#b36c32', 5, 5, 6.5, 4.5)
     oval(pen, '#edb559', 5, 3, 6.5, 4.5)
     line(pen, '#ffda8c', [[1, 2], [4, 0], [9, 2]], 1.2)
-  } else if (icon === 'mana' || icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
-    const liquid = { mana: '#6ca8ce', potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
+  } else if (icon === 'finePotion' || icon === 'royalPotion' || icon === 'mana' || icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
+    const liquid = { finePotion: '#df6356', royalPotion: '#ec3967', mana: '#6ca8ce', potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
     poly(pen, '#5e352f', [[-4, -9], [4, -9], [4, -4], [8, 1], [7, 9], [4, 12], [-4, 12],
       [-7, 9], [-8, 1], [-4, -4]], '#212c29')
     poly(pen, liquid, [[-6, 1], [0, 3], [6, 1], [7, 5], [5, 10], [-4, 10], [-6, 8]])
@@ -249,16 +249,22 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     line(pen, '#c99f67', [[-4, -10], [4, -10]], 3.5)
     line(pen, '#b6a37a', [[-5, -7], [5, -7]], 1.2)
     if (icon !== 'potion') diamond(pen, '#f2e7bf', 2, 3, 2, 3.5)
-  } else if (icon === 'vest' || icon === 'mail') {
-    poly(pen, icon === 'vest' ? '#ac835c' : '#828d91', [[-7, -11], [-2, -9], [2, -9], [7, -11],
+  } else if (icon === 'staff') {
+    line(pen, '#c6a278', [[-8, 12], [7, -10]], 3)
+    diamond(pen, '#92dedf', 7, -10, 4, 5)
+  } else if (icon === 'return') {
+    poly(pen, '#8abaa6', [[-9, 6], [-7, -5], [2, -12], [10, -4], [8, 8], [-1, 12]], '#394d46')
+    diamond(pen, '#dcf5cb', 1, 0, 3, 6)
+  } else if (icon === 'vest' || icon === 'mail' || icon === 'robe') {
+    poly(pen, icon === 'robe' ? '#6884b5' : icon === 'vest' ? '#ac835c' : '#828d91', [[-7, -11], [-2, -9], [2, -9], [7, -11],
       [12, -6], [9, -2], [8, 10], [0, 13], [-8, 10], [-9, -2], [-12, -6]], '#292c26')
     line(pen, '#ede0b1', [[-8, -5], [0, -2], [8, -5]], 1.5)
     line(pen, '#534638', [[-7, 6], [0, 8], [7, 6]], 2)
-  } else if (icon === 'return' || icon === 'bladeScript' || icon === 'coatScript') {
+  } else if (icon === 'bladeScript' || icon === 'coatScript') {
     poly(pen, '#d7b77f', [[-9, -10], [8, -12], [11, -7], [8, -4], [8, 10], [-7, 12],
       [-10, 9], [-8, 5]], '#50422d')
     line(pen, '#8f7248', [[-7, 9], [7, 7]], 2)
-    const ink = icon === 'return' ? '#347463' : icon === 'bladeScript' ? '#994b43' : '#63618d'
+    const ink = icon === 'bladeScript' ? '#994b43' : '#63618d'
     diamond(pen, ink, 0, -1, 4, 5)
     line(pen, '#efdab2', [[-1, 1], [2, -2]], 1.2)
   } else {

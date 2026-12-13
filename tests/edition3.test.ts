@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AUTO_LIMITS, DEFAULT_AUTO } from '../shared/src/auto.js'
-import { BAG_SLOTS, MAP_COMBAT, maxHp, MONSTERS, monsterStats, rollLoot } from '../shared/src/content.js'
+import { BAG_SLOTS, MAP_COMBAT, MONSTERS, monsterStats, rollLoot } from '../shared/src/content.js'
+import { maxHp } from '../shared/src/stats.js'
 import type { ItemId } from '../shared/src/content.js'
 import { distance, isMonsterWalkable, isWalkable, MAP_IDS, MAPS, SPAWN } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
@@ -23,12 +24,12 @@ describe('3판 드랍과 가방', () => {
     const cases = [
       ['mossling', 'field', 10, 1.15 / 3],
       ['thornback', 'field', 24, 1.35 / 3],
-      ['cinderKnight', 'field', 90, 2.90 / 3],
-      ['sootMoss', 'hollow', 20, .373],
-      ['shaleTusk', 'hollow', 48, .449],
-      ['flintMoss', 'vault', 40, .364],
-      ['basaltTusk', 'vault', 96, .455],
-      ['vaultKnight', 'vault', 400, 1.075],
+      ['cinderKnight', 'field', 90, 2.90 / 3 + .12],
+      ['sootMoss', 'hollow', 20, .398],
+      ['shaleTusk', 'hollow', 48, .495],
+      ['flintMoss', 'vault', 40, .409],
+      ['basaltTusk', 'vault', 96, .572],
+      ['vaultKnight', 'vault', 400, 1.965],
     ] as const
     const rareCounts = []
     for (const [kind, map, coins, expected] of cases) {
@@ -116,15 +117,15 @@ describe('서버 자동사냥', () => {
     ]) expect(parseMessage(JSON.stringify({ type: 'autoSettings', settings }))).toBeUndefined()
   })
 
-  it('킬 전후 사용, 쿨타임, 가속 유지, 가방 또는 약수 소진 시 귀환과 정지를 적용한다', () => {
+  it('킬 전후 사용, 쿨타임, 가속 유지, 가방 또는 물약 소진 시 귀환과 정지를 적용한다', () => {
     const world = new World(() => .5)
     const camp = { x: 38, y: 32 }
-    const healing = world.addPlayer('약수객', { ...freshProgress(), tile: camp, hp: 1, level: 20,
+    const healing = world.addPlayer('물약객', { ...freshProgress(), tile: camp, hp: 1, level: 20,
       inventory: { emberTonic: 2, pinewind: 2 }, quickbar: [] })
     const full = world.addPlayer('짐가득객', { ...freshProgress(), tile: camp,
       inventory: { homeSeal: 1 }, gear: Array.from({ length: BAG_SLOTS - 1 }, (_, index) =>
         ({ id: index + 1, item: 'bronzeSplinter' as const, level: 0 })) })
-    const empty = world.addPlayer('약수소진객', { ...freshProgress(), tile: { x: 37, y: 32 }, hp: 10,
+    const empty = world.addPlayer('물약소진객', { ...freshProgress(), tile: { x: 37, y: 32 }, hp: 10,
       inventory: {} })
     for (const id of [healing, full, empty]) world.input(id, { type: 'autoToggle' })
     world.tick(100)
@@ -182,7 +183,7 @@ describe('맵과 몹 배율', () => {
     expect(findPath(MAPS.field.exits[0].arrival, MAPS.hollow.exits[1].at, point => isWalkable(point, 'hollow'))).not.toBeNull()
     expect(findPath(MAPS.hollow.exits[1].arrival, { x: 35, y: 33 }, point => isWalkable(point, 'vault'))).not.toBeNull()
     expect(monsterStats('sootMoss', 'hollow')).toMatchObject({ hp: 63, attack: 10, defense: 3, xp: 36, gold: 20 })
-    expect(monsterStats('flintMoss', 'vault')).toMatchObject({ hp: 125, attack: 20, defense: 5, xp: 72, gold: 40 })
+    expect(monsterStats('flintMoss', 'vault')).toMatchObject({ hp: 550, attack: 20, defense: 5, xp: 72, gold: 40 })
     expect(MONSTERS.vaultKnight.respawnMs).toBeGreaterThan(MONSTERS.cinderKnight.respawnMs)
   })
 
@@ -213,12 +214,16 @@ describe('맵과 몹 배율', () => {
   it('2층 보스 처치에 배율 경험치와 확정 금화를 주고 긴 리스폰을 적용한다', () => {
     const world = new World(() => .3)
     const level = 200
-    const player = world.addPlayer('문지기토벌객', { ...freshProgress(), map: 'vault',
+    const player = world.addPlayer('보스토벌객', { ...freshProgress(), map: 'vault',
       tile: { x: 34, y: 33 }, level, hp: maxHp(level) })
     world.tick(100)
     const boss = world.state(player)!.monsters.find(monster => monster.kind === 'vaultKnight')!
     world.input(player, { type: 'attack', id: boss.id })
-    advance(world, 200, 1000)
+    let defeatedAt = 100
+    while (world.state(player)!.monsters.some(m => m.id === boss.id) && defeatedAt < 90_000) {
+      defeatedAt += 100
+      world.tick(defeatedAt)
+    }
     expect(world.progress(player)!.xp).toBe(440)
     expect(world.state(player)!.drops).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'gold', amount: 400 }),
@@ -226,10 +231,10 @@ describe('맵과 몹 배율', () => {
     ]))
     expect(world.state(player)!.monsters.some(monster => monster.id === boss.id)).toBe(false)
     world.input(player, { type: 'move', x: 33, y: 33 })
-    world.tick(1000 + MONSTERS.vaultKnight.respawnMs - 100)
+    world.tick(defeatedAt + MONSTERS.vaultKnight.respawnMs - 100)
     expect(world.state(player)!.monsters.some(monster => monster.id === boss.id)).toBe(false)
-    world.tick(1000 + MONSTERS.vaultKnight.respawnMs)
-    expect(world.state(player)!.monsters.find(monster => monster.id === boss.id)?.hp).toBe(740)
+    world.tick(defeatedAt + MONSTERS.vaultKnight.respawnMs)
+    expect(world.state(player)!.monsters.find(monster => monster.id === boss.id)?.hp).toBe(monsterStats('vaultKnight', 'vault').hp)
   })
 
   it('출입구 양방향 전환이 도착 칸에서 반복되지 않는다', () => {

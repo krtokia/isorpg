@@ -1,11 +1,11 @@
-import { attackPower, gearPower, isBoss, maxHp } from '../../shared/src/content.js'
+import { isBoss } from '../../shared/src/content.js'
 import { JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isWalkable, MERCHANT, samePoint } from '../../shared/src/map.js'
 import type { Point } from '../../shared/src/map.js'
 import { lineClear } from '../../shared/src/path.js'
 import type { GameEvent } from '../../shared/src/protocol.js'
-import { equippedGear } from './bag.js'
+import { deriveStats } from '../../shared/src/stats.js'
 import type { Area, Monster, Player } from './world.js'
 
 export interface Aim { skill: SkillId; id?: string; point?: Point }
@@ -13,18 +13,7 @@ export function learnError(player: Player, skill: SkillId) {
   const spec = SKILLS[skill]
   if (spec.job !== player.job) return `${JOBS[spec.job].name} 전용입니다.`
   if (player.level < spec.level) return `레벨 ${spec.level}에 익힐 수 있습니다.`
-  if (player.skills.includes(skill)) return '이미 익힌 기술입니다.'
-}
-
-export function power(player: Player, now: number) {
-  const buff = (player.wards.ashLens ?? 0) > now ? SKILLS.ashLens.effect.bonus : 0
-  return attackPower(player.level, equippedGear(player, 'weapon'), player.job) + buff
-}
-
-export function defense(player: Player, now: number) {
-  const armor = equippedGear(player, 'armor')
-  const buff = (player.wards.kilnHide ?? 0) > now ? SKILLS.kilnHide.effect.bonus : 0
-  return Math.floor((player.level - 1) * JOBS[player.job].defenseGrowth) + (armor ? gearPower(armor) : 0) + buff
+  if (player.skills.includes(skill)) return '이미 익힌 스킬입니다.'
 }
 
 export function visibleEnemy(player: Player, tile: Point, range: number) {
@@ -40,9 +29,9 @@ function victims(player: Player, area: Area, at: Point, radius: number) {
 
 export function castError(player: Player, aim: Aim, area: Area, now: number) {
   const spec = SKILLS[aim.skill]
-  if (!player.skills.includes(aim.skill) || spec.job !== player.job || spec.level > player.level) return '익히지 않은 기술입니다.'
+  if (!player.skills.includes(aim.skill) || spec.job !== player.job || spec.level > player.level) return '익히지 않은 스킬입니다.'
   if (player.returnAt !== undefined || player.step) return '멈춘 뒤 사용할 수 있습니다.'
-  if ((player.cooldowns[aim.skill] ?? 0) > now) return '기술을 다시 준비하고 있습니다.'
+  if ((player.cooldowns[aim.skill] ?? 0) > now) return '스킬을 다시 준비하고 있습니다.'
   if (player.mp < spec.mp) return 'MP가 부족합니다.'
   if (spec.target === 'mob') {
     const mob = aim.id && area.monsters.get(aim.id)
@@ -58,7 +47,7 @@ export function castError(player: Player, aim: Aim, area: Area, now: number) {
       (samePoint(actor.tile, p) || (actor.step && samePoint(actor.step.to, p))))) return '누군가 서 있는 자리입니다.'
   } else if (spec.effect.kind === 'wave' && !victims(player, area, player.tile, spec.effect.radius).length) {
     return '주변에 공격할 몬스터가 없습니다.'
-  } else if (spec.effect.kind === 'heal' && player.hp >= maxHp(player.level, player.job)) {
+  } else if (spec.effect.kind === 'heal' && player.hp >= deriveStats(player, now).maxHp) {
     return 'HP가 가득 찼습니다.'
   }
 }
@@ -92,7 +81,7 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   emit({ kind: 'skill', skill, caster: player.id, target: mob?.id ?? player.id, from: player.tile, at })
   if ('power' in effect) {
     const targets = effect.kind === 'wave' ? victims(player, area, at, effect.radius) : [mob!]
-    const hit = Math.round(power(player, now) * effect.power)
+    const hit = Math.round(deriveStats(player, now).attack * effect.power)
     for (const target of targets) {
       if (effect.kind === 'stun') {
         target.stunnedUntil = now + effect.duration
@@ -104,8 +93,8 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   } else if (effect.kind === 'ward') {
     player.wards[skill] = now + effect.duration
   } else if (effect.kind === 'heal') {
-    const hp = maxHp(player.level, player.job)
-    const amount = Math.min(hp - player.hp, Math.ceil(hp * effect.fraction))
+    const { maxHp: hp, healBonus } = deriveStats(player, now)
+    const amount = Math.min(hp - player.hp, Math.ceil(hp * effect.fraction) + healBonus)
     player.hp += amount
     emit({ kind: 'heal', target: player.id, at, amount })
   } else {

@@ -1,13 +1,15 @@
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startServer } from '../server/src/server.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { DEFAULT_AUTO } from '../shared/src/auto.js'
-import { ITEMS, maxHp, monsterStats } from '../shared/src/content.js'
-import { distance, MAPS, SPAWN } from '../shared/src/map.js'
+import { ITEMS, monsterStats } from '../shared/src/content.js'
+import { maxHp } from '../shared/src/stats.js'
+import { distance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
@@ -92,7 +94,7 @@ describe('실제 WebSocket 서버', () => {
   it('두 봇이 서로 보고 사냥한 뒤 다른 봇이 줍고 서버 재시작 후 이어서 한다', async () => {
     const [hunter, picker] = await Promise.all([
       new Bot(server.port).join('들불검객'),
-      new Bot(server.port).join('솔등상인'),
+      new Bot(server.port).join('마을상인'),
     ])
     await hunter.until(state => state.players.some(player => player.id === picker.id), '사냥꾼이 상인 확인')
     await picker.until(state => state.players.some(player => player.id === hunter.id), '상인이 사냥꾼 확인')
@@ -125,7 +127,7 @@ describe('실제 WebSocket 서버', () => {
     const chat = '<b>태그</b>'
     picker.send({ type: 'chat', text: chat })
     expect(await eventually(() => hunter.messages.find(message => message.type === 'chat'), '채팅 수신'))
-      .toEqual({ type: 'chat', name: '솔등상인', text: chat })
+      .toEqual({ type: 'chat', name: '마을상인', text: chat })
 
     const hunterXp = hunter.state!.self.xp
     await picker.close()
@@ -133,7 +135,7 @@ describe('실제 WebSocket 서버', () => {
     await server.close()
     server = await startServer({ port: 0, dataDir })
     const [returned, returnedHunter] = await Promise.all([
-      new Bot(server.port).join('솔등상인'),
+      new Bot(server.port).join('마을상인'),
       new Bot(server.port).join('들불검객'),
     ])
     expect(returned.state!.self.inventory).toEqual(rich.self.inventory)
@@ -142,8 +144,8 @@ describe('실제 WebSocket 서버', () => {
     expect(returnedHunter.state!.self.xp).toBe(hunterXp)
   }, 30_000)
 
-  it('새 술사가 책을 사서 익혀 퀵바로 처치하고 같은 맵에서 이펙트를 공유하며 재접속한다', async () => {
-    const mage = await new Bot(server.port).join('재실손님', 'weaver')
+  it('새 마법사가 책을 사서 익혀 퀵바로 처치하고 같은 맵에서 이펙트를 공유하며 재접속한다', async () => {
+    const mage = await new Bot(server.port).join('마법손님', 'weaver')
     const observer = await new Bot(server.port).join('마을목격자')
     const store = new ProgressStore(dataDir)
     store.write('동굴목격자', { ...freshProgress(), map: 'hollow', tile: { x: 5, y: 7 } })
@@ -152,10 +154,10 @@ describe('실제 WebSocket 서버', () => {
     mage.send({ type: 'shopOpen' })
     await mage.until(s => s.self.shop, '상점 열기')
     mage.send({ type: 'buy', item: 'book_spindle' })
-    await mage.until(s => s.self.inventory.book_spindle === 1, '첫 술법서 구매')
+    await mage.until(s => s.self.inventory.book_spindle === 1, '첫 마법서 구매')
     mage.send({ type: 'use', item: 'book_spindle' })
     mage.send({ type: 'quickBind', item: 'spindle', slot: 9 })
-    await mage.until(s => s.self.quickbar[9] === 'spindle', '익힌 기술 등록')
+    await mage.until(s => s.self.quickbar[9] === 'spindle', '익힌 스킬 등록')
     mage.send({ type: 'move', x: 39, y: 32 })
     const arrived = await mage.until(s => mage.player(s).x === 39 && mage.player(s).y === 32, '사냥터 도착')
     const mob = arrived.monsters.filter(m => m.kind === 'mossling')
@@ -165,7 +167,7 @@ describe('실제 WebSocket 서버', () => {
     await mage.until(s => !!s.self.cooldowns.spindle, '첫 발 명중')
     await mage.until(s => !s.self.cooldowns.spindle, '재사용 준비')
     cast()
-    const won = await mage.until(s => s.events.some(e => e.kind === 'death' && e.target === mob.id), '기술로 처치')
+    const won = await mage.until(s => s.events.some(e => e.kind === 'death' && e.target === mob.id), '스킬로 처치')
     expect(won.events).toContainEqual(expect.objectContaining({ kind: 'skill', skill: 'spindle', caster: mage.id, target: mob.id }))
     expect(won.self.xp).toBeGreaterThan(0)
     const seen = observer.snapshots.flatMap(s => s.events)
@@ -176,23 +178,23 @@ describe('실제 WebSocket 서버', () => {
     mage.send({ type: 'autoSettings', settings })
     mage.send({ type: 'autoToggle' })
     await mage.until(s => !!s.self.auto.action && s.events.some(e => e.kind === 'skill' && e.skill === 'spindle' && e.caster === mage.id),
-      '술사 자동 공격 기술')
+      '마법사 자동 공격 스킬')
     await mage.close()
-    const saved = store.read('재실손님')
-    const back = await new Bot(server.port).join('재실손님')
+    const saved = store.read('마법손님')
+    const back = await new Bot(server.port).join('마법손님')
     expect(back.player().job).toBe('weaver')
     expect(back.state!.self).toMatchObject({ skills: ['spindle'], mp: saved.mp, quickbar: saved.quickbar,
       auto: { action: null, settings } })
     expect(back.state!.self.cooldowns.spindle).toBeGreaterThan(0)
   }, 25_000)
 
-  it('숯등지기의 범위 기술 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
+  it('기사의 범위 스킬 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
     const store = new ProgressStore(dataDir)
-    store.write('화덕손님', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })
-    const bot = await new Bot(server.port).join('화덕손님')
+    store.write('회전검객', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })
+    const bot = await new Bot(server.port).join('회전검객')
     bot.send({ type: 'quickBind', slot: 1, item: 'kilnRing' })
     bot.send({ type: 'quickUse', slot: 1 })
-    const state = await bot.until(s => s.events.some(e => e.kind === 'skill' && e.skill === 'kilnRing'), '화덕두름 시전')
+    const state = await bot.until(s => s.events.some(e => e.kind === 'skill' && e.skill === 'kilnRing'), '회전베기 시전')
     const hits = state.events.filter(e => e.kind === 'hit' && e.attacker === bot.id)
     expect(new Set(hits.map(e => e.target)).size).toBeGreaterThanOrEqual(2)
     for (const hit of hits) {
@@ -231,7 +233,7 @@ describe('실제 WebSocket 서버', () => {
   }, 7000)
 
   it('구매·퀵바 사용·서버 이동 가속·귀환·강화 후 재접속해 진행을 이어간다', async () => {
-    const name = '솔바람시험객'
+    const name = '신속시험객'
     const store = new ProgressStore(dataDir)
     store.write(name, { ...freshProgress(), gold: 500 })
     const bot = await new Bot(server.port).join(name)
@@ -257,7 +259,7 @@ describe('실제 WebSocket 서버', () => {
     bot.send({ type: 'buy', item: 'pinewind' })
     bot.send({ type: 'buy', item: 'flintPulse' })
     bot.send({ type: 'buy', item: 'homeSeal' })
-    const bought = await bot.until(state => state.self.inventory.homeSeal === 1, '물약·귀환 주문서 구매')
+    const bought = await bot.until(state => state.self.inventory.homeSeal === 1, '물약·귀환석 구매')
     expect(bought.self.gold).toBe(500 - ITEMS.pinewind.buy - ITEMS.flintPulse.buy - ITEMS.homeSeal.buy)
     bot.send({ type: 'quickBind', slot: 1, item: 'pinewind' })
     bot.send({ type: 'quickBind', slot: 2, item: 'flintPulse' })
@@ -315,7 +317,7 @@ describe('실제 WebSocket 서버', () => {
     expect(rejoined.player().hasted).toBe(true)
   }, 20_000)
 
-  it('서버 자동사냥으로 여러 마리를 잡고 금화를 주운 뒤 약수 사용과 귀환·직접 클릭 정지를 처리한다', async () => {
+  it('서버 자동사냥으로 여러 마리를 잡고 금화를 주운 뒤 물약 사용과 귀환·직접 클릭 정지를 처리한다', async () => {
     const name = '자동숲검객'
     const store = new ProgressStore(dataDir)
     store.write(name, { ...freshProgress(), level: 4, hp: maxHp(4),
@@ -334,9 +336,9 @@ describe('실제 WebSocket 서버', () => {
 
     const emergency = { ...settings, healHp: 100, returnHp: 99 }
     bot.send({ type: 'autoSettings', settings: emergency })
-    const healed = await bot.until(state => state.events.some(event => event.kind === 'heal' && event.target === bot.id), 'HP 감소 후 자동 약수')
+    const healed = await bot.until(state => state.events.some(event => event.kind === 'heal' && event.target === bot.id), 'HP 감소 후 자동 물약')
     expect(healed.self.inventory.emberTonic).toBeUndefined()
-    const casting = await bot.until(state => state.self.auto.action === 'return' && bot.player(state).casting, '약수 소진 후 자동 귀환')
+    const casting = await bot.until(state => state.self.auto.action === 'return' && bot.player(state).casting, '물약 소진 후 자동 귀환')
     expect(casting.self.inventory.homeSeal).toBe(1)
     const returned = await bot.until(state => state.events.some(event => event.kind === 'return' && event.target === bot.id), '자동 귀환 완료')
     expect(bot.player(returned)).toMatchObject(SPAWN)
@@ -388,15 +390,62 @@ describe('실제 WebSocket 서버', () => {
     const second = await explorer.until(state => state.map === 'vault', '던전 2층 도착', 20_000)
     expect(second.self.auto.action).toBeNull()
     expect(second.drops).toEqual([])
-    expect(second.monsters.find(monster => monster.kind === 'vaultKnight')!.maxHp).toBe(740)
+    expect(second.monsters.find(monster => monster.kind === 'vaultKnight')!.maxHp).toBe(monsterStats('vaultKnight', 'vault').hp)
     await explorer.close()
     const rejoined = await new Bot(server.port).join(name)
     expect(rejoined.state!.map).toBe('vault')
     rejoined.send({ type: 'use', item: 'homeSeal' })
-    const returned = await rejoined.until(state => state.map === 'field', '던전에서 솔등 마을로 귀환')
+    const returned = await rejoined.until(state => state.map === 'field', '던전에서 변방 마을로 귀환')
     expect(rejoined.player(returned)).toMatchObject(SPAWN)
     expect(returned.players.some(player => player.id === witness.id)).toBe(true)
     expect(returned.self.inventory.homeSeal).toBeUndefined()
   }, 35_000)
 
+  it.each(['keeper', 'weaver'] as const)('%s 신규 봇이 사냥으로 성장해 배분·재접속·구매·무료 재분배한다', async job => {
+    const name = job === 'keeper' ? '기사수련생' : '마법수련생'
+    const stat = job === 'keeper' ? 'strength' : 'magic'
+    const bot = await new Bot(server.port).join(name, job)
+    const base = bot.state!.self.stats[stat]
+    bot.send({ type: 'move', x: 40, y: 32 })
+    await bot.until(s => bot.player(s).x === 40 && bot.player(s).y === 32, '숲 도착')
+    bot.send({ type: 'autoSettings', settings: { ...DEFAULT_AUTO, pickup: 'gold', healHp: 80, radius: 6 } })
+    bot.send({ type: 'autoToggle' })
+    const earned = await bot.until(s => bot.player(s).level >= 2 && s.self.gold >= ITEMS.fineTonic.buy + ITEMS.woodStaff.buy,
+      '사냥으로 레벨과 상점 비용 획득', 65_000)
+    expect(earned.self.points).toBe(bot.player(earned).level - 1)
+    bot.send({ type: 'shopOpen' })
+    await bot.until(s => s.self.shop, '상인 도착')
+    bot.send({ type: 'allocate', stat })
+    bot.send({ type: 'buy', item: 'fineTonic' })
+    bot.send({ type: 'buy', item: 'woodStaff' })
+    const spent = await bot.until(s => s.self.stats[stat] === base + 1 && s.self.inventory.woodStaff === 1, '배분과 구매')
+    expect(spent.self.inventory.fineTonic).toBe(1)
+    await bot.close()
+    const back = await new Bot(server.port).join(name)
+    expect(back.state!.self).toMatchObject({ stats: spent.self.stats, points: spent.self.points, inventory: spent.self.inventory })
+    back.send({ type: 'resetStats', cost: 0 })
+    const reset = await back.until(s => s.self.stats[stat] === base, '무료 재분배')
+    expect(reset.self).toMatchObject({ points: back.player(reset).level - 1, gold: spent.self.gold })
+  }, 85_000)
+
+  it('4판 접속 안내를 한 번 보내고 무료 1회 뒤에는 열린 상점에서만 금화를 받는다', async () => {
+    const name = '옛기사'
+    const { allocated, freeReset, statNoticePending, ...old } = freshProgress()
+    const file = resolve(dataDir, createHash('sha256').update(name).digest('hex') + '.json')
+    await writeFile(file, JSON.stringify({ ...old, level: 15, gold: 800, tile: MERCHANT }))
+    const first = await new Bot(server.port).join(name)
+    const notices = (bot: Bot) => bot.messages.filter(m => m.type === 'notice' && m.text.includes('능력치가 생겼습니다'))
+    expect(notices(first)).toHaveLength(1)
+    first.send({ type: 'allocate', stat: 'magic' })
+    first.send({ type: 'resetStats', cost: 0 })
+    await first.until(s => s.self.resetCost === 750 && s.self.points === 14, '이전 캐릭터의 무료 재분배')
+    await first.close()
+    const back = await new Bot(server.port).join(name)
+    expect(notices(back)).toHaveLength(0)
+    back.send({ type: 'allocate', stat: 'strength' })
+    back.send({ type: 'shopOpen' })
+    await back.until(s => s.self.shop && s.self.points === 13, '유료 재분배 준비')
+    back.send({ type: 'resetStats', cost: 750 })
+    await back.until(s => s.self.gold === 50 && s.self.points === 14 && !s.self.freeReset, '상인 유료 재분배')
+  })
 })

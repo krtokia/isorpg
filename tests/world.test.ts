@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  attackPower, deathXpLoss, DROP_LIFETIME_MS, gainXp, maxHp, MONSTERS, rollDamage, rollLoot,
+  deathXpLoss, DROP_LIFETIME_MS, gainXp, MONSTERS, rollDamage, rollLoot,
 } from '../shared/src/content.js'
+import { deriveStats, maxHp } from '../shared/src/stats.js'
 import { isSafe, SPAWN } from '../shared/src/map.js'
 import { freshProgress } from '../server/src/progress.js'
 import { World } from '../server/src/world.js'
@@ -19,11 +20,12 @@ describe('전투 수치', () => {
     expect(gainXp(1, 29, 1)).toEqual({ level: 2, xp: 0 })
     expect(gainXp(1, 14, 70)).toEqual({ level: 3, xp: 2 })
     expect(maxHp(2)).toBe(61)
-    expect(attackPower(2, 'bronzeSplinter')).toBe(16)
+    expect(deriveStats({ ...freshProgress(), level: 2,
+      gear: [{ item: 'bronzeSplinter', level: 0, id: 1 }], equipped: { weapon: 1, armor: null } }).attack).toBe(15)
     expect([deathXpLoss(0), deathXpLoss(1), deathXpLoss(25)]).toEqual([0, 1, 3])
   })
 
-  it('금화는 확정이며 약수·무기·보스 전용 무기는 각 확률로 굴린다', () => {
+  it('금화는 확정이며 물약·무기·보스 전용 무기는 각 확률로 굴린다', () => {
     expect(rollLoot('mossling', () => .9)).toEqual([{ kind: 'gold', amount: 10 }])
     expect(rollLoot('mossling', () => .2)[1]).toEqual({ kind: 'item', item: 'emberTonic', amount: 1 })
     const rolls = [.9, .05, .9, .9]
@@ -78,7 +80,7 @@ describe('서버 게임 규칙', () => {
     expect(world.state(first)!.drops).toHaveLength(0)
   })
 
-  it('보유 무기만 장착·해제하며 약수는 HP가 깎였을 때 쿨타임을 지켜 사용한다', () => {
+  it('보유 무기만 장착·해제하며 물약은 HP가 깎였을 때 쿨타임을 지켜 사용한다', () => {
     const world = new World(() => .5)
     const player = world.addPlayer('보급꾼', { ...freshProgress(), hp: 7, inventory: { emberTonic: 2, bronzeSplinter: 1 } })
     world.input(player, { type: 'equip', item: 'duskBrand' })
