@@ -19,7 +19,7 @@ describe('전투 수치', () => {
 
   it('여러 레벨을 넘겨도 남은 경험치가 이어지고 최대 HP와 공격력이 증가한다', () => {
     expect(gainXp(1, 29, 1)).toEqual({ level: 2, xp: 0 })
-    expect(gainXp(1, 14, 70)).toEqual({ level: 3, xp: 2 })
+    expect(gainXp(1, 14, 77)).toEqual({ level: 3, xp: 2 })
     expect(maxHp(2)).toBe(61)
     expect(deriveStats({ ...freshProgress(), level: 2,
       gear: [{ item: 'bronzeSplinter', level: 0, id: 1 }], equipped: { ...emptyEquipment(), weapon: 1, armor: null } }).attack).toBe(15)

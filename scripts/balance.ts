@@ -7,9 +7,9 @@ import type { GearId } from '../shared/src/gear.js'
 import type { MorphId } from '../shared/src/morph.js'
 import { World } from '../server/src/world.js'
 import { freshProgress } from '../server/src/progress.js'
-import { TICK_MS } from '../shared/src/content.js'
-import { deriveStats } from '../shared/src/stats.js'
-import type { Stat } from '../shared/src/stats.js'
+import { xpNeeded, TICK_MS } from '../shared/src/content.js'
+import { pointBudget, deriveStats } from '../shared/src/stats.js'
+import type { Stat, Stats } from '../shared/src/stats.js'
 import { SKILLS, SKILL_IDS, isSkill } from '../shared/src/skills.js'
 import type { Job, SkillId } from '../shared/src/skills.js'
 
@@ -17,9 +17,9 @@ const builds: Record<Job, Stat[]> = {
   keeper: ['strength', 'vitality', 'strength', 'agility'],
   weaver: ['magic', 'mana', 'magic', 'agility'],
 }
-type Scenario = 'field' | 'hollow' | 'deep' | 'boss'
+type Scenario = 'pace' | 'field' | 'hollow' | 'deep' | 'boss'
 
-function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, dungeon?: Floor) {
+function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, dungeon?: Floor, allocation?: Stats) {
   const approach = [[32,33], [34,32], [33,30], [32,35]][Math.floor(seed / 4) % 4]
   const world = new World(() => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -29,11 +29,13 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
   const boss = scenario === 'boss'
   const data = freshProgress(job)
   const field = scenario === 'field'
-  data.level = field ? 5 : boss ? floor.level : scenario === 'deep' ? 37 : 12
+  const floorRun = boss || scenario === 'pace'
+  data.level = floorRun ? floor.level : field ? 5 : scenario === 'deep' ? 37 : 12
   data.skills = SKILL_IDS.filter(id => SKILLS[id].job === job && SKILLS[id].level <= data.level)
   const priority: SkillId[] = job === 'keeper' ? ['rattle', 'splitCoal', 'kilnRing'] : ['snag', 'spindle']
-  data.map = field ? 'field' : scenario === 'hollow' ? 'hollow' : boss ? floor.map : 'vault'
+  data.map = field ? 'field' : scenario === 'hollow' ? 'hollow' : floorRun ? floor.map : 'vault'
   data.tile = field ? { x: 41, y: 35 } : scenario === 'deep' ? { x: 15, y: 8 } : { x: 18, y: 15 }
+  if (scenario === 'pace') data.tile = floorPoint(floor, 15, 8)
   if (boss) data.tile = floor.depth < 3 ? floorPoint(floor, 34, 29) : floorPoint(floor, approach[0], approach[1])
   data.gear = field ? [
     { id: 1, item: job === 'keeper' ? 'bronzeSplinter' : 'woodStaff', level: 0 },
@@ -41,7 +43,7 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
   ] : [{ id: 1, item: job === 'keeper' ? 'sootSaber' : 'mageStaff', level: 6 }, { id: 2, item: 'shaleCoat', level: 4 }]
   data.equipped = { ...emptyEquipment(), weapon: 1, armor: 2 }
   data.nextGearId = 3
-  const early = field || scenario === 'hollow' || (boss && floor.depth === 1)
+  const early = field || scenario === 'hollow' || (!!dungeon && floor.depth === 1)
   const armor: GearId[] = field ? ['leatherHelm', 'leatherBoots'] : early ? ['leatherHelm', 'leatherGloves', 'leatherGreaves', 'leatherBoots']
     : [scenario === 'deep' ? 'plateHelm' : 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots']
   const accessories: GearId[] = field ? ['strengthRing'] : early ? ['hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing']
@@ -52,11 +54,11 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
     data.equipped[equipDestination(data.equipped, item)] = id
     data.gear.push({ id, item, level: armor.includes(item) && !early ? 2 : 0 })
   }
-  if (boss && floor.depth === 1) {
+  if (dungeon && floor.depth === 1) {
     data.gear[0] = { id: 1, item: job === 'keeper' ? 'duskBrand' : 'mageStaff', level: 4 }
     data.gear[1] = { id: 2, item: 'ashMail', level: 2 }
     for (const piece of data.gear.slice(2)) piece.level = 0
-  } else if (boss && floor.depth >= 3) {
+  } else if (dungeon && floor.depth >= 3) {
     data.gear[0].item = job === 'keeper' ? 'basaltBrand' : 'crystalStaff'
     data.gear[1].item = 'basaltMantle'
     const accessories: GearId[] = ['recoveryBelt', 'springNecklace', 'sageEarring', 'agilityRing',
@@ -70,7 +72,9 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
   }
   data.inventory = { fineTonic: 99 }
   if (dungeon && job === 'weaver' && floor.depth >= 2) data.inventory.royalTonic = floor.depth === 2 ? 6 : floor.depth >= 9 ? 60 : 30
+  if (boss && floor.depth >= 3 && job === 'keeper') data.inventory.royalTonic = 45 + 4 * floor.depth
   if (boss) {
+    if (floor.depth >= 9) data.inventory.moonGleam = 1
     data.inventory.pinewind = 1
     data.inventory[job === 'keeper' ? 'flintPulse' : 'manaStone'] = 1
   }
@@ -78,7 +82,13 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
   data.autoSettings = { ...data.autoSettings, radius: boss ? 6 : 14, healHp: 85, pickup: 'gold', blink: true,
     mpFloor: 10, priority: priority.filter(id => data.skills.includes(id)), boss }
   const build = builds[job]
-  for (let i = 0; i < data.level - 1; i++) data.allocated[build[i % build.length]]++
+  if (boss && floor.depth >= 3 && job === 'weaver') {
+    data.allocated = { strength: 0, agility: 0, magic: pointBudget(data.level) - 6, mana: 0, vitality: 6 }
+  } else if (allocation) {
+    data.allocated = { ...allocation }
+  } else {
+    for (let i = 0; i < pointBudget(data.level); i++) data.allocated[build[i % build.length]]++
+  }
   const stats = deriveStats(data)
   data.hp = stats.maxHp
   data.mp = stats.maxMp
@@ -87,7 +97,7 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
   world.input(id, { type: 'autoToggle' })
   let damage = 0, hits = 0
   let kills = 0, won = false, died = false, firstThree = 0
-  let level = data.level
+  let level = data.level, crossedXp = 0
   const firstHit = new Map<string, number>()
   const fights: number[] = []
   const casts = new Set<SkillId>()
@@ -116,13 +126,31 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
     world.clearEvents()
     if (died || won || (scenario === 'deep' && kills >= 3)) break
     const nextLevel = state.players.find(p => p.id === id)!.level
-    while (level < nextLevel) world.input(id, { type: 'allocate', stat: build[(level++ - 1) % build.length] })
+    while (level < nextLevel) {
+      crossedXp += xpNeeded(level++)
+      if (pointBudget(level) > pointBudget(level - 1)) world.input(id, { type: 'allocate', stat: build[(level - 40) % build.length] })
+    }
   }
-  return { damage, hits, kills, seconds: time / 1000, firstThree, fights, won, died, casts: [...casts],
+  return { xp: crossedXp + world.progress(id)!.xp, hp: stats.maxHp, attack: stats.attack, damage, hits, kills, seconds: time / 1000, firstThree, fights, won, died, casts: [...casts],
     potions: 99 - (world.progress(id)!.inventory.fineTonic ?? 0) }
 }
 
-if (process.argv.includes('--floors')) {
+if (process.argv.includes('--growth')) {
+  const seeds = [17, 37, 71, 97, 131]
+  for (const floor of [undefined, ...FLOORS]) {
+    const runs = seeds.map(seed => simulate('keeper', floor ? 'pace' : 'field', seed, undefined, floor))
+    const minutes = runs.reduce((sum, r) => sum + r.seconds / 60, 0)
+    console.log('사냥터', floor?.depth ?? 0, '처치/분', (runs.reduce((sum, r) => sum + r.kills, 0) / minutes).toFixed(1),
+      'EXP/분', (runs.reduce((sum, r) => sum + r.xp, 0) / minutes).toFixed(1))
+  }
+  for (const strength of [10, 6, 2]) {
+    const allocation = { strength, vitality: 12 - strength, magic: 0, mana: 0, agility: 0 }
+    const runs = seeds.map(seed => simulate('keeper', 'boss', seed, undefined, FLOORS[1], allocation))
+    const wins = runs.filter(r => r.won)
+    console.log('기사', allocation, 'HP', runs[0].hp, '공격', runs[0].attack, '승리', wins.length,
+      '평균(초)', (wins.reduce((sum, r) => sum + r.seconds, 0) / wins.length).toFixed(1))
+  }
+} else if (process.argv.includes('--floors')) {
   const seeds = [17, 37, 71, 97, 131, 163, 193, 229, 269, 307, 347, 383, 419, 463, 503, 547, 587, 631, 677, 719]
   for (const floor of FLOORS) {
     for (const job of ['keeper', 'weaver'] as const) {

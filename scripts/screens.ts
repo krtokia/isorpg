@@ -243,7 +243,7 @@ try {
     const stat = job === 'keeper' ? 'strength' : 'magic'
     const before = traveler.state!.self.stats[stat]
     await act(page.getByRole('button', { name: (job === 'keeper' ? '힘' : '마력') + ' 1점 배분' }))
-    await traveler.wait(s => s.self.stats[stat] === before + 1 && s.self.points === 22, '상태창 포인트 배분')
+    await traveler.wait(s => s.self.stats[stat] === before + 1 && s.self.points === 11, '상태창 포인트 배분')
     await page.screenshot({ path: capture('stats') })
     await act(page.getByRole('button', { name: '상태창 닫기' }))
     await act(page.locator('#skills-toggle'))

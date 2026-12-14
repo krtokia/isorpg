@@ -1,6 +1,6 @@
 import type { Floor } from './floors.js'
 import type { MorphId } from './morph.js'
-import type { DerivedStats, Stat } from './stats.js'
+import type { DerivedStats, Stat, Stats } from './stats.js'
 import type { Job, SkillId } from './skills.js'
 import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, GearSlot, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
 import type { MapId, Point } from './map.js'
@@ -36,7 +36,7 @@ export type LobbyMessage =
   | { type: 'register'; id: string; password: string }
   | { type: 'login'; id: string; password: string }
   | { type: 'resume'; token: string }
-  | { type: 'createCharacter'; name: string; job: Job; slot?: number }
+  | { type: 'createCharacter'; name: string; job: Job; allocation: Stats; slot?: number }
   | { type: 'deleteCharacter'; name: string; confirmation: string }
   | { type: 'enter'; name: string }
   | { type: 'leave' | 'logout' }
@@ -104,6 +104,8 @@ export type DropView = Point & Loot & { id: string; pileIndex: number }
 export interface SelfView extends DerivedStats {
   morphRemainingMs: number
   lastMorph: MorphId | null
+  allocated: Stats
+  creationPending: boolean
   points: number
   resetCost: number
   freeReset: boolean
@@ -141,7 +143,7 @@ export type GameEvent =
 export type ServerMessage =
   | { type: 'roster'; account: string; characters: CharacterSummary[]; token?: string }
   | { type: 'signedOut'; text?: string }
-  | { type: 'welcome'; id: string }
+  | { type: 'welcome'; id: string; openStats?: boolean }
   | { type: 'state'; tick: number; map: MapId; online: number; players: PlayerView[]; monsters: MonsterView[];
       drops: DropView[]; self: SelfView; events: GameEvent[]; announcements: string[] }
   | { type: 'chat'; name: string; text: string }

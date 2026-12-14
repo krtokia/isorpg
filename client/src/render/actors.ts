@@ -315,8 +315,8 @@ function drawIconBody(pen: Pen, icon: Icon) {
     oval(pen, '#b36c32', 5, 5, 6.5, 4.5)
     oval(pen, '#edb559', 5, 3, 6.5, 4.5)
     line(pen, '#ffda8c', [[1, 2], [4, 0], [9, 2]], 1.2)
-  } else if (icon === 'finePotion' || icon === 'royalPotion' || icon === 'mana' || icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
-    const liquid = { finePotion: '#df6356', royalPotion: '#ec3967', mana: '#6ca8ce', potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
+  } else if (icon === 'experience' || icon === 'finePotion' || icon === 'royalPotion' || icon === 'mana' || icon === 'potion' || icon === 'wind' || icon === 'spark' || icon === 'gleam') {
+    const liquid = { experience: '#77ded4', finePotion: '#df6356', royalPotion: '#ec3967', mana: '#6ca8ce', potion: '#c57755', wind: '#75b88d', spark: '#d9a659', gleam: '#a39de4' }[icon]
     poly(pen, '#5e352f', [[-4, -9], [4, -9], [4, -4], [8, 1], [7, 9], [4, 12], [-4, 12],
       [-7, 9], [-8, 1], [-4, -4]], '#212c29')
     poly(pen, liquid, [[-6, 1], [0, 3], [6, 1], [7, 5], [5, 10], [-4, 10], [-6, 8]])

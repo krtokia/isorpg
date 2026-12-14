@@ -208,7 +208,7 @@ it('3판의 실제 파일 형식에서 직업과 MP를 보충하고 장비·단�
     }
     await writeFile(join(dir, createHash('sha256').update(name).digest('hex') + '.json'), JSON.stringify(old))
     const migrated = store.read(name)
-    expect(migrated).toMatchObject({ ...old, job: 'keeper', mp: maxMp(13, 'keeper'), skills: [] })
+    expect(migrated).toMatchObject({ ...old, xp: Math.floor(93 * 1038 / 294), job: 'keeper', mp: maxMp(13, 'keeper'), skills: [] })
     store.write({ name, owner: name.toLowerCase(), slot: 0 }, migrated)
     expect(store.read(name)).toEqual(migrated)
   } finally { await rm(dir, { recursive: true, force: true }) }

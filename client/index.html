@@ -99,11 +99,13 @@
         <div class="inventory-header"><div><small id="stat-job"></small><h2 id="stat-title">상태창</h2></div>
           <form method="dialog"><button class="close-button" aria-label="상태창 닫기">×</button></form></div>
         <h3 id="stat-points"></h3>
+        <small id="stat-cap" hidden></small>
         <ul id="stat-list"></ul>
         <dl class="derived">
           <div><dt>공격력</dt><dd></dd></div><div><dt>방어력</dt><dd></dd></div>
           <div><dt>명중</dt><dd></dd></div><div><dt>회피</dt><dd></dd></div>
           <div><dt>공격 속도</dt><dd></dd></div><div><dt>최대 HP / MP</dt><dd></dd></div>
+          <div><dt>레벨당 HP / MP</dt><dd></dd></div><div><dt>경험치</dt><dd></dd></div>
           <div><dt>전투 중 HP / MP 회복 (2초)</dt><dd></dd></div><div><dt>스킬 추가 회복량</dt><dd></dd></div>
         </dl>
         <footer><small id="stat-rule"></small><button type="button" id="stat-reset"></button></footer>
@@ -128,6 +130,7 @@
           <select id="auto-pickup"><option value="all">금화와 아이템</option><option value="gold">금화만</option></select>
           <label class="auto-check"><input id="auto-boss" type="checkbox"> 보스 공격</label>
           <label class="auto-check"><input id="auto-haste" type="checkbox"> 가속 물약 자동 유지</label>
+          <label class="auto-check"><input id="auto-experience" type="checkbox"> 경험치 물약 자동 유지</label>
           <label class="auto-check"><input id="auto-morph" type="checkbox"> 변신 유지 (마지막 모습)</label>
           <label for="auto-first">공격 스킬 1순위</label><select id="auto-first"></select>
           <label for="auto-second">공격 스킬 2순위</label><select id="auto-second"></select>
@@ -179,6 +182,18 @@
           <button type="button" data-job="weaver"><canvas width="64" height="64"></canvas><span><strong>마법사</strong><small>원거리 · 높은 마력<br>마법으로 적을 늦추고 멀리서 공격합니다.</small></span></button>
           <button type="button" id="back-name">캐릭터 선택으로</button>
         </div>
+        <section id="creation" hidden aria-labelledby="creation-name">
+          <header><strong id="creation-name"></strong><span id="creation-remaining" aria-live="polite"></span></header>
+          <p>생성 시 각 능력치는 기본값 포함 18까지</p>
+          <ul id="creation-stats"></ul>
+          <dl class="creation-preview">
+            <div><dt>최대 HP / MP</dt><dd></dd></div><div><dt>레벨당 HP / MP</dt><dd></dd></div>
+            <div><dt>공격 / 방어</dt><dd></dd></div><div><dt>명중 / 회피</dt><dd></dd></div>
+          </dl>
+          <div class="creation-actions"><button type="button" class="secondary" id="creation-back">뒤로</button>
+            <button type="button" class="secondary" id="creation-reset">초기화</button>
+            <button type="button" id="creation-submit">만들기</button></div>
+        </section>
         <dialog id="delete-dialog" class="panel" aria-labelledby="delete-title">
           <h2 id="delete-title">캐릭터 지우기</h2>
           <form id="delete-form" novalidate>

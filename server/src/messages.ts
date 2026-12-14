@@ -1,5 +1,5 @@
 import { isMorph } from '../../shared/src/morph.js'
-import { STAT_NAMES } from '../../shared/src/stats.js'
+import { validCreation, STAT_NAMES } from '../../shared/src/stats.js'
 import type { Stat } from '../../shared/src/stats.js'
 import { isJob, isSkill } from '../../shared/src/skills.js'
 import { isGear, isScroll, SLOT_TYPES, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
@@ -46,8 +46,8 @@ export function parseMessage(text: string): ClientMessage | undefined {
       if (typeof name === 'string') return { type, name }
       break
     case 'createCharacter':
-      if (typeof name === 'string' && isJob(value.job) && (slot === undefined || isInteger(slot))) {
-        return { type, name, job: value.job, slot }
+      if (typeof name === 'string' && isJob(value.job) && validCreation(value.job, value.allocation) && (slot === undefined || isInteger(slot))) {
+        return { type, name, job: value.job, allocation: value.allocation, slot }
       }
       break
     case 'deleteCharacter':

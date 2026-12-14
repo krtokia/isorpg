@@ -1,10 +1,11 @@
-import { PATTERN_NAMES } from '../../shared/src/floors.js'
+import { FIRST_STAT_LEVEL } from '../../shared/src/stats.js'
+import { dungeonFloor, PATTERN_NAMES } from '../../shared/src/floors.js'
 import { StatsUi } from './stats-ui.js'
 import { SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { EntryUi } from './entry-ui.js'
 import Phaser from 'phaser'
-import { isBoss, LEVEL_CAP, monsterName, QUICKBAR_KEYS } from '../../shared/src/content.js'
+import { formatXp, isBoss, LEVEL_CAP, monsterName, QUICKBAR_KEYS } from '../../shared/src/content.js'
 import { areaName, FIELD_MAP, TOWN_NAME } from '../../shared/src/map.js'
 import type { MapId } from '../../shared/src/map.js'
 import type { ClientMessage, LobbyMessage, ServerMessage } from '../../shared/src/protocol.js'
@@ -161,7 +162,8 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   area.textContent = areaName(map, player, self.safe)
   element('map-name').textContent = area.textContent
   area.closest('.place')?.toggleAttribute('data-wild', !self.safe)
-  element('area-type').textContent = self.safe ? '안전지대' : '사냥터'
+  const floor = dungeonFloor(map)
+  element('area-type').textContent = floor ? '사냥터 · 권장 Lv.' + floor.level : self.safe ? '안전지대' : '사냥터'
   element('coordinates').textContent = `${Math.round(player.x)} · ${Math.round(player.y)}`
   element('hud-name').textContent = player.name
   element('level').textContent = String(player.level)
@@ -170,7 +172,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   element('hud-mp').textContent = `MP ${self.mp}/${self.maxMp}`
   meter('mp-meter', self.mp, self.maxMp)
   meter('xp-meter', player.level === LEVEL_CAP ? self.nextXp : self.xp, self.nextXp)
-  if (player.level === LEVEL_CAP) element('xp-meter').title = '최고 레벨'
+  element('xp-meter').title = player.level === LEVEL_CAP ? '최고 레벨' : formatXp(self.xp) + ' / ' + formatXp(self.nextXp)
   items.update(self, player)
   stats.update(self, player)
 
@@ -188,7 +190,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   for (const event of state.events) {
     if (event.kind === 'enhance' && (event.announce || event.target === ownId)) line(event.text)
     if (event.target !== ownId) continue
-    if (event.kind === 'level') line(`레벨 ${player.level}에 도달했습니다. 상태창에서 능력치를 배분하세요.`)
+    if (event.kind === 'level') line(`레벨 ${player.level}에 도달했습니다.` + (player.level >= FIRST_STAT_LEVEL ? ' 상태창에서 능력치를 배분하세요.' : ''))
     if (event.kind === 'respawn') line(`${TOWN_NAME}에서 부활했습니다.`)
     if (event.kind === 'return') line(map === 'field' ? `${TOWN_NAME}으로 귀환했습니다.` : `${areaName(map, player)} 입구에 도착했습니다.`)
     if (event.kind === 'notice') line(event.text)
@@ -243,6 +245,7 @@ function connect(first: LobbyMessage) {
         line('변방 채널에 입장했습니다.', undefined, false)
         entry.hidden = true
         gameInterface.hidden = false
+        if (message.openStats) stats.open()
         break
       case 'state':
         updateState(message)

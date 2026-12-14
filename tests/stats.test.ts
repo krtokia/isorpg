@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { World } from '../server/src/world.js'
 import { parseMessage } from '../server/src/messages.js'
-import { rollLoot } from '../shared/src/content.js'
+import { legacyXpNeeded, xpNeeded, rollLoot } from '../shared/src/content.js'
 import type { ItemId } from '../shared/src/content.js'
 import { MERCHANT } from '../shared/src/map.js'
 import { BASE_STATS, deriveStats, effective, noAllocation, pointsLeft, REGEN_MS } from '../shared/src/stats.js'
@@ -63,16 +63,16 @@ it('서버가 잔여점, 무료 구간, 상인 거리와 비용, 기존 캐릭�
   const spend = (id: string) => world.input(id, { type: 'allocate', stat: 'strength' })
   const reset = (id: string, cost: number) => world.input(id, { type: 'resetStats', cost })
   const atTen = setup(10, 0, true)
-  for (let i = 0; i < 9; i++) spend(atTen)
+  for (let i = 0; i < 12; i++) spend(atTen)
   expect(spend(atTen)).toMatchObject({ text: '남은 포인트가 없습니다.' })
-  expect(world.state(atTen)!.self.stats.strength).toBe(15)
+  expect(world.state(atTen)!.self.stats.strength).toBe(18)
   reset(atTen, 0)
-  expect(world.state(atTen)!.self).toMatchObject({ points: 9, stats: BASE_STATS.keeper, freeReset: true })
+  expect(world.state(atTen)!.self).toMatchObject({ points: 12, stats: BASE_STATS.keeper, freeReset: true })
   const veteran = setup(11, 550, true), poor = setup(11, 549, false)
   expect(reset(veteran, 0)).toMatchObject({ text: '배분한 포인트가 없습니다.' })
   spend(veteran)
   reset(veteran, 0)
-  expect(world.state(veteran)!.self).toMatchObject({ points: 10, freeReset: false, resetCost: 550, gold: 550 })
+  expect(world.state(veteran)!.self).toMatchObject({ points: 12, freeReset: false, resetCost: 550, gold: 550 })
   spend(veteran)
   expect(reset(veteran, 0)).toMatchObject({ text: '재분배 비용을 다시 확인하세요.' })
   expect(reset(veteran, 550)).toMatchObject({ text: '상인에게 다가가 상점을 여세요.' })
@@ -80,10 +80,10 @@ it('서버가 잔여점, 무료 구간, 상인 거리와 비용, 기존 캐릭�
   for (const id of [poor, veteran]) world.input(id, { type: 'shopOpen' })
   world.tick(100)
   expect(reset(poor, 550)).toMatchObject({ text: '금화가 부족합니다.' })
-  expect(world.state(poor)!.self).toMatchObject({ points: 9, gold: 549 })
+  expect(world.state(poor)!.self).toMatchObject({ points: 11, gold: 549 })
   reset(veteran, 550)
   reset(veteran, 550)
-  expect(world.state(veteran)!.self).toMatchObject({ points: 10, gold: 0, stats: BASE_STATS.keeper })
+  expect(world.state(veteran)!.self).toMatchObject({ points: 12, gold: 0, stats: BASE_STATS.keeper })
   for (const stat of ['hp', '__proto__', 'toString', 1]) expect(parseMessage(JSON.stringify({ type: 'allocate', stat }))).toBeUndefined()
   expect(parseMessage('{"type":"resetStats","cost":-1}')).toBeUndefined()
 })
@@ -98,7 +98,7 @@ async function withStore(run: (store: ProgressStore, dir: string, file: string) 
 it('4판 마법사의 스킬·장비·버프·자동 설정을 보존하고 5판 저장을 다시 불러온다', async () => {
   await withStore(async (store, _dir, file) => {
     const data = freshProgress('weaver')
-    const { allocated, freeReset, statNoticePending, ...old } = data
+    const { allocated, freeReset, statNoticePending, creationPending, ...old } = data
     Object.assign(old, { level: 20, xp: 37, gold: 700, hp: 46, mp: 17, map: 'hollow', tile: { x: 9, y: 8 },
       skills: ['spindle', 'ashLens'], quickbar: ['spindle', 'emberTonic', ...Array(8).fill(null)],
       wards: { ashLens: 21000 }, skillCooldowns: { spindle: 1750 }, buffs: { wind: 12000 },
@@ -106,8 +106,8 @@ it('4판 마법사의 스킬·장비·버프·자동 설정을 보존하고 5판
       autoSettings: { ...data.autoSettings, priority: ['spindle'], radius: 11 } })
     await writeFile(file, JSON.stringify(old))
     const restored = store.read('저장손님')
-    expect(restored).toEqual({ ...old, equipped: { ...emptyEquipment(), ...old.equipped }, allocated: noAllocation(), freeReset: true, statNoticePending: true })
-    expect(pointsLeft(restored.level, restored.allocated)).toBe(19)
+    expect(restored).toEqual({ ...old, xp: Math.floor(37 * xpNeeded(20) / legacyXpNeeded(20)), creationPending: true, equipped: { ...emptyEquipment(), ...old.equipped }, allocated: noAllocation(), freeReset: true, statNoticePending: true })
+    expect(pointsLeft(restored.level, restored.allocated)).toBe(12)
     const world = new World()
     const id = world.addPlayer('저장손님', restored)
     expect(world.progress(id)).toEqual(restored)
@@ -147,14 +147,15 @@ if (backupDir) it('실제 저장 사본 두 개의 소지품·착용·강화·�
     const self = world.state(id)!.self
     for (const key of ['level', 'xp', 'gold', 'hp', 'mp', 'job', 'tile', 'map', 'gear', 'equipped', 'nextGearId',
       'quickbar', 'skills', 'wards', 'skillCooldowns', 'buffs', 'autoSettings'] as const) {
-      if ((key === 'autoSettings' || key === 'equipped') && old[key]) expect(saved[key]).toMatchObject(old[key])
+      if (key === 'xp') expect(saved.xp).toBe(Math.floor(old.xp * xpNeeded(old.level) / legacyXpNeeded(old.level)))
+      else if ((key === 'autoSettings' || key === 'equipped') && old[key]) expect(saved[key]).toMatchObject(old[key])
       else if (old[key] !== undefined) expect(saved[key]).toEqual(old[key])
     }
     for (const [item, count] of Object.entries(old.inventory)) {
       expect(self.inventory[item as ItemId]).toBe(count)
     }
     if (old.weapon) expect(saved.gear.find(g => g.id === saved.equipped.weapon)?.item).toBe(old.weapon)
-    expect(self).toMatchObject({ points: old.level - 1, stats: BASE_STATS.keeper, freeReset: true })
+    expect(self).toMatchObject({ points: 12, stats: BASE_STATS.keeper, freeReset: true })
     store.write({ name: '저장손님', owner: '저장손님', slot: 0 }, saved)
     expect(store.read('저장손님')).toEqual(saved)
     levels.push(saved.level)

@@ -25,7 +25,8 @@ export const SPEED_BUFFS = {
   spark: { step: 1, attack: 1.33, duration: 300_000 },
   gleam: { step: 1.15, attack: 1.15, duration: 180_000 },
 } as const
-export type BuffId = keyof typeof SPEED_BUFFS
+export const BUFFS = { ...SPEED_BUFFS, experience: { duration: 600_000 } } as const
+export type BuffId = keyof typeof BUFFS
 export type BuffTimes = Partial<Record<BuffId, number>>
 
 const WAYSTONES = floorTable(FLOORS.map(f => [f.stone, {
@@ -42,6 +43,7 @@ export const ITEMS = {
   pinewind: { kind: 'speed', name: '신속 물약', icon: 'wind', buff: 'wind', buy: 6, sell: 2 },
   flintPulse: { job: 'keeper', kind: 'speed', name: '투지 물약', icon: 'spark', buff: 'spark', buy: 12, sell: 4 },
   moonGleam: { kind: 'speed', name: '질풍 비약', icon: 'gleam', buff: 'gleam', buy: null, sell: 18 },
+  experiencePotion: { kind: 'experience', name: '경험치 물약', icon: 'experience', buff: 'experience', buy: null, sell: 25 },
   manaStone: { kind: 'material', name: '마력석', icon: 'stone', buy: 10, sell: 3 },
   morphScroll: { kind: 'morph', name: '변신 주문서', icon: 'morphScroll', buy: 120, sell: 30 },
   homeSeal: { kind: 'return', name: '귀환석', icon: 'return', buy: 10, sell: 3 },
@@ -74,7 +76,7 @@ export function isScroll(item: ItemId): item is ScrollId {
 export function actionTimes(buffs: BuffTimes, now: number) {
   let stepMs = PLAYER_STEP_MS
   let attackMs = PLAYER_ATTACK_MS
-  for (const buff of Object.keys(SPEED_BUFFS) as BuffId[]) {
+  for (const buff of Object.keys(SPEED_BUFFS) as (keyof typeof SPEED_BUFFS)[]) {
     if ((buffs[buff] ?? 0) <= now) continue
     stepMs /= SPEED_BUFFS[buff].step
     attackMs /= SPEED_BUFFS[buff].attack
@@ -219,8 +221,18 @@ export function monsterStats(kind: MonsterKind, map: MapId) {
 
 export const LEVEL_CAP = 60
 
-export function xpNeeded(level: number): number {
+export function legacyXpNeeded(level: number): number {
   return 30 + (level - 1) * 22 + Math.max(0, level - 37) ** 2 * 8
+}
+
+export function xpNeeded(level: number): number {
+  const n = Math.min(level, 38) - 1
+  return (30 + 24 * n + 5 * n ** 2) * 2 ** Math.max(0, Math.min(level, LEVEL_CAP - 1) - 38)
+}
+
+const compactXp = new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 2 })
+export function formatXp(xp: number) {
+  return compactXp.format(xp)
 }
 
 export function gainXp(level: number, xp: number, amount: number): { level: number; xp: number } {
@@ -240,6 +252,11 @@ export function deathXpLoss(xp: number): number {
 export function rollDamage(power: number, random: () => number, missChance = .12): number {
   if (random() < missChance) return 0
   return Math.max(1, power + Math.floor(random() * 5) - 2)
+}
+
+export function experiencePotionChance(kind: MonsterKind, map: MapId) {
+  const depth = dungeonFloor(map)?.depth ?? 0
+  return isBoss(kind) ? .01 + .008 * depth : .0003 + .0003 * depth
 }
 
 export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = 'field'): Loot[] {
@@ -266,5 +283,6 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
       if (roll < .24) loot.push({ kind: 'item', item: TROPHIES[floor.boss][Math.floor(roll / .08)], amount: 1 })
     }
   }
+  if (random() < experiencePotionChance(kind, map)) loot.push({ kind: 'item', item: 'experiencePotion', amount: 1 })
   return loot
 }

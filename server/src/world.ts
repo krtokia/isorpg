@@ -4,14 +4,14 @@ import { isTrophy } from '../../shared/src/boss-gear.js'
 import { bossAction, resetBoss } from './boss.js'
 import { isMorph, MORPH_DURATION_MS, MORPHS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
-import { basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
+import { canRaiseStat, CREATION_POINTS, spentPoints, basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
 import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
 import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   acceptsGear, BAG_SLOTS, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isDungeonBoss, isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
-  SPEED_BUFFS, xpNeeded,
+  BUFFS, SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
@@ -185,7 +185,7 @@ export class World {
       if (ms > 0) skillCooldowns[skill] = Math.ceil(ms)
     }
     return { morph: player.morph, morphRemainingMs: this.morphRemaining(player), lastMorph: player.lastMorph,
-      allocated: { ...player.allocated }, freeReset: player.freeReset, statNoticePending: player.statNoticePending,
+      allocated: { ...player.allocated }, creationPending: player.creationPending, freeReset: player.freeReset, statNoticePending: player.statNoticePending,
       job: player.job, mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now), skillCooldowns,
       level, xp, gold, inventory: { ...inventory }, gear: gear.map(entry => ({ ...entry })),
       equipped: { ...equipped }, nextGearId, quickbar: [...quickbar], buffs: activeTimes(buffUntil, this.now),
@@ -216,10 +216,12 @@ export class World {
         break
       case 'allocate':
         if (pointsLeft(player.level, player.allocated) <= 0) return notice('남은 포인트가 없습니다.')
+        if (!canRaiseStat(player.job, player.allocated, message.stat)) return notice('생성 배분은 기본값 포함 18까지입니다.')
         player.allocated[message.stat]++
+        player.creationPending = spentPoints(player.allocated) < CREATION_POINTS
         break
       case 'resetStats': {
-        if (pointsLeft(player.level, player.allocated) === player.level - 1) return notice('배분한 포인트가 없습니다.')
+        if (spentPoints(player.allocated) === 0) return notice('배분한 포인트가 없습니다.')
         const cost = resetPrice(player.level, player.freeReset)
         if (cost !== message.cost) return notice('재분배 비용을 다시 확인하세요.')
         if (cost && !this.canTrade(player)) return notice('상인에게 다가가 상점을 여세요.')
@@ -227,6 +229,7 @@ export class World {
         player.gold -= cost
         if (player.level > 10) player.freeReset = false
         player.allocated = noAllocation()
+        player.creationPending = true
         this.clampHealth(player)
         return notice('능력치 포인트를 돌려받았습니다.')
       }
@@ -417,7 +420,7 @@ export class World {
       if (!amount) return
       player.mp += amount
     } else {
-      player.buffUntil[spec.buff] = this.now + SPEED_BUFFS[spec.buff].duration
+      player.buffUntil[spec.buff] = this.now + BUFFS[spec.buff].duration
     }
     consume(player, item)
     if (spec.kind === 'heal') {
@@ -517,7 +520,7 @@ export class World {
             ...position(player, now), id: player.id, name: player.name, job: player.job, morph: player.morph, level: player.level, direction: player.direction,
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
-            hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: !!player.travel || !!player.cast,
+            hasted: Object.keys(activeTimes(player.buffUntil, now)).some(buff => Object.hasOwn(SPEED_BUFFS, buff)), casting: !!player.travel || !!player.cast,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
             helm: head?.slot === 'helm' ? head.icon : null,
             armored: !!armor && ITEMS[armor.item].icon !== 'robe',
@@ -549,6 +552,7 @@ export class World {
       ...area.view, events, announcements,
       self: {
         ...deriveStats(player, this.now), points: pointsLeft(player.level, player.allocated),
+        allocated: { ...player.allocated }, creationPending: player.creationPending,
         resetCost: resetPrice(player.level, player.freeReset), freeReset: player.freeReset,
         xp: player.xp, nextXp: xpNeeded(player.level), gold: player.gold, inventory, bagSlots: bagSlots(player),
         gear: player.gear.map(gear => ({ ...gear })), equipped: { ...player.equipped }, quickbar: [...player.quickbar],
@@ -688,6 +692,7 @@ export class World {
     if (settings.maintainMorph && !player.morph && player.lastMorph && player.inventory.morphScroll) {
       this.transform(player, player.lastMorph)
     }
+    if (settings.experience && (player.buffUntil.experience ?? 0) <= this.now) this.use(player, 'experiencePotion')
     if (settings.haste) {
       for (const item of BUFF_ITEMS) {
         if (item === 'flintPulse' && player.job !== 'keeper') continue
@@ -825,7 +830,7 @@ export class World {
       this.announcements.push({ text: `${player.name} 님이 바위 동굴 ${dungeonFloor(player.map)!.depth}층의 ${monster.spec.name} 처치에 성공했습니다.` })
       resetBoss(monster, area)
     }
-    const progress = gainXp(player.level, player.xp, monster.spec.xp)
+    const progress = gainXp(player.level, player.xp, monster.spec.xp * ((player.buffUntil.experience ?? 0) > this.now ? 2 : 1))
     if (player.level !== progress.level) {
       player.level = progress.level
       const stats = deriveStats(player, this.now)

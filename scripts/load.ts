@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
-import { deriveStats } from '../shared/src/stats.js'
+import { pointBudget, deriveStats } from '../shared/src/stats.js'
 import { floorEntrance, floorPoint, isWalkable, MAPS } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
 import type { Progress } from '../server/src/progress.js'
@@ -77,9 +77,9 @@ async function runBots() {
     const job = index % 4 < 2 ? 'keeper' : 'weaver'
     const attack = job === 'keeper' ? 'splitCoal' : 'spindle'
     const data = freshProgress(job)
-    const primary = Math.floor(level / 2)
+    const primary = Math.floor(pointBudget(level) / 2)
     data.allocated[job === 'keeper' ? 'strength' : 'magic'] = primary
-    data.allocated[job === 'keeper' ? 'vitality' : 'mana'] = level - 1 - primary
+    data.allocated[job === 'keeper' ? 'vitality' : 'mana'] = pointBudget(level) - primary
     const kit: GearId[] = ['basaltMantle', 'sootSaber', 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots',
       'vitalBelt', 'manaNecklace', 'guardEarring', 'agilityRing', 'strengthRing']
     for (const item of kit) {
@@ -91,8 +91,8 @@ async function runBots() {
     const form = index % 3 === 0 ? mapForm(index) : null
     fixtures.set(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
       lastMorph: form, hp: maxHp, mp: maxMp,
-      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold', maintainMorph: !!form },
-      inventory: { royalTonic: 99, pinewind: 2, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
+      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold', maintainMorph: !!form, experience: index % 4 === 0 },
+      inventory: { royalTonic: 99, pinewind: 2, experiencePotion: 1, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
     })
   }
   const worker = fork(import.meta.filename, ['--server', data], { execArgv: ['--import', 'tsx'] })
@@ -101,6 +101,7 @@ async function runBots() {
   let measuring = false
   let states = 0
   const morphed = new Set<string>()
+  const experienceBuffed = new Set<number>()
   let autoStates = 0
   const casts = { splitCoal: 0, spindle: 0 }
   const observedMaps = new Map<number, MapId>()
@@ -126,7 +127,7 @@ async function runBots() {
         if (message.type === 'error' || message.type === 'signedOut') { reject(new Error(message.text)); return }
         if (message.type === 'roster') {
           const fixture = fixtures.get(name)!
-          if (message.characters.length === 0) send({ type: 'createCharacter', name, job: fixture.job })
+          if (message.characters.length === 0) send({ type: 'createCharacter', name, job: fixture.job, allocation: { strength: 3, vitality: 3, agility: 2, magic: 2, mana: 2 } })
           else {
             store.write({ name, owner: name.toLowerCase(), slot: 0 }, fixture)
             send({ type: 'enter', name })
@@ -141,6 +142,7 @@ async function runBots() {
           state = message
           if (!measuring) return
           states++
+          if (message.self.buffs.experience) experienceBuffed.add(index)
           for (const player of message.players) if (player.morph) morphed.add(player.id)
           for (const e of message.events) {
             if (e.kind === 'skill' && e.caster === id && (e.skill === 'splitCoal' || e.skill === 'spindle')) casts[e.skill]++
@@ -184,7 +186,8 @@ async function runBots() {
     if (Object.keys(maps).length !== 11 || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
     if (!casts.spindle || !casts.splitCoal) throw new Error('직업별 스킬 시전 누락')
     if (morphed.size !== 7) throw new Error('변신 봇 수 불일치')
-    console.log(JSON.stringify({ morphed: morphed.size, bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
+    if (experienceBuffed.size !== 5) throw new Error('경험치 물약 자동 유지 봇 수 불일치')
+    console.log(JSON.stringify({ experienceBuffed: experienceBuffed.size, morphed: morphed.size, bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
   } finally {
     for (const timer of timers) clearTimeout(timer)
     for (const socket of sockets) socket.terminate()

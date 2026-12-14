@@ -400,3 +400,22 @@ button.morph-buff { padding: 4px 6px; border-color: #77a991; color: #c4ebd8; }
 .boss-target #target-name { color: #ffe4a4; font-size: 13px; }
 .boss-target progress { width: clamp(64px, 8vw, 110px); height: 7px; }
 .item.trophy strong, #gear-slots .trophy-name { color: #f3ca76; }
+
+.entry-card:has(#creation:not([hidden])) { width: min(410px, 100%); }
+#creation { text-align: left; }
+#creation header, #creation-stats li, .creation-actions { display: flex; align-items: center; gap: 8px; }
+#creation header { justify-content: space-between; color: var(--paper); }
+#creation-remaining { color: var(--gold); font-variant-numeric: tabular-nums; }
+#creation p { margin: 5px 0 12px; }
+#creation-stats { margin: 0; padding: 0; list-style: none; }
+#creation-stats li { border-top: 1px solid var(--line); }
+#creation-stats b { flex: 1; }
+#creation-stats output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+#creation-stats button { width: 44px; height: 44px; justify-content: center; margin: 2px 0; font-size: 18px;
+  background: #383429; border-color: #766447; color: var(--paper); }
+#creation button:disabled { opacity: .4; }
+.creation-preview { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; background: #202820; padding: 12px; }
+.creation-preview dt { color: #c2c2ac; font-size: 12px; }
+.creation-preview dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.creation-actions button { min-height: 44px; justify-content: center; }
+#creation-submit { flex: 1; }

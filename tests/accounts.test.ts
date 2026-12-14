@@ -15,6 +15,8 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+const allocation = { strength: 3, vitality: 3, agility: 2, mana: 2, magic: 2 }
+
 it('정규화한 아이디 하나만 등록하고 짧은 비밀번호도 개별 salt로 검증한다', async () => {
   const accounts = new Accounts(dir)
   const decomposed = '한Ab1'.normalize('NFD')
@@ -76,11 +78,11 @@ it('IP별 최근 1분간 실패 10회를 세고 동시 요청·연결 교체에�
 
 it('네 칸과 전체 이름 중복을 검사하고 정확한 이름을 확인한 저장만 보관한다', () => {
   const store = new ProgressStore(dir)
-  store.create('여행자', 'Cedar', 'keeper', 3)
-  expect(() => store.create('여행자', '동일칸', 'keeper', 3)).toThrow('빈 캐릭터 칸')
-  for (const name of ['마법사', '귤나무', '사과나무']) store.create('여행자', name, 'keeper')
-  expect(() => store.create('여행자', '다섯째', 'weaver')).toThrow('가득')
-  expect(() => store.create('손님', 'cedar', 'keeper')).toThrow('이름')
+  store.create('여행자', 'Cedar', 'keeper', allocation, 3)
+  expect(() => store.create('여행자', '동일칸', 'keeper', allocation, 3)).toThrow('빈 캐릭터 칸')
+  for (const name of ['마법사', '귤나무', '사과나무']) store.create('여행자', name, 'keeper', allocation)
+  expect(() => store.create('여행자', '다섯째', 'weaver', allocation)).toThrow('가득')
+  expect(() => store.create('손님', 'cedar', 'keeper', allocation)).toThrow('이름')
   expect(() => store.owned('손님', 'Cedar')).toThrow('이 계정')
   expect(() => store.remove('손님', 'Cedar', 'Cedar')).toThrow('이 계정')
   expect(() => store.remove('여행자', 'cedar', 'cedar')).toThrow('그대로')
@@ -90,7 +92,7 @@ it('네 칸과 전체 이름 중복을 검사하고 정확한 이름을 확인�
   store.remove('여행자', 'cedar', 'Cedar')
   const archived = JSON.parse(readFileSync(join(dir, 'deleted', digest('cedar') + '.json'), 'utf8'))
   expect(archived).toMatchObject({ name: 'Cedar', owner: '여행자' })
-  store.create('손님', 'Cedar', 'weaver')
+  store.create('손님', 'Cedar', 'weaver', allocation)
   store.remove('손님', 'Cedar', 'Cedar')
   expect(readdirSync(join(dir, 'deleted'))).toHaveLength(2)
   expect(parseMessage('{"type":"join","name":"Cedar"}')).toBeUndefined()
@@ -100,7 +102,7 @@ it('네 칸과 전체 이름 중복을 검사하고 정확한 이름을 확인�
 it('계정 관리 명령이 캐릭터 수·마지막 접속을 표시하고 비밀번호를 재설정한다', async () => {
   const accounts = new Accounts(dir)
   const { token } = await accounts.register('관리시험', 'a')
-  new ProgressStore(dir).create('관리시험', '관리기사', 'keeper')
+  new ProgressStore(dir).create('관리시험', '관리기사', 'keeper', allocation)
   const command = (args: string[], input?: string) => spawnSync('npm', ['run', '--silent', 'account', '--', ...args], {
     input, encoding: 'utf8', env: { ...process.env, DATA_DIR: dir, npm_config_cache: resolve('.npm-cache') },
   })
@@ -114,8 +116,8 @@ it('계정 관리 명령이 캐릭터 수·마지막 접속을 표시하고 비�
 
 it("새 캐릭터는 직업별 가장 낮은 무기·방어구를 입고 시작한다", () => {
   const store = new ProgressStore(dir)
-  store.create("주인", "새기사", "keeper")
-  store.create("주인", "새법사", "weaver")
+  store.create("주인", "새기사", "keeper", allocation)
+  store.create("주인", "새법사", "weaver", allocation)
   const worn = (name: string) => {
     const p = store.read(name, "주인")
     return [p.equipped.weapon, p.equipped.armor].map(id => p.gear.find(g => g.id === id)?.item)

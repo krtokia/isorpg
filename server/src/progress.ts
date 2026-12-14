@@ -7,9 +7,9 @@ import { CHARACTER_LIMIT, cleanName } from '../../shared/src/protocol.js'
 import type { CharacterSummary } from '../../shared/src/protocol.js'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { acceptsGear, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, LEVEL_CAP, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
+import { acceptsGear, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, LEVEL_CAP, QUICKBAR_SIZE, BUFFS, xpNeeded, legacyXpNeeded } from '../../shared/src/content.js'
 import type { Stats } from '../../shared/src/stats.js'
-import { deriveStats, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '../../shared/src/stats.js'
+import { CREATION_POINTS, deriveStats, spentPoints, starterEquipment, validCreation, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '../../shared/src/stats.js'
 import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
 import { DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
 import type { AutoSettings } from '../../shared/src/auto.js'
@@ -21,6 +21,7 @@ export interface Progress {
   morphRemainingMs: number
   lastMorph: MorphId | null
   allocated: Stats
+  creationPending: boolean
   freeReset: boolean
   statNoticePending: boolean
   job: Job
@@ -46,7 +47,7 @@ export interface Progress {
 export function freshProgress(job: Job = 'keeper'): Progress {
   return {
     morph: null, morphRemainingMs: 0, lastMorph: null,
-    allocated: noAllocation(), freeReset: false, statNoticePending: false,
+    allocated: noAllocation(), creationPending: true, freeReset: false, statNoticePending: false,
     job, mp: maxMp(1, job), skills: [], wards: {}, skillCooldowns: {},
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
     equipped: emptyEquipment(), nextGearId: 1,
@@ -55,20 +56,11 @@ export function freshProgress(job: Job = 'keeper'): Progress {
   }
 }
 
-// 새 캐릭터 기본 장비: 직업별로 상점에서 파는 가장 낮은 무기·방어구를 입힌 채 시작한다.
-export const STARTER_GEAR = {
-  keeper: { weapon: 'bronzeSplinter', armor: 'pineVest' },
-  weaver: { weapon: 'woodStaff', armor: 'robe' },
-} as const satisfies Record<Job, Record<'weapon' | 'armor', keyof typeof ITEMS>>
-
-export function starterProgress(job: Job): Progress {
-  const progress = freshProgress(job)
-  const kit = STARTER_GEAR[job]
-  progress.gear = [{ id: 1, item: kit.weapon, level: 0 }, { id: 2, item: kit.armor, level: 0 }]
-  progress.equipped.weapon = 1
-  progress.equipped.armor = 2
-  progress.nextGearId = 3
-  return progress
+export function starterProgress(job: Job, allocated = noAllocation()): Progress {
+  const progress = { ...freshProgress(job), ...starterEquipment(job), allocated: { ...allocated }, nextGearId: 3,
+    creationPending: spentPoints(allocated) < CREATION_POINTS }
+  const { maxHp, maxMp } = deriveStats(progress)
+  return { ...progress, hp: maxHp, mp: maxMp }
 }
 
 function count(value: unknown): number {
@@ -185,12 +177,13 @@ export class ProgressStore {
     return requested
   }
 
-  create(owner: string, input: string, job: Job, slot?: number) {
+  create(owner: string, input: string, job: Job, allocation: Stats, slot?: number) {
     const name = cleanName(input)
     if (!name) throw new AccountError('이름은 한글·영문·숫자 2~12자로 입력하세요.')
     if (existsSync(this.file(name))) throw new AccountError('이미 사용 중인 캐릭터 이름입니다.')
+    if (!validCreation(job, allocation)) throw new AccountError('생성 보너스를 상한 안에서 모두 배분하세요.')
     const character = { name, owner, slot: this.freeSlot(owner, slot) }
-    this.write(character, starterProgress(job))
+    this.write(character, starterProgress(job, allocation))
     this.index(character)
   }
 
@@ -226,14 +219,14 @@ export class ProgressStore {
       return typeof item === 'string' && Object.hasOwn(ITEMS, item) && !isGear(item) ? item : null
     }) : freshProgress().quickbar
     const buffs: BuffTimes = {}
-    for (const buff of Object.keys(SPEED_BUFFS) as BuffId[]) {
-      const ms = Math.min(count(data.buffs?.[buff]), SPEED_BUFFS[buff].duration)
+    for (const buff of Object.keys(BUFFS) as BuffId[]) {
+      const ms = Math.min(count(data.buffs?.[buff]), BUFFS[buff].duration)
       if (ms) buffs[buff] = ms
     }
     const savedMap = isMapId(data.map) ? data.map : FIELD_MAP
     const tile = (data.map === undefined || isMapId(data.map)) && data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y)
       && isWalkable(data.tile, savedMap) ? data.tile : undefined
-    const legacy = data.allocated === undefined
+    const legacy = data.creationPending === undefined
     const allocated = noAllocation()
     if (!legacy) {
       for (const key of STAT_KEYS) allocated[key] = count(data.allocated?.[key])
@@ -245,12 +238,19 @@ export class ProgressStore {
     const morph = remaining ? eligible(data.morph) : null
     const bag = restoreBag(data)
     const limits = deriveStats({ job, level, allocated, ...bag })
+    let xp = count(data.xp)
+    if (legacy) {
+      const oldTarget = legacyXpNeeded(level)
+      xp = Math.floor(Math.min(xp, oldTarget - 1) * xpNeeded(level) / oldTarget)
+    }
     return {
       morph, morphRemainingMs: morph ? remaining : 0, lastMorph: eligible(data.lastMorph),
-      allocated, freeReset: legacy || data.freeReset === true, statNoticePending: legacy || data.statNoticePending === true,
+      allocated, creationPending: spentPoints(allocated) < CREATION_POINTS,
+      freeReset: data.allocated === undefined || data.freeReset === true,
+      statNoticePending: legacy || data.statNoticePending === true,
       level, job, skills, wards, skillCooldowns,
       mp: Math.min(data.mp === undefined ? limits.maxMp : count(data.mp), limits.maxMp),
-      xp: level === LEVEL_CAP ? 0 : Math.min(count(data.xp), xpNeeded(level) - 1),
+      xp: level === LEVEL_CAP ? 0 : Math.min(xp, xpNeeded(level) - 1),
       gold: count(data.gold),
       ...bag,
       quickbar,

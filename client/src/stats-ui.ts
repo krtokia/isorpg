@@ -1,4 +1,5 @@
-import { STAT_KEYS, STAT_NAMES } from '../../shared/src/stats.js'
+import { canRaiseStat, CREATION_CAP, CREATION_POINTS, levelGrowth, spentPoints, STAT_KEYS, STAT_NAMES } from '../../shared/src/stats.js'
+import { formatXp, LEVEL_CAP } from '../../shared/src/content.js'
 import { JOBS } from '../../shared/src/skills.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
 
@@ -44,17 +45,25 @@ export class StatsUi {
     this.toggle.title = '상태창 · 남은 포인트 ' + self.points
     if (!this.dialog.open) return
     document.querySelector('#stat-job')!.textContent = JOBS[player.job].name + ' · 레벨 ' + player.level
-    document.querySelector('#stat-points')!.textContent = '남은 포인트 ' + self.points
+    const creationLeft = CREATION_POINTS - spentPoints(self.allocated)
+    document.querySelector('#stat-points')!.textContent = self.creationPending
+      ? `생성 보너스 ${creationLeft}점 · 성장 점수 ${self.points - creationLeft}점`
+      : '남은 포인트 ' + self.points
+    const hint = document.querySelector<HTMLElement>('#stat-cap')!
+    hint.hidden = !self.creationPending
+    hint.textContent = `생성 보너스를 먼저 배분하세요. 장비를 제외한 각 능력치는 ${CREATION_CAP}까지입니다.`
     for (const { stat, value, add } of this.statRows) {
       value.textContent = String(self.stats[stat])
-      add.disabled = !self.points
+      add.disabled = !self.points || !canRaiseStat(player.job, self.allocated, stat)
     }
     const values = [self.attack, self.defense, (self.hit * 100).toFixed(1) + '%', (self.evade * 100).toFixed(1) + '%',
       (self.attackMs / 1000).toFixed(2) + '초/회', self.maxHp + ' / ' + self.maxMp,
+      '+' + levelGrowth(player.job, 'hp', self.stats.vitality) + ' / +' + levelGrowth(player.job, 'mp', self.stats.mana),
+      player.level === LEVEL_CAP ? '최고 레벨' : formatXp(self.xp) + ' / ' + formatXp(self.nextXp),
       '+' + self.hpRegen + ' / +' + self.mpRegen, '+' + self.healBonus]
     this.dialog.querySelectorAll('dd').forEach((cell, i) => { cell.textContent = String(values[i]) })
     const cost = self.resetCost
-    this.reset.disabled = self.points === player.level - 1 || (cost > 0 && (!self.shop || self.gold < cost))
+    this.reset.disabled = spentPoints(self.allocated) === 0 || (cost > 0 && (!self.shop || self.gold < cost))
     this.reset.textContent = cost ? '재분배 · ' + cost + ' 금화' : '무료 재분배'
     document.querySelector('#stat-rule')!.textContent = cost ? '상점에서 재분배할 수 있습니다. 보유 ' + self.gold + ' 금화'
       : self.freeReset && player.level > 10 ? '기존 캐릭터 무료 재분배 1회' : '레벨 10까지 무료'

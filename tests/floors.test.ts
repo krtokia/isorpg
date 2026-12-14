@@ -151,15 +151,15 @@ it('예고 원에서 걸어나온 플레이어는 내려치기 피해를 피한�
   expect(moved && landed).toBe(true)
 })
 
-it('최고 레벨까지 성장하고 59점에서 멈추며 9판 저장과 모르는 맵을 읽는다', async () => {
+it('최고 레벨까지 성장하고 총 33점에서 멈추며 9판 저장과 모르는 맵을 읽는다', async () => {
   const original = freshProgress('weaver')
   for (let level = 1; level < LEVEL_CAP; level++) {
     expect(gainXp(level, xpNeeded(level)-1, 1)).toEqual({ level: level+1, xp: 0 })
     expect(deriveStats({ ...original, level: level+1 }).maxHp).toBeGreaterThan(deriveStats({ ...original, level }).maxHp)
   }
-  expect(gainXp(59, 100, 1e8)).toEqual({ level: 60, xp: 0 })
+  expect(gainXp(59, 100, xpNeeded(59))).toEqual({ level: 60, xp: 0 })
   expect(gainXp(60, 0, 12345)).toEqual({ level: 60, xp: 0 })
-  expect(pointsLeft(60, original.allocated)).toBe(59)
+  expect(pointsLeft(60, original.allocated)).toBe(33)
   const world = new World()
   const id = world.addPlayer('최고렙', { ...original, level: LEVEL_CAP })
   for (let i = 1; i < LEVEL_CAP; i++) world.input(id, { type: 'allocate', stat: 'magic' })

@@ -127,11 +127,12 @@ export class Traveler {
   }
 
   async attack(monster: MonsterView) {
+    const before = this.state!.tick
     await this.click(monster, monster.kind)
-    await this.page.locator('#target').waitFor({ timeout: 3000 })
-    await this.wait(state => state.events.some(event =>
-      event.kind === 'hit' && event.attacker === this.id && event.target === monster.id && event.damage > 0,
-    ), '클릭 공격의 데미지')
+    // A lethal first hit can clear the target HUD in the same snapshot.
+    await this.wait(() => this.samples.some(({ state }) => state.tick > before && state.events.some(event =>
+      event.kind === 'hit' && event.attacker === this.id && event.target === monster.id && event.damage > 0)),
+    '클릭 공격의 데미지')
   }
 
   async loot(drop: DropView) {

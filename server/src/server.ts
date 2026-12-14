@@ -130,8 +130,8 @@ export async function startServer(options: ServerOptions) {
     }
     const next = { ...character, socket, id: world.addPlayer(name, progress) }
     sessions.set(key, next)
-    send(socket, { type: 'welcome', id: next.id })
-    if (showNotice) send(socket, { type: 'notice', text: '능력치가 생겼습니다. 상태창에서 포인트를 배분하세요. 첫 재분배는 무료입니다.' })
+    send(socket, { type: 'welcome', id: next.id, openStats: showNotice })
+    if (progress.creationPending) send(socket, { type: 'notice', text: '상태창에서 생성 보너스를 배분하세요. 각 능력치는 기본값 포함 18까지 올릴 수 있습니다.' })
     return next
   }
 
@@ -198,7 +198,7 @@ export async function startServer(options: ServerOptions) {
               if (player) { save(player); removePlayer(player) }
             } else {
               if (player) throw new AccountError('먼저 캐릭터 선택으로 돌아가세요.')
-              if (message.type === 'createCharacter') store.create(owner, message.name, message.job, message.slot)
+              if (message.type === 'createCharacter') store.create(owner, message.name, message.job, message.allocation, message.slot)
               if (message.type === 'deleteCharacter') {
                 const { name } = store.owned(owner, message.name)
                 if (sessions.has(name.toLowerCase())) throw new AccountError('접속 중인 캐릭터입니다.')

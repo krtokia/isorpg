@@ -1,4 +1,4 @@
-import { actionTimes, gearSpec, gearPower, wornSlot } from './content.js'
+import { actionTimes, emptyEquipment, LEVEL_CAP, gearSpec, gearPower, wornSlot } from './content.js'
 import type { BuffTimes, Equipment, Gear } from './content.js'
 import { MIN_ATTACK_MS, MIN_STEP_MS, MORPHS } from './morph.js'
 import type { MorphId } from './morph.js'
@@ -15,8 +15,24 @@ export const BASE_STATS: Record<Job, Stats> = {
 }
 export const REGEN_MS = 2000
 export const noAllocation = (): Stats => ({ strength: 0, agility: 0, vitality: 0, magic: 0, mana: 0 })
+export const CREATION_POINTS = 12
+export const CREATION_CAP = 18
+export const FIRST_STAT_LEVEL = 40
+export const spentPoints = (allocated: Stats) => STAT_KEYS.reduce((sum, key) => sum + allocated[key], 0)
+export function pointBudget(level: number) {
+  return CREATION_POINTS + Math.max(0, Math.min(LEVEL_CAP, level) - FIRST_STAT_LEVEL + 1)
+}
 export function pointsLeft(level: number, allocated: Stats) {
-  return level - 1 - STAT_KEYS.reduce((sum, key) => sum + allocated[key], 0)
+  return pointBudget(level) - spentPoints(allocated)
+}
+export function canRaiseStat(job: Job, allocated: Stats, stat: Stat) {
+  return spentPoints(allocated) >= CREATION_POINTS || BASE_STATS[job][stat] + allocated[stat] < CREATION_CAP
+}
+export function validCreation(job: Job, value: unknown): value is Stats {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== STAT_KEYS.length) return false
+  const stats = value as Stats
+  return STAT_KEYS.every(key => Object.hasOwn(stats, key) && Number.isSafeInteger(stats[key]) && stats[key] >= 0
+    && BASE_STATS[job][key] + stats[key] <= CREATION_CAP) && spentPoints(stats) === CREATION_POINTS
 }
 export function resetPrice(level: number, freeReset: boolean) {
   return level <= 10 || freeReset ? 0 : 50 * level
@@ -25,12 +41,27 @@ export function effective(raw: number) {
   return Math.min(raw, 15) + Math.min(Math.max(0, raw - 15), 15) / 2 + Math.max(0, raw - 30) / 4
 }
 
-const growth = { keeper: { hp: 9, mp: 3, defense: .9 }, weaver: { hp: 6, mp: 6, defense: .35 } }
+const growth = { keeper: { hp: 7, mp: 2, defense: .9 }, weaver: { hp: 5, mp: 4, defense: .35 } }
+export function levelGrowth(job: Job, resource: 'hp' | 'mp', stat: number) {
+  return growth[job][resource] + Math.floor(effective(stat) / 3)
+}
 export function maxHp(level: number, job: Job = 'keeper', vitality = BASE_STATS[job].vitality) {
-  return Math.floor((job === 'keeper' ? 20 : 22) + 4 * effective(vitality) + (level - 1) * growth[job].hp)
+  return Math.floor((job === 'keeper' ? 20 : 22) + 4 * effective(vitality) + (level - 1) * levelGrowth(job, 'hp', vitality))
 }
 export function maxMp(level: number, job: Job, mana = BASE_STATS[job].mana) {
-  return Math.floor((job === 'keeper' ? 16 : 22) + 4 * effective(mana) + (level - 1) * growth[job].mp)
+  return Math.floor((job === 'keeper' ? 16 : 22) + 4 * effective(mana) + (level - 1) * levelGrowth(job, 'mp', mana))
+}
+
+// 새 캐릭터 기본 장비: 직업별로 상점에서 파는 가장 낮은 무기·방어구를 입힌 채 시작한다.
+export const STARTER_GEAR = {
+  keeper: { weapon: 'bronzeSplinter', armor: 'pineVest' },
+  weaver: { weapon: 'woodStaff', armor: 'robe' },
+} as const satisfies Record<Job, Record<'weapon' | 'armor', Gear['item']>>
+
+export function starterEquipment(job: Job) {
+  const kit = STARTER_GEAR[job]
+  const gear: Gear[] = [{ id: 1, item: kit.weapon, level: 0 }, { id: 2, item: kit.armor, level: 0 }]
+  return { gear, equipped: { ...emptyEquipment(), weapon: 1, armor: 2 } }
 }
 
 interface Character {

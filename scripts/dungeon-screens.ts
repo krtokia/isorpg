@@ -26,7 +26,8 @@ try {
     const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       isMobile: mobile, hasTouch: mobile })
     page.on('pageerror', e => errors.push(e))
-    const data = starterProgress(mobile ? 'weaver' : 'keeper')
+    const data = starterProgress(mobile ? 'weaver' : 'keeper',
+      { strength: mobile ? 0 : 2, agility: 0, vitality: 10, magic: mobile ? 2 : 0, mana: 0 })
     data.level = f.level
     data.map = f.map
     data.tile = floorPoint(f, 33, 33)

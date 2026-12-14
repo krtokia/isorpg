@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   actionTimes, BAG_SLOTS, enhancementChance, ITEMS, PLAYER_ATTACK_MS, PLAYER_STEP_MS, POTION_COOLDOWN_MS,
-  RETURN_CAST_MS, SPEED_BUFFS, STACK_LIMIT,
+  RETURN_CAST_MS, BUFFS, STACK_LIMIT,
 } from '../shared/src/content.js'
 import type { BuffId, BuffTimes, Gear } from '../shared/src/content.js'
 import { MERCHANT, SPAWN } from '../shared/src/map.js'
@@ -45,21 +45,21 @@ describe('가속과 퀵바', () => {
   })
 
   it.each([
-    ['pinewind', 'wind'], ['flintPulse', 'spark'], ['moonGleam', 'gleam'],
+    ['pinewind', 'wind'], ['flintPulse', 'spark'], ['moonGleam', 'gleam'], ['experiencePotion', 'experience'],
   ] as const)('%s 재사용은 해당 단계 시간만 갱신하고 빈 퀵바 배치를 보존한다', (item, buff: BuffId) => {
     const world = new World(() => .5)
     const player = world.addPlayer('솔잎길손', { ...freshProgress(), inventory: { [item]: 2 }, buffs: { spark: 120_000 } })
     world.input(player, { type: 'quickBind', slot: 9, item })
     world.input(player, { type: 'quickUse', slot: 9 })
     world.input(player, { type: 'quickUse', slot: 9 })
-    expect(world.state(player)!.self).toMatchObject({ inventory: { [item]: 1 }, buffs: { [buff]: SPEED_BUFFS[buff].duration },
+    expect(world.state(player)!.self).toMatchObject({ inventory: { [item]: 1 }, buffs: { [buff]: BUFFS[buff].duration },
       cooldowns: { [item]: POTION_COOLDOWN_MS } })
     world.tick(2_000)
     world.input(player, { type: 'quickUse', slot: 9 })
     const saved = world.progress(player)!
     expect(saved.inventory[item]).toBeUndefined()
     expect(saved.quickbar[9]).toBe(item)
-    expect(saved.buffs[buff]).toBe(SPEED_BUFFS[buff].duration)
+    expect(saved.buffs[buff]).toBe(BUFFS[buff].duration)
     if (buff !== 'spark') expect(saved.buffs.spark).toBe(118_000)
     expect(actionTimes(saved.buffs, 0)).toEqual(actionTimes({ ...saved.buffs, [buff]: 1 }, 0))
     world.tick(2_100)

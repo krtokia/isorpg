@@ -1,3 +1,4 @@
+import { dungeonFloor } from '../../shared/src/floors.js'
 import { isTrophy } from '../../shared/src/boss-gear.js'
 import { MORPHS, MORPH_IDS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
@@ -51,9 +52,10 @@ function description(item: ConsumableId): string {
     case 'morph': return '모습을 골라 30분간 변신'
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
-    case 'waystone': return `바위 동굴 ${spec.name.split(' ')[0]} 입구 · 시전 0.8초`
+    case 'waystone': return `바위 동굴 ${spec.name.split(' ')[0]} 입구 · 권장 레벨 ${dungeonFloor(spec.destination)!.level} · 시전 0.8초`
     case 'return': return '변방 마을로 귀환'
     case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '방어구 5종 강화'
+    case 'experience': return '10분간 몬스터 처치 경험치 ×2 · 다시 사용하면 10분으로 갱신'
     case 'speed': {
       const buff = SPEED_BUFFS[spec.buff]
       const stage = spec.buff === 'wind' ? '1단' : spec.buff === 'spark' ? '2단' : '2.5단'
@@ -174,7 +176,7 @@ export class ItemsUi {
     element('quickbar').append(control)
     return { control, picture, count, cooldown, item: undefined as Binding | null | undefined }
   })
-  private buffBadges = ([...BUFF_ITEMS, 'kilnHide', 'ashLens'] as const).map(item => {
+  private buffBadges = ([...BUFF_ITEMS, 'experiencePotion', 'kilnHide', 'ashLens'] as const).map(item => {
     const skill = isSkill(item) ? item : undefined
     const buff = isSkill(item) ? undefined : ITEMS[item].buff
     const badge = document.createElement('div')
@@ -259,7 +261,7 @@ export class ItemsUi {
       hasBuff ||= remaining > 0
       badge.hidden = remaining <= 0
       badge.classList.toggle('expiring', remaining > 0 && remaining <= BUFF_WARNING_MS)
-      time.textContent = timeLabel(remaining)
+      time.textContent = (buff === 'experience' ? 'EXP ×2 · ' : '') + timeLabel(remaining)
       const mageHaste = buff === 'spark' && player.job === 'weaver'
       const label = mageHaste ? SKILLS.haste.name : name
       if (badge.title !== label) {

@@ -45,7 +45,7 @@ describe('3판 드랍과 가방', () => {
             goldCount++
           } else {
             // Track the original loot pool independently of floor stones and boss trophies.
-            if (!entry.item.startsWith('waystone') && !isTrophy(entry.item)) itemCount++
+            if (!entry.item.startsWith('waystone') && !isTrophy(entry.item) && entry.item !== 'experiencePotion') itemCount++
             if (entry.item === 'moonGleam' || entry.item === 'bladeScript' || entry.item === 'coatScript') rare++
           }
         }

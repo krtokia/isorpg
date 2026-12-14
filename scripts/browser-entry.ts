@@ -16,6 +16,11 @@ export async function createBrowserCharacter(page: Page, name: string, job: Job,
   await page.locator('#name-input').fill(name)
   if (capture) await page.screenshot({ path: capture })
   await page.locator('[data-job="' + job + '"]').click()
+  for (const stat of job === 'keeper' ? ['힘', '체력'] : ['마력', '마나']) {
+    const button = page.getByRole('button', { name: stat + ' 올리기', exact: true })
+    for (let i = 0; i < 6; i++) await button.click()
+  }
+  await page.locator('#creation-submit').click()
   await page.locator('#character-slots').getByText(name, { exact: true }).waitFor()
 }
 

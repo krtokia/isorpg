@@ -24,6 +24,7 @@ export class AutoUi {
   }
   private pickup = document.querySelector<HTMLSelectElement>('#auto-pickup')!
   private boss = input('auto-boss')
+  private experience = input('auto-experience')
   private haste = input('auto-haste')
   private skills: SkillId[] = []
   private lastMorph: SelfView['lastMorph'] = null
@@ -39,6 +40,7 @@ export class AutoUi {
       for (const [key, field] of this.numericFields()) field.valueAsNumber = this.settings[key]
       this.pickup.value = this.settings.pickup
       this.boss.checked = this.settings.boss
+      this.experience.checked = this.settings.experience
       this.haste.checked = this.settings.haste
       this.morph.checked = this.settings.maintainMorph
       this.morph.parentElement!.title = this.lastMorph ? MORPHS[this.lastMorph].name : '가방에서 첫 모습을 고르세요.'
@@ -65,7 +67,7 @@ export class AutoUi {
         priority: [...new Set(this.priority.map(field => field.value).filter(isSkill))],
         maintainMorph: this.morph.checked, maintainWard: this.ward.checked, blink: this.blink.checked,
         mpFloor: this.numbers.mpFloor.valueAsNumber, skillHealHp: this.numbers.skillHealHp.valueAsNumber,
-        pickup: this.pickup.value, boss: this.boss.checked, haste: this.haste.checked,
+        pickup: this.pickup.value, boss: this.boss.checked, haste: this.haste.checked, experience: this.experience.checked,
       })
       if (!settings) return
       this.send({ type: 'autoSettings', settings })
