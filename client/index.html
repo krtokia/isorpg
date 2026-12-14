@@ -2,7 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#151a17">
     <title>잔불의 변방</title>
   </head>
@@ -10,33 +10,36 @@
     <main id="game" aria-label="쿼터뷰 타일맵"></main>
     <div id="interface" class="interface" hidden>
       <header class="topbar">
-        <div class="wordmark">
-          <span class="crest" aria-hidden="true"><i></i></span>
-          <div><span class="wordmark-en">EMBER MARCH</span><strong>잔불의 변방</strong></div>
-        </div>
         <div class="place">
           <span class="place-dot" aria-hidden="true"></span>
           <div><strong id="area-name">변방 마을</strong><small id="area-type">안전지대</small></div>
         </div>
         <div class="top-actions">
-          <span class="online"><i></i><span id="online-count">1명 접속</span></span>
           <button class="tool-button" id="skills-toggle" type="button" aria-haspopup="dialog">스킬 <kbd>K</kbd></button>
           <button class="tool-button" id="inventory-toggle" type="button" aria-label="가방" aria-controls="inventory" aria-expanded="false">
             <span class="bag-icon" aria-hidden="true"></span> <span>가방</span><kbd>I</kbd>
           </button>
+          <button class="tool-button" id="auto-toggle" type="button" aria-label="자동사냥" aria-pressed="false" aria-keyshortcuts="A"><i aria-hidden="true"></i>자동사냥 <kbd>A</kbd></button>
+          <button class="tool-button" id="auto-options" type="button" aria-label="자동 설정" title="자동 설정" aria-haspopup="dialog">⚙</button>
         </div>
       </header>
 
-      <div id="target" class="target" hidden>
-        <div><strong id="target-name"></strong><small id="target-kind"></small></div>
-        <progress id="target-hp" aria-label="대상 생명력"></progress>
-      </div>
-
-      <aside class="navigation" aria-label="지역 지도">
-        <div class="map-heading"><span id="map-name">변방 지도</span><span>N</span></div>
-        <canvas id="minimap" width="144" height="112" aria-label="현재 위치가 표시된 지도"></canvas>
-        <div class="map-footer"><span id="coordinates"></span><span class="map-legend"><i></i> 내 위치</span></div>
+      <aside class="combat-info" aria-label="전투 정보">
+        <span id="auto-action" role="status"></span>
+        <div id="target" class="target" hidden>
+          <strong id="target-name"></strong><small id="target-kind"></small>
+          <progress id="target-hp" aria-label="대상 생명력"></progress>
+        </div>
+        <div id="buffs" class="buffs" aria-label="지속 효과" hidden></div>
       </aside>
+
+      <button type="button" id="map-toggle" class="navigation" aria-label="지도 접기" aria-expanded="true" aria-controls="map-detail">
+        <span class="map-heading"><span class="map-caption">지도</span><span id="map-name"></span><span aria-hidden="true" class="map-chevron"></span></span>
+        <span id="map-detail">
+          <canvas id="minimap" width="144" height="112" aria-label="현재 위치가 표시된 지도"></canvas>
+          <span class="map-footer"><span id="coordinates"></span><span class="map-legend"><i></i> 내 위치</span></span>
+        </span>
+      </button>
 
       <section id="inventory" class="inventory panel" aria-label="가방" hidden>
         <div class="inventory-header">
@@ -67,8 +70,8 @@
         <ul id="shop-list" class="item-list"></ul>
       </section>
 
-      <section class="chat panel" aria-label="채팅">
-        <div class="chat-heading"><i></i> 변방 채널</div>
+      <section id="chat" class="chat panel" aria-label="채팅" hidden>
+        <div class="chat-heading">변방 채널</div>
         <div id="chat-lines" class="chat-lines" aria-live="polite"></div>
         <form id="chat-form" class="chat-form">
           <input id="chat-input" aria-label="채팅 메시지" maxlength="120" autocomplete="off" placeholder="메시지 입력">
@@ -76,23 +79,21 @@
         </form>
       </section>
 
+      <div id="system-toast" role="status" hidden></div>
       <section class="status panel" aria-label="내 캐릭터 상태">
-        <button class="level" id="stat-toggle" aria-label="상태창" aria-haspopup="dialog"><small>상태창</small><strong id="level">1</strong></button>
-        <div class="meters">
-          <div class="player-line"><strong id="hud-name"></strong><span id="hud-hp"></span></div>
-          <progress id="hp-meter" aria-label="생명력"></progress>
-          <div class="mp-line"><span id="hud-mp"></span><progress id="mp-meter" aria-label="현재 MP"></progress></div>
-          <div class="xp-line"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
-        </div>
-        <div id="buffs" class="buffs" aria-label="지속 효과" hidden></div>
-        <div class="auto-control">
-          <span id="auto-action" role="status"></span>
-          <button id="auto-toggle" type="button" aria-label="자동사냥" aria-pressed="false" aria-keyshortcuts="A">자동사냥 <kbd>A</kbd></button>
-          <button id="auto-options" type="button" aria-haspopup="dialog">자동 설정</button>
+        <div class="vitals">
+          <button class="tool-button" id="stat-toggle" aria-label="상태창" aria-haspopup="dialog">상태</button>
+          <div class="player-line"><small>Lv. <b id="level">1</b></small><strong id="hud-name"></strong></div>
+          <div class="meters">
+            <div><span id="hud-hp"></span><progress id="hp-meter" aria-label="생명력"></progress></div>
+            <div><span id="hud-mp"></span><progress id="mp-meter" aria-label="현재 MP"></progress></div>
+            <div class="experience"><span>EXP</span><progress id="xp-meter" aria-label="경험치"></progress></div>
+          </div>
+          <button class="tool-button" id="chat-toggle" type="button" aria-label="채팅" aria-expanded="false" aria-controls="chat" title="채팅"><span id="unread" hidden></span></button>
         </div>
         <div id="quickbar" class="quickbar" aria-label="퀵바"></div>
       </section>
-      <div class="controls" id="controls">땅 클릭 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기 <i></i> 1–0 퀵바</div>
+      <div class="controls" id="controls">땅 누르고 이동 <i></i> 몬스터 클릭 공격 <i></i> 드랍 클릭 줍기 <i></i> 1–0 퀵바</div>
       <div id="aim-prompt" hidden><span></span> <button type="button">취소</button></div>
       <dialog id="stat-dialog" class="panel" aria-labelledby="stat-title">
         <div class="inventory-header"><div><small id="stat-job"></small><h2 id="stat-title">상태창</h2></div>

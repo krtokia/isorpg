@@ -1,5 +1,6 @@
 import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
+import { GroundWalk } from '../ground-walk.js'
 import { isBoss, ITEMS, MONSTERS } from '../../../shared/src/content.js'
 import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { MapId, Point } from '../../../shared/src/map.js'
@@ -56,6 +57,8 @@ export class Renderer extends Phaser.Scene {
   private ownId?: string
   private aim?: { id: string; type: 'attack' | 'pickup' }
   private marker?: { point: Point; at: number }
+  private groundWalk = new GroundWalk()
+  private pointer?: { id: number; x: number; y: number }
   private markerArt!: Phaser.GameObjects.Graphics
   private map: MapId = FIELD_MAP
   private scenery: Phaser.GameObjects.GameObject[] = []
@@ -63,7 +66,8 @@ export class Renderer extends Phaser.Scene {
   private miniBase!: HTMLCanvasElement
   private autoAim = false
 
-  constructor(private minimap: HTMLCanvasElement, private onInput: (intent: MapInput, tile: Point) => void) {
+  constructor(private minimap: HTMLCanvasElement, private onInput: (intent: MapInput, tile: Point) => void,
+      private canSteer: () => boolean) {
     super('field')
   }
 
@@ -83,9 +87,69 @@ export class Renderer extends Phaser.Scene {
     }
     resize()
     this.scale.on(Phaser.Scale.Events.RESIZE, resize)
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.pointAt(pointer))
+    this.bindPointer()
     const point = project(SPAWN)
     this.cameras.main.centerOn(point.x, point.y - 12)
+  }
+
+  private bindPointer() {
+    const canvas = this.game.canvas
+    const listeners = new AbortController()
+    const options = { signal: listeners.signal }
+    const position = (event: PointerEvent) => ({
+      id: event.pointerId, x: this.scale.transformX(event.pageX), y: this.scale.transformY(event.pageY),
+    })
+    canvas.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || this.pointer) return
+      event.preventDefault()
+      this.stopWalking()
+      const pointer = position(event)
+      if (this.pointAt(pointer)) {
+        this.pointer = pointer
+        canvas.setPointerCapture(event.pointerId)
+      }
+    }, options)
+    canvas.addEventListener('pointermove', event => {
+      if (event.pointerId === this.pointer?.id) this.pointer = position(event)
+    }, options)
+    canvas.addEventListener('pointerup', event => {
+      if (event.pointerId !== this.pointer?.id) return
+      this.pointer = undefined
+      this.groundWalk.release()
+    }, options)
+    const cancel = (event: PointerEvent) => {
+      if (event.pointerId === this.pointer?.id) this.stopWalking()
+    }
+    canvas.addEventListener('pointercancel', cancel, options)
+    canvas.addEventListener('lostpointercapture', cancel, options)
+    canvas.addEventListener('contextmenu', event => event.preventDefault(), options)
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stopWalking() }, options)
+    window.addEventListener('blur', () => this.stopWalking(), options)
+    document.addEventListener('pointerdown', event => {
+      if (event.target !== canvas) this.stopWalking()
+    }, { ...options, capture: true })
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => listeners.abort())
+  }
+
+  stopWalking() {
+    const id = this.pointer?.id
+    this.pointer = undefined
+    if (id !== undefined && this.game.canvas.hasPointerCapture(id)) this.game.canvas.releasePointerCapture(id)
+    this.groundWalk.cancel()
+  }
+
+  private updateGround(now: number) {
+    let tile: Point | undefined
+    if (this.pointer) {
+      const { x, y } = this.cameras.main.getWorldPoint(this.pointer.x, this.pointer.y)
+      const cursor = unproject(x, y)
+      if (getTile(cursor, this.map)) {
+        tile = cursor
+        this.marker = { point: tile, at: now }
+      }
+    }
+    const goal = this.groundWalk.sample(now, tile)
+    if (goal) this.onInput({ type: 'move', ...goal }, goal)
   }
 
   private drawMap(map: MapId) {
@@ -140,6 +204,7 @@ export class Renderer extends Phaser.Scene {
   }
 
   private resetView() {
+    this.stopWalking()
     this.frames = []
     this.effects = []
     this.aim = undefined
@@ -209,6 +274,7 @@ export class Renderer extends Phaser.Scene {
 
     this.arrangeLabels()
     this.updateDrops(frame.state.drops, now)
+    this.updateGround(now)
     this.drawMarker(now)
     while (this.effects[0]?.showAt <= now) this.playEffect(this.effects.shift()!.event, now)
   }
@@ -363,7 +429,7 @@ export class Renderer extends Phaser.Scene {
       ], true)
   }
 
-  private pointAt(pointer: Phaser.Input.Pointer) {
+  private pointAt(pointer: Point) {
     if (!this.ownId || this.frames.length === 0) return
     const point = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
     const tile = unproject(point.x, point.y)
@@ -403,6 +469,11 @@ export class Renderer extends Phaser.Scene {
       if (!getTile(tile, this.map)) return
       this.aim = undefined
       this.marker = { point: tile, at: performance.now() }
+      if (this.canSteer()) {
+        this.groundWalk.press(tile)
+        this.updateGround(performance.now())
+        return true
+      }
       this.onInput({ type: 'move', ...tile }, tile)
     }
   }

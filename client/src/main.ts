@@ -1,5 +1,5 @@
 import { StatsUi } from './stats-ui.js'
-import { JOBS, SKILLS } from '../../shared/src/skills.js'
+import { SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { EntryUi } from './entry-ui.js'
 import Phaser from 'phaser'
@@ -59,7 +59,7 @@ const renderer = new Renderer(element<HTMLCanvasElement>('minimap'), (intent, ti
   targetId = intent.type === 'attack' ? intent.id : undefined
   if (!targetId) element('target').hidden = true
   send(intent)
-})
+}, () => !pending)
 
 new Phaser.Game({
   type: Phaser.CANVAS,
@@ -68,7 +68,7 @@ new Phaser.Game({
   scene: renderer,
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   render: { antialias: true },
-  input: { mouse: { preventDefaultWheel: false } },
+  input: { mouse: false, touch: false },
   audio: { noAudio: true },
   banner: false,
 })
@@ -78,7 +78,40 @@ function send(message: ClientMessage) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
 }
 
-function line(text: string, name?: string) {
+const chat = element('chat')
+const chatToggle = element('chat-toggle')
+const unread = element('unread')
+const toast = element('system-toast')
+let unreadCount = 0
+let toastTimer: number
+
+function showChat(open: boolean) {
+  chat.hidden = !open
+  chatToggle.setAttribute('aria-expanded', String(open))
+  unread.hidden = true
+  unreadCount = 0
+  toast.hidden = true
+  window.clearTimeout(toastTimer)
+}
+chatToggle.onclick = () => {
+  showChat(chat.hidden)
+  if (!chat.hidden) chatInput.focus()
+}
+
+const mapToggle = element('map-toggle')
+const mapDetail = element('map-detail')
+function showMap(open: boolean) {
+  mapDetail.hidden = !open
+  mapToggle.setAttribute('aria-expanded', String(open))
+  mapToggle.setAttribute('aria-label', open ? '지도 접기' : '지도 펴기')
+}
+showMap(localStorage.getItem('isorpg.mapFolded') !== 'true')
+mapToggle.onclick = () => {
+  showMap(mapDetail.hidden)
+  localStorage.setItem('isorpg.mapFolded', String(mapDetail.hidden))
+}
+
+function line(text: string, name?: string, notify = true) {
   const row = document.createElement('div')
   if (name) {
     const speaker = document.createElement('strong')
@@ -91,6 +124,16 @@ function line(text: string, name?: string) {
   body.textContent = text
   row.append(body)
   chatLines.append(row)
+  if (notify && chat.hidden) {
+    unread.textContent = String(Math.min(++unreadCount, 99))
+    unread.hidden = false
+    if (!name && !text.endsWith('개를 주웠습니다.')) {
+      toast.textContent = text
+      toast.hidden = false
+      window.clearTimeout(toastTimer)
+      toastTimer = window.setTimeout(() => { toast.hidden = true }, 3200)
+    }
+  }
   while (chatLines.childElementCount > 5) chatLines.firstElementChild?.remove()
 }
 
@@ -105,7 +148,10 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   const player = state.players.find(candidate => candidate.id === ownId)
   if (!player) return
   const { self } = state
-  if (map !== state.map || state.events.some(e => e.kind === 'respawn' && e.target === ownId)) cancelAim()
+  if (map !== state.map || state.events.some(e => e.kind === 'respawn' && e.target === ownId)) {
+    cancelAim()
+    renderer.stopWalking()
+  }
   if (!state.monsters.some(m => m.id === targetId)) targetId = undefined
   map = state.map
   renderer.receive(state)
@@ -116,10 +162,9 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   area.closest('.place')?.toggleAttribute('data-wild', !self.safe)
   element('area-type').textContent = self.safe ? '안전지대' : '사냥터'
   element('coordinates').textContent = `${Math.round(player.x)} · ${Math.round(player.y)}`
-  element('online-count').textContent = `${state.online}명 접속`
-  element('hud-name').textContent = player.name + ' · ' + JOBS[player.job].name
+  element('hud-name').textContent = player.name
   element('level').textContent = String(player.level)
-  element('hud-hp').textContent = `${player.hp} / ${player.maxHp}`
+  element('hud-hp').textContent = `HP ${player.hp}/${player.maxHp}`
   meter('hp-meter', player.hp, player.maxHp)
   element('hud-mp').textContent = `MP ${self.mp}/${self.maxMp}`
   meter('mp-meter', self.mp, self.maxMp)
@@ -190,7 +235,8 @@ function connect(first: LobbyMessage) {
         ownId = message.id
         renderer.identify(ownId)
         chatLines.replaceChildren()
-        line('변방 채널에 입장했습니다.')
+        showChat(!matchMedia('(max-width: 720px), (pointer: coarse)').matches)
+        line('변방 채널에 입장했습니다.', undefined, false)
         entry.hidden = true
         gameInterface.hidden = false
         break
@@ -240,6 +286,7 @@ element<HTMLFormElement>('chat-form').addEventListener('submit', event => {
 document.addEventListener('keydown', event => {
   if (!ownId || event.isComposing || event.repeat || auto.dialog.open || stats.dialog.open || event.target instanceof HTMLInputElement) return
   if (element<HTMLDialogElement>('skill-dialog').open) return
+  if (/^(Escape|Enter|[aikq0-9])$/i.test(event.key)) renderer.stopWalking()
   if (event.key === 'Escape') {
     event.preventDefault()
     cancelAim()
@@ -254,6 +301,7 @@ document.addEventListener('keydown', event => {
   if (/^[0-9]$/.test(event.key)) items.quickUse(QUICKBAR_KEYS.indexOf(event.key))
   if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
     event.preventDefault()
+    showChat(true)
     chatInput.focus()
   }
 })

@@ -1,3 +1,4 @@
+import { GroundWalk } from '../client/src/ground-walk.js'
 import { emptyEquipment } from '../shared/src/gear.js'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
@@ -175,6 +176,35 @@ describe('실제 WebSocket 서버', () => {
     expect(await second.request({ type: 'login', id: '로그인손님', password: '1' }))
       .toMatchObject({ type: 'error', text: expect.stringContaining('1분') })
   })
+
+  it('누른 방향의 목표가 바뀌어도 실제 이동 틱이 이어지고 같은 연결로 마지막 칸에 도착한다', async () => {
+    const bot = await new Bot(server.port).join('길따라')
+    const walk = new GroundWalk()
+    const start = performance.now()
+    const sent: number[] = []
+    walk.press({ x: 36, y: 32 })
+    while (performance.now() - start < 1700) {
+      const now = performance.now() - start
+      const goal = { x: 36 + Math.floor(now / 250), y: 32 }
+      const next = walk.sample(now, goal)
+      if (next) {
+        bot.send({ type: 'move', ...next })
+        sent.push(next.x)
+      }
+      await new Promise(done => setTimeout(done, 16))
+    }
+    walk.release()
+    expect(sent.length).toBeGreaterThanOrEqual(6)
+    const last = sent.at(-1)!
+    await bot.until(s => bot.player(s).x === last && bot.player(s).y === 32, '마지막 목표 도착')
+    const steps = bot.snapshots.map(s => bot.player(s)).filter(p => p.x > SPAWN.x && p.x < last)
+    expect(steps.length).toBeGreaterThan(12)
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i].x).toBeGreaterThan(steps[i - 1].x)
+      expect(steps[i].y).toBe(32)
+    }
+    expect(bot.socket.readyState).toBe(WebSocket.OPEN)
+  }, 10000)
 
   it('두 봇이 서로 보고 사냥한 뒤 다른 봇이 줍고 서버 재시작 후 이어서 한다', async () => {
     const [hunter, picker] = await Promise.all([
