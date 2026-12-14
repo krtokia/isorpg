@@ -243,7 +243,7 @@ export class ProgressStore {
     const remaining = Math.min(count(data.morphRemainingMs), MORPH_DURATION_MS)
     const morph = remaining ? eligible(data.morph) : null
     const bag = restoreBag(data)
-    const limits = deriveStats({ job, level, allocated, ...bag })
+    const limits = deriveStats({ job, level, allocated, ...bag, buffUntil: buffs })
     let xp = count(data.xp)
     if (legacy) {
       const oldTarget = legacyXpNeeded(level)

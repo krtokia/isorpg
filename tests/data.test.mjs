@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it('752a6de의 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
+it('14판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
   const before = readFileSync('tests/fixtures/edition13-data.json', 'utf8')
   expect(snapshotJson()).toBe(before)
   expect(SHOP_IDS).toEqual(JSON.parse(before).shop)
@@ -41,7 +41,7 @@ it.each([
   ['floors','waystone1,poolCrown','waystone1,missing',/floors.csv:2.*참조/],
   ['bosses','poolDiadem|','missing|',/bosses.csv:2.*참조/],
   ['jobs','bronzeSplinter,pineVest','woodStaff,not_armor',/jobs.csv:2.*참조/],
-  ['monsters',',25,4,0,',',-5,4,0,',/monsters.csv:2.*범위/],
+  ['monsters',',320,47,8,',',-5,47,8,',/monsters.csv:2.*범위/],
   ['shop','waystone1,8','waystone1,무한',/shop.csv:2.*숫자/],
   ['shop','waystone1,8','waystone1,',/shop.csv:2.*필수/],
   ['shop','item,buy','item',/shop.csv:1.*누락/],
@@ -88,12 +88,12 @@ it('dev·build·test가 수정한 CSV를 먼저 검사하고 새 TS를 생성한
     import { SKILLS } from './shared/src/skills.ts'
     assert.equal(ITEMS.waystone1.buy, 19)
     assert.equal(ITEMS.fineTonic.heal, 65)
-    assert.equal(monsterStats('skeletonSoldier', 'field').hp, 31)
+    assert.equal(monsterStats('skeletonSoldier', 'field').hp, 331)
     assert.equal(SKILLS.splitCoal.effect.power, 2.1)
   `)
   edit('shop','waystone1,8','waystone1,19')
   edit('items','finePotion,3,,60','finePotion,3,,65')
-  edit('monsters',',field,25,4,0,',',field,31,4,0,')
+  edit('monsters',',field,320,47,8,',',field,331,47,8,')
   edit('skills','strike,1.9','strike,2.1')
   for (const name of ['dev','build','test']) {
     if (name === 'test') {

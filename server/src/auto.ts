@@ -1,12 +1,12 @@
 import { BAG_SLOTS, isBoss } from '../../shared/src/content.js'
 import type { MonsterKind } from '../../shared/src/content.js'
 import type { AutoSettings } from '../../shared/src/auto.js'
-import { distance, exitAt, isWalkable } from '../../shared/src/map.js'
+import { distance, exitAt, isHideoutAt, isWalkable } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 import type { DropView } from '../../shared/src/protocol.js'
 
 export function autoWalkable(map: MapId, center: Point, radius: number) {
-  return (point: Point) => distance(point, center) <= radius && isWalkable(point, map) && !exitAt(point, map)
+  return (point: Point) => distance(point, center) <= radius && isWalkable(point, map) && !exitAt(point, map) && !isHideoutAt(point, map)
 }
 
 export function autoSupplies(settings: AutoSettings, hp: number, maxHp: number, hasHeal: boolean, slots: number, capacity: number = BAG_SLOTS) {
@@ -16,11 +16,11 @@ export function autoSupplies(settings: AutoSettings, hp: number, maxHp: number, 
   return { heal: percent < settings.healHp && hasHeal }
 }
 
-export function autoTargets<T extends { tile: Point; kind: MonsterKind; hp: number }>(
+export function autoTargets<T extends { tile: Point; kind: MonsterKind; hp: number; summoner?: string }>(
   monsters: Iterable<T>, tile: Point, settings: AutoSettings, walkable: (point: Point) => boolean,
 ): T[] {
   return [...monsters].filter(monster => monster.hp > 0 && walkable(monster.tile)
-    && (settings.boss || !isBoss(monster.kind)))
+    && (settings.boss || (!isBoss(monster.kind) && !monster.summoner)))
     .sort((a, b) => distance(tile, a.tile) - distance(tile, b.tile))
 }
 

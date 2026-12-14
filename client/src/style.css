@@ -421,3 +421,5 @@ button.morph-buff { padding: 4px 6px; border-color: #77a991; color: #c4ebd8; }
 #creation-submit { flex: 1; }
 
 .buff.poison { color: #e5f5ce; border: 1px solid #9bb666; background: #32482c; padding: 2px 6px; }
+.buff.stun { color: #fff1c2; border: 1px solid #eb8d59; background: #5a2b20; padding: 2px 6px; font-weight: 700; }
+.quickbar.stunned { opacity: .55; filter: saturate(.4); }

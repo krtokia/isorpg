@@ -1,13 +1,13 @@
 import { ITEM_DESCRIPTIONS, MAP_NAMES, RULES } from '../../shared/src/generated/tables.js'
 import { COMBAT } from '../../shared/src/combat.js'
 import { dungeonFloor } from '../../shared/src/floors.js'
-import { isTrophy } from '../../shared/src/boss-gear.js'
+import { isRareGear } from '../../shared/src/boss-gear.js'
 import { MORPHS, MORPH_IDS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
 import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import {
-  BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, isGear,
+  BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, FOOD_ITEMS, gearName, isGear,
   ITEM_IDS, ITEMS, SHOP_IDS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
 import { enhancementType, equipDestination, gearSpec, gearPower, isTwoHanded, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
@@ -26,7 +26,7 @@ function icon(item: ItemId | SkillId, size = 32) {
   picture.width = size
   picture.height = size
   picture.setAttribute('aria-hidden', 'true')
-  drawIcon(picture, isSkill(item) ? item : itemIcon(item))
+  drawIcon(picture, isSkill(item) ? item : itemIcon(item), isRareGear(item))
   return picture
 }
 
@@ -58,7 +58,11 @@ function description(item: ConsumableId): string {
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
     case 'waystone': return `${MAP_NAMES[spec.destination]} 입구 · 권장 레벨 ${dungeonFloor(spec.destination)!.level} · 시전 ${RULES.return_cast_ms / 1000}초`
-    case 'return': case 'material': case 'enhance': return ''
+    case 'return': case 'material': case 'enhance': case 'revive': return ''
+    case 'food': {
+      const minutes = RULES.food_hp_duration_ms / 60_000
+      return `${minutes}분간 최대 HP +${RULES.food_hp_bonus} · 재사용 시 지속 시간 갱신`
+    }
     case 'experience': {
       const minutes = RULES.experience_duration / 60_000
       return `${minutes}분간 몬스터 처치 경험치 ×${RULES.experience_multiplier} · 다시 사용하면 ${minutes}분으로 갱신`
@@ -73,7 +77,7 @@ function description(item: ConsumableId): string {
 
 function itemRow(item: ItemId | SkillId, title: string, detail: string, ...actions: HTMLButtonElement[]) {
   const row = document.createElement('li')
-  row.className = isTrophy(item) ? 'item trophy' : 'item'
+  row.className = isRareGear(item) ? 'item trophy' : 'item'
   const text = document.createElement('div')
   const name = document.createElement('strong')
   name.textContent = title
@@ -136,7 +140,7 @@ function gearDescription(self: SelfView, gear: Gear, job: PlayerView['job']) {
     compare(effectNames[key], delta, unit)
   }
   const rates = { crit: '치명타', spellCrit: '마법 치명타', mr: 'MR', poisonResist: '중독 저항',
-    potionBonus: '물약 회복량', undeadBonus: '언데드 피해', hitBonus: '명중' } as const
+    potionBonus: '물약 회복량', undeadBonus: '언데드 피해', hitBonus: '명중', reflect: '막기 반사' } as const
   for (const key of Object.keys(rates) as (keyof typeof rates)[]) {
     const value = next[key] ?? 0
     if (value) effects.push(`${rates[key]} +${Math.round(value * 100)}%`)
@@ -217,7 +221,7 @@ export class ItemsUi {
     element('quickbar').append(control)
     return { control, picture, count, cooldown, item: undefined as Binding | null | undefined }
   })
-  private buffBadges = ([...BUFF_ITEMS, 'experiencePotion', 'kilnHide', 'ashLens'] as const).map(item => {
+  private buffBadges = ([...BUFF_ITEMS, ...FOOD_ITEMS, 'experiencePotion', 'kilnHide', 'ashLens'] as const).map(item => {
     const skill = isSkill(item) ? item : undefined
     const buff = isSkill(item) ? undefined : ITEMS[item].buff
     const badge = document.createElement('div')
@@ -292,21 +296,27 @@ export class ItemsUi {
       const available = skill ? self.mp >= skill.mp : count > 0
       view.control.classList.toggle('depleted', !available)
       view.control.classList.toggle('cooling', cooldown > 0)
-      const usable = available && cooldown <= 0
+      const usable = !(self.stunnedMs && self.stunnedMs > 0) && available && cooldown <= 0
         && !(item && !isSkill(item) && ITEMS[item].kind === 'heal' && player.hp === player.maxHp)
       view.control.setAttribute('aria-disabled', String(!usable))
     }
+    const stun = self.stunnedMs ?? 0
+    element('quickbar').classList.toggle('stunned', stun > 0)
+    const stunBadge = element('stun-time')
+    stunBadge.hidden = stun <= 0
+    stunBadge.textContent = '기절 · ' + (Math.ceil(stun / 100) / 10).toFixed(1) + '초'
     const poison = self.buffs.poison ?? 0
     const poisonBadge = element('poison-time')
     poisonBadge.hidden = poison <= 0
     poisonBadge.textContent = '중독 · ' + timeLabel(poison)
-    let hasBuff = poison > 0
+    let hasBuff = poison > 0 || stun > 0
     for (const { buff, skill, badge, time, name, picture } of this.buffBadges) {
       const remaining = (buff ? self.buffs[buff] : self.wards[skill!]) ?? 0
       hasBuff ||= remaining > 0
       badge.hidden = remaining <= 0
       badge.classList.toggle('expiring', remaining > 0 && remaining <= BUFF_WARNING_MS)
-      time.textContent = (buff === 'experience' ? 'EXP ×2 · ' : '') + timeLabel(remaining)
+      const prefix = buff === 'experience' ? 'EXP ×2 · ' : buff === 'food_hp' ? `HP +${RULES.food_hp_bonus} · ` : ''
+      time.textContent = prefix + timeLabel(remaining)
       const mageHaste = buff === 'spark' && player.job === 'weaver'
       const label = mageHaste ? SKILLS.haste.name : name
       if (badge.title !== label) {
@@ -486,7 +496,7 @@ export class ItemsUi {
       text.append(label)
       if (gear) {
         const item = document.createElement('strong')
-        if (isTrophy(gear.item)) item.className = 'trophy-name'
+        if (isRareGear(gear.item)) item.className = 'trophy-name'
         item.textContent = slot === 'weapon' && naturalWeapon !== null ? '보관 중' : gearName(gear)
         text.append(item)
         control.title = gearName(gear) + '\n' + gearDescription(self, gear, this.job)
@@ -508,9 +518,10 @@ export class ItemsUi {
       const verb = spec.kind === 'book' ? '익히기' : '사용'
       const use = button(verb, () => this.send({ type: 'use', item }), `${spec.name} ${verb}`)
       const bind = button('퀵바 등록', () => this.chooseSlot(item), `${spec.name} 퀵바 등록`)
+      const passive = spec.kind === 'material' || spec.kind === 'revive'
       const row = itemRow(item, `${spec.name} × ${count}`, description(item),
-        ...(spec.kind === 'material' ? [] : spec.kind === 'book' ? [use] : [use, bind]))
-      row.draggable = spec.kind !== 'material'
+        ...(passive ? [] : spec.kind === 'book' ? [use] : [use, bind]))
+      row.draggable = !passive
       row.addEventListener('dragstart', event => {
         if (!event.dataTransfer) return
         event.dataTransfer.setData('application/x-isorpg-item', item)

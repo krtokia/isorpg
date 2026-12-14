@@ -1,5 +1,5 @@
 import { dungeonFloor } from '../../../shared/src/floors.js'
-import { FIELD_MAP, getTile, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { FIELD_MAP, fieldZone, getTile, HIDEOUT, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { Feature, MapId, Point } from '../../../shared/src/map.js'
 import { HALF_H, HALF_W, project } from './geometry.js'
 
@@ -56,6 +56,10 @@ export function canvas(w: number, h: number) {
 
 const COLORS = {
   grass: ['#3b4a2e', '#3e4e31', '#425033', '#465536', '#4b5837', '#465134'],
+  farmland: ['#5f4c2f', '#655132', '#6b5636', '#5c492d', '#685435'],
+  forest: ['#2a3c27', '#2e412a', '#31452d', '#283925', '#34492f'],
+  deadland: ['#4b463d', '#504b41', '#564f44', '#48433b', '#524c42'],
+  outpost: ['#473f38', '#4d443c', '#524840', '#453e37', '#4f463e'],
   stone: ['#777760', '#7d7b63', '#827e66', '#77765e', '#808065'],
   path: ['#786641', '#7b6a47', '#82704b', '#7d6c45', '#85714d'],
   water: ['#2c4a47', '#2e4d4a', '#31504e', '#30504e', '#355450'],
@@ -79,7 +83,7 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
     line(pen, '#a39a7860', [[-30, 0], [0, -15], [30, 0]])
     if (tone < .72) line(pen, '#5d5d4a88', [[-15, -7.5], [16, 8]])
     if (tone > .39) line(pen, '#a39a7860', [[-16, 8], [-1, .5], [15, -7.5]])
-    if (y === 32 && x > 30 && x < 37) {
+    if (tile.safe && y === 32 && x > 30 && x < 37) {
       line(pen, '#c0a874a0', [[-21, -5.5], [11, 10.5]], 1.3)
       diamond(pen, '#9c9067', 0, 0, 4, 2)
     }
@@ -89,6 +93,27 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
       diamond(pen, '#bfa56e', 0, 0, 8, 4)
       line(pen, '#bfa56e', [[-15, 0], [15, 0]])
     }
+  } else if (tile.ground === 'farmland') {
+    // Plowed crop furrows with alternating ridge highlights and golden wheat sprouts.
+    for (let i = -1; i <= 1; i++) {
+      const o = i * 8
+      line(pen, '#3b2d1b99', [[-16 + o * 0.5, -3 + o * 0.6], [10 + o * 0.5, 9 + o * 0.6]], 2.2)
+      line(pen, '#8d734678', [[-15 + o * 0.5, -4.5 + o * 0.6], [11 + o * 0.5, 7.5 + o * 0.6]], 1.1)
+    }
+    if (tone > .28) {
+      for (const [sx, sy] of [[-8, -2], [3, 2], [11, -3]]) {
+        line(pen, '#c8a653aa', [[sx, sy], [sx - 1.5, sy - 6]], 1.2)
+        line(pen, '#9cb04c99', [[sx, sy], [sx + 2, sy - 5]], 1.1)
+      }
+    }
+  } else if (tile.ground === 'deadland') {
+    line(pen, '#2b282466', [[-31, 0], [0, 15.5], [31, 0]])
+    if (tone < .68) line(pen, '#2c272290', [[-13, -3], [-3, 1], [6, -2], [14, 3]])
+    if (tone > .55) line(pen, '#887f6f52', [[-9, 5], [1, 2], [9, 6]])
+  } else if (tile.ground === 'outpost') {
+    line(pen, '#2c252066', [[-31, 0], [0, 15.5], [31, 0]])
+    if (tone < .5) line(pen, '#7b6c5c55', [[-14, -4], [12, 6]])
+    if (tone > .62) oval(pen, '#6e605060', -6 + 14 * tone, 3, 3, 1.3)
   } else if (tile.ground === 'water') {
     if (tone < .72) line(pen, '#83aaa62c', [[-15, 2], [-5, 2], [2, 0], [16, 0]])
     if (tone > .4) line(pen, '#1c3e4199', [[-11, 7], [3, 7], [9, 5]])
@@ -113,8 +138,8 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
     for (let i = 0; i < 4; i++) {
       const dx = (tileNoise(x, y, i + 6) - .5) * 39
       const dy = (tileNoise(x, y, i + 12) - .5) * (24 - Math.abs(dx) * .7)
-      const hue = i % 2 === 0 ? '#b1a16d45' : '#222e2470'
-      if (tile.ground === 'grass' && i < 2) {
+      const hue = i % 2 === 0 ? (tile.ground === 'forest' ? '#58784a55' : '#b1a16d45') : '#1c291e78'
+      if ((tile.ground === 'grass' || tile.ground === 'forest') && i < 2) {
         line(pen, hue, [[dx - 3, dy - 3], [dx, dy], [dx + 2, dy - 4]])
       } else {
         line(pen, hue, [[dx, dy], [dx + 3 + i, dy + 1]])
@@ -128,35 +153,61 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
   pen.restore()
 }
 
-export function drawTerrain(map: MapId): HTMLCanvasElement {
+export interface TerrainChunk {
+  x: number
+  y: number
+  canvas: HTMLCanvasElement
+}
+
+export function drawTerrainChunks(map: MapId): TerrainChunk[] {
   const { size } = MAPS[map]
   const left = -size * HALF_W
   const top = project({ x: 0, y: 0 }).y - HALF_H
-  const texture = canvas(size * 2 * HALF_W, size * 2 * HALF_H)
-  const pen = texture.getContext('2d')!
-  pen.translate(-left, -top)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) groundTile(pen, x, y, map)
-  }
-  if (map !== FIELD_MAP) {
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const feature = getTile({ x, y }, map)?.feature
-        if (feature !== 'torch' && feature !== 'gate' && feature !== 'stairsDown' && feature !== 'stairsUp') continue
-        const point = project({ x, y })
-        pen.save()
-        pen.translate(point.x, point.y)
-        pen.scale(1, .55)
-        const light = pen.createRadialGradient(0, 0, 4, 0, 0, 104)
-        light.addColorStop(0, '#e2a05560')
-        light.addColorStop(.45, '#ce92532e')
-        light.addColorStop(1, '#ce925300')
-        oval(pen, light, 0, 0, 104, 104)
-        pen.restore()
+  const totalW = size * 2 * HALF_W
+  const totalH = size * 2 * HALF_H
+  const splits = size > 64 ? 2 : 1
+  const chunkW = Math.ceil(totalW / splits)
+  const chunkH = Math.ceil(totalH / splits)
+  const chunks: TerrainChunk[] = []
+  for (let cy = 0; cy < splits; cy++) {
+    for (let cx = 0; cx < splits; cx++) {
+      const ox = left + cx * chunkW
+      const oy = top + cy * chunkH
+      const w = Math.min(chunkW, left + totalW - ox)
+      const h = Math.min(chunkH, top + totalH - oy)
+      const texture = canvas(w, h)
+      const pen = texture.getContext('2d')!
+      pen.translate(-ox, -oy)
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const { x: px, y: py } = project({ x, y })
+          if (px + HALF_W + 2 < ox || px - HALF_W - 2 > ox + w || py + HALF_H + 2 < oy || py - HALF_H - 2 > oy + h) continue
+          groundTile(pen, x, y, map)
+        }
       }
+      if (map !== FIELD_MAP) {
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const feature = getTile({ x, y }, map)?.feature
+            if (feature !== 'torch' && feature !== 'gate' && feature !== 'stairsDown' && feature !== 'stairsUp') continue
+            const point = project({ x, y })
+            if (point.x + 110 < ox || point.x - 110 > ox + w || point.y + 70 < oy || point.y - 70 > oy + h) continue
+            pen.save()
+            pen.translate(point.x, point.y)
+            pen.scale(1, .55)
+            const light = pen.createRadialGradient(0, 0, 4, 0, 0, 104)
+            light.addColorStop(0, '#e2a05560')
+            light.addColorStop(.45, '#ce92532e')
+            light.addColorStop(1, '#ce925300')
+            oval(pen, light, 0, 0, 104, 104)
+            pen.restore()
+          }
+        }
+      }
+      chunks.push({ x: ox, y: oy, canvas: texture })
     }
   }
-  return texture
+  return chunks
 }
 
 function cedar(pen: Pen, variant: number) {
@@ -173,6 +224,90 @@ function cedar(pen: Pen, variant: number) {
     poly(pen, light, [[0, y - h + 2], [-8, y - 2], [-18, y + 1], [-width + 2, y]])
     line(pen, '#81916a60', [[-width + 6, y - 2], [-width + 13, y - 3], [-7, y - 11]])
   }
+}
+
+function deadTree(pen: Pen, variant: number) {
+  oval(pen, '#18191680', 5, 2, 22, 9)
+  const tilt = (variant - 1) * 4
+  poly(pen, '#4f4941', [[-6, 3], [-4, -25], [-1 + tilt, -46], [4 + tilt, -44], [5, -20], [6, 2], [0, 5]], '#272420')
+  line(pen, '#7b7367', [[-2, 0], [-1, -24], [tilt, -42]], 1.4)
+  line(pen, '#524b42', [[-2, -26], [-18, -38], [-23, -47]], 3)
+  line(pen, '#524b42', [[2, -31], [18, -42], [24, -50]], 2.6)
+  line(pen, '#686055', [[-12, -34], [-15, -45]], 1.8)
+  line(pen, '#686055', [[12, -38], [14, -51]], 1.8)
+  line(pen, '#524b42', [[tilt, -44], [tilt - 9, -58]], 2)
+  line(pen, '#524b42', [[tilt + 2, -44], [tilt + 11, -56]], 1.8)
+}
+
+function fence(pen: Pen) {
+  oval(pen, '#18201580', 2, 2, 24, 8)
+  for (const x of [-18, 0, 18]) {
+    poly(pen, '#6b5134', [[x - 3, 2], [x - 3, -21], [x + 3, -21], [x + 3, 2]], '#352718')
+    line(pen, '#9c7a52', [[x - 1, 0], [x - 1, -19]])
+  }
+  for (const y of [-15, -7]) {
+    poly(pen, '#82633f', [[-22, y - 2], [22, y - 2], [22, y + 2], [-22, y + 2]], '#3b2b1a')
+    line(pen, '#b49063', [[-20, y - 1], [20, y - 1]])
+  }
+}
+
+function gravestone(pen: Pen, variant: number) {
+  oval(pen, '#181a1890', 3, 2, 16, 7)
+  prism(pen, 0, 1, 13, 6, 4, ['#6d6b64', '#52524c', '#3c3d38'])
+  if (variant === 1) {
+    // Weathered stone cross
+    poly(pen, '#7b7a72', [[-4, -2], [-4, -33], [4, -33], [4, -2]], '#333430')
+    poly(pen, '#7b7a72', [[-12, -26], [12, -26], [12, -19], [-12, -19]], '#333430')
+    line(pen, '#a3a197', [[-2, -31], [-2, -4]], 1.4)
+  } else {
+    poly(pen, '#77756d', [[-11, -2], [-11, -22], [-7, -29], [0, -32], [7, -29], [11, -22], [11, -2]], '#32332f')
+    line(pen, '#a19f95', [[-8, -22], [-5, -27], [0, -30], [6, -27]], 1.4)
+    line(pen, '#464741', [[-6, -18], [6, -18]], 1.4)
+    line(pen, '#464741', [[-5, -13], [4, -13]], 1.2)
+  }
+}
+
+function palisade(pen: Pen) {
+  oval(pen, '#171915a0', 4, 2, 28, 11)
+  for (const x of [-21, -11, 0, 11, 21]) {
+    const h = 34 + ((x * 7) & 3) * 2
+    poly(pen, '#634931', [[x - 5, 3], [x - 5, -h + 8], [x, -h], [x + 5, -h + 8], [x + 5, 3]], '#2c2015')
+    line(pen, '#916e4a', [[x - 2, 1], [x - 2, -h + 8]], 1.4)
+  }
+  poly(pen, '#4a3522', [[-26, -15], [26, -15], [26, -10], [-26, -10]], '#241a10')
+  line(pen, '#7e5d3e', [[-24, -14], [24, -14]])
+}
+
+function fortGate(pen: Pen) {
+  oval(pen, '#151814b0', 4, 3, 29, 12)
+  prism(pen, 0, 0, 19, 9, 44, ['#796e5c', '#5b5145', '#403c34'])
+  prism(pen, 0, -44, 22, 10, 6, ['#8d816b', '#6d6354', '#4d483e'])
+  line(pen, '#332920', [[10, -48], [10, -76]], 3)
+  poly(pen, '#a84339', [[10, -75], [30, -68], [10, -58]], '#4d1f1b')
+  line(pen, '#e5b874', [[12, -71], [24, -67]], 1.4)
+  torch(pen, -14)
+}
+
+function barracks(pen: Pen) {
+  oval(pen, '#161a158c', 8, 4, 44, 19)
+  prism(pen, 0, 0, 36, 16, 8, ['#6b5d49', '#524737', '#3b342a'])
+  prism(pen, 0, -7, 33, 14, 24, ['#7a5c42', '#644a34', '#4b3828'])
+  poly(pen, '#7d3931', [[-39, -29], [-4, -66], [39, -29], [0, -14]], '#381b18')
+  poly(pen, '#5f2924', [[-4, -66], [39, -29], [0, -14]], '#321715')
+  line(pen, '#c99b62', [[-39, -29], [-4, -66], [39, -29]], 2.2)
+  poly(pen, '#2b221c', [[-18, -19], [-9, -15], [-9, 1], [-18, -3]], '#1b1511')
+}
+
+function hideout(pen: Pen) {
+  oval(pen, '#161914a8', 0, 2, 36, 13)
+  poly(pen, '#524b3d', [[-28, 1], [-30, -24], [-21, -43], [0, -50], [22, -41], [30, -20], [27, 2], [0, 7]], '#292620')
+  poly(pen, '#191a17', [[-14, 0], [-14, -27], [0, -35], [14, -27], [14, 0], [0, 4]])
+  // Timber cross-beams & warning boards
+  line(pen, '#6e4e30', [[-16, 1], [-16, -32], [16, -32], [16, 1]], 4.5)
+  line(pen, '#a67b4d', [[-14, -31], [14, -31]], 1.8)
+  line(pen, '#7a5938', [[-12, -16], [12, -22]], 3)
+  line(pen, '#7a5938', [[-12, -23], [12, -15]], 3)
+  torch(pen, -22)
 }
 
 function wall(pen: Pen) {
@@ -325,6 +460,13 @@ export function drawFeature(feature: Feature, variant: number, map: MapId) {
   pen.translate(54, 107)
   switch (feature) {
     case 'cedar': cedar(pen, variant); break
+    case 'dead_tree': deadTree(pen, variant); break
+    case 'fence': fence(pen); break
+    case 'gravestone': gravestone(pen, variant); break
+    case 'palisade': palisade(pen); break
+    case 'fort_gate': fortGate(pen); break
+    case 'barracks': barracks(pen); break
+    case 'hideout': hideout(pen); break
     case 'wall':
       if (map === FIELD_MAP) wall(pen)
       else dungeonWall(pen, map, variant)
@@ -347,18 +489,37 @@ export function drawMinimapBase(width: number, height: number, map: MapId) {
   const texture = canvas(width, height)
   const pen = texture.getContext('2d')!
   const { size, exits } = MAPS[map]
-  pen.fillStyle = map === FIELD_MAP ? '#202a20' : '#222823'
+  pen.fillStyle = map === FIELD_MAP ? '#1d261e' : '#222823'
   pen.fillRect(0, 0, width, height)
+  const dot = map === FIELD_MAP ? 1.6 : 2
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const tile = getTile({ x, y }, map)!
       const p = minimapPoint({ x, y }, width, height, map)
-      pen.fillStyle = tile.safe ? '#a69766' : tile.feature === 'cedar' ? '#526146'
-        : tile.ground === 'water' ? '#426460' : tile.ground === 'mire' ? '#846853'
-        : tile.ground === 'path' ? '#8e7d53' : map === FIELD_MAP ? '#394a36'
-        : tile.feature === 'wall' ? '#282b2a' : tile.feature === 'torch' ? '#93805e' : '#565951'
-      pen.fillRect(p.x - 1, p.y - 1, 2, 2)
+      if (map === FIELD_MAP) {
+        const zone = fieldZone({ x, y })
+        const edge = !tile.safe && (
+          fieldZone({ x: x + 1, y }) !== zone || fieldZone({ x, y: y + 1 }) !== zone
+        )
+        pen.fillStyle = tile.safe ? '#bfa96d'
+          : tile.ground === 'water' ? '#3a6462'
+          : tile.feature === 'palisade' || tile.feature === 'fort_gate' ? '#b37955'
+          : tile.feature === 'fence' ? '#9e8452'
+          : tile.ground === 'path' ? '#9c8a5c'
+          : edge ? '#e2cfa0a8'
+          : zone === 'farmland' ? (tile.ground === 'farmland' ? '#8c7742' : '#58693c')
+          : zone === 'forest' ? (tile.feature === 'cedar' ? '#3f5a3e' : '#2d472e')
+          : zone === 'deadlands' ? (tile.ground === 'mire' ? '#7a6258' : '#5d544a')
+          : tile.ground === 'stone' ? '#7a6c5a' : '#63453c'
+      } else {
+        pen.fillStyle = tile.feature === 'wall' ? '#282b2a' : tile.feature === 'torch' ? '#93805e' : '#565951'
+      }
+      pen.fillRect(p.x - dot / 2, p.y - dot / 2, dot, dot)
     }
+  }
+  if (map === FIELD_MAP) {
+    const h = minimapPoint(HIDEOUT.at, width, height, map)
+    diamond(pen, '#df9c55', h.x, h.y, 2.8, 2.8, '#3f2715')
   }
   for (const exit of exits) {
     const p = minimapPoint(exit.at, width, height, map)

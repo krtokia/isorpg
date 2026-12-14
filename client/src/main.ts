@@ -7,8 +7,9 @@ import { SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { EntryUi } from './entry-ui.js'
 import Phaser from 'phaser'
-import { formatXp, isBoss, LEVEL_CAP, monsterName, QUICKBAR_KEYS } from '../../shared/src/content.js'
-import { areaName, FIELD_MAP, TOWN_NAME } from '../../shared/src/map.js'
+import { formatXp, isBoss, LEVEL_CAP, monsterName, MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
+import { areaName, FIELD_MAP, fieldZone, TOWN_NAME } from '../../shared/src/map.js'
+import { ZONE_BY_ID } from '../../shared/src/zones.js'
 import type { MapId } from '../../shared/src/map.js'
 import type { ClientMessage, LobbyMessage, ServerMessage } from '../../shared/src/protocol.js'
 import { AutoUi } from './auto-ui.js'
@@ -162,10 +163,14 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   auto.update(self.auto, self.skills, self.lastMorph)
   const area = element('area-name')
   area.textContent = areaName(map, player, self.safe)
-  element('map-name').textContent = area.textContent
+  const zoneId = map === FIELD_MAP && !self.safe ? fieldZone(player) : undefined
+  const zone = zoneId ? ZONE_BY_ID[zoneId] : undefined
+  element('map-name').textContent = zone ? `${zone.name} (Lv.${zone.minLevel}~${zone.maxLevel})` : area.textContent
   area.closest('.place')?.toggleAttribute('data-wild', !self.safe)
   const floor = dungeonFloor(map)
-  element('area-type').textContent = floor ? '사냥터 · 권장 Lv.' + floor.level : self.safe ? '안전지대' : '사냥터'
+  element('area-type').textContent = floor ? '사냥터 · 권장 Lv.' + floor.level
+    : self.safe ? '안전지대'
+    : zone ? `사냥터 · 권장 Lv.${zone.minLevel}~${zone.maxLevel}` : '사냥터'
   element('coordinates').textContent = `${Math.round(player.x)} · ${Math.round(player.y)}`
   element('hud-name').textContent = player.name
   element('level').textContent = String(player.level)
@@ -184,8 +189,12 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
     element('target').classList.toggle('boss-target', isBoss(target.kind))
     element('target-name').textContent = monsterName(target.kind, map)
     const status = target.warning ? PATTERN_NAMES[target.warning.pattern] + ' 예고'
+      : target.healing ? '자가치유 중'
       : target.enraged ? '광폭화' : isBoss(target.kind) ? '우두머리' : ''
-    element('target-kind').textContent = [SIZE_NAMES[target.size], RACE_NAMES[target.race], status].filter(Boolean).join(' · ')
+    const spec = MONSTERS[target.kind]
+    const mobZoneId = map === FIELD_MAP ? ('zone' in spec ? spec.zone : fieldZone(target)) : undefined
+    const levelRange = mobZoneId ? `권장 Lv.${ZONE_BY_ID[mobZoneId].minLevel}~${ZONE_BY_ID[mobZoneId].maxLevel}` : ''
+    element('target-kind').textContent = [SIZE_NAMES[target.size], RACE_NAMES[target.race], levelRange, status].filter(Boolean).join(' · ')
     meter('target-hp', target.hp, target.maxHp)
   }
 

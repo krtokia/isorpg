@@ -42,11 +42,12 @@ export function validate(t) {
     for (const r of rows) if (/[A-Z]/.test(r[key]) && !legacy[group].includes(r[key])) fail(r, '새 ID에는 소문자·숫자·밑줄만 허용합니다.')
     requireKeys(ids[group], legacy[group], table)
   }
-  for (const name of ['buffs','families','enhancement','rules']) {
+  for (const name of ['buffs','families','enhancement','rules','zones']) {
     unique(t[name], 'id')
     for (const r of t[name]) if (/[A-Z]/.test(r.id)) fail(r, '새 ID에는 소문자·숫자·밑줄만 허용합니다.')
   }
   const gearIds = new Set(gear.map(g => g.id))
+  const consumableIds = new Set(t.items.map(i => i.id))
   unique(gear, 'order')
   const families = new Set(t.families.map(f => f.id))
   for (const w of t.weapons) {
@@ -75,10 +76,11 @@ export function validate(t) {
   const stones = t.items.filter(i => i.kind === 'waystone')
   for (const i of t.items) {
     variant(i,'kind',itemFields)
-    if (['material','return','enhance'].includes(i.kind) && !i.description) fail(i,'고정 설명 description 칸이 비었습니다.')
+    if (['material','return','enhance','revive'].includes(i.kind) && !i.description) fail(i,'고정 설명 description 칸이 비었습니다.')
     if (i.job) ref(i,'job',ids.jobs)
     if (i.kind === 'speed') ref(i,'buff',buffs)
     if (i.kind === 'experience' && i.buff !== 'experience') fail(i, '경험치 물약 buff 값은 experience입니다.')
+    if (i.kind === 'food' && i.buff !== 'food_hp') fail(i, '음식 버프 buff 값은 food_hp입니다.')
     if (i.kind === 'book') {
       ref(i,'skill',ids.skills)
       if (i.id !== 'book_' + i.skill) fail(i, '책 ID는 book_과 스킬 ID로 구성합니다.')
@@ -98,6 +100,34 @@ export function validate(t) {
   unique(t.shop,'item')
   for (const r of t.shop) ref(r,'item',ids.items)
 
+  const zoneIds = new Set(t.zones.map(z => z.id))
+  const monsterIds = new Set(t.monsters.map(m => m.id))
+  const fieldBossIds = unique(t.field_bosses, 'id')
+  for (const z of t.zones) {
+    if (z.minLevel > z.maxLevel || z.maxLevel > rules.level_cap.value) fail(z, '구역 권장 레벨 범위 오류')
+    ref(z, 'boss', fieldBossIds)
+  }
+  requireKeys(unique(t.zones, 'boss'), fieldBossIds, 'zones')
+  const rareGearIds = new Set()
+  for (const fb of t.field_bosses) {
+    ref(fb, 'id', monsterIds)
+    ref(fb, 'zone', zoneIds)
+    if (t.zones.find(z => z.id === fb.zone).boss !== fb.id) fail(fb, '구역의 보스 연결이 일치하지 않습니다.')
+    ref(fb, 'rareItems', gearIds)
+    for (const id of fb.rareItems) {
+      if (rareGearIds.has(id)) fail(fb, `지상 보스 희귀 장비 '${id}' 중복`)
+      rareGearIds.add(id)
+    }
+    const hasBonus = fb.bonusItem !== undefined
+    if (hasBonus !== (fb.bonusCount !== undefined) || hasBonus !== (fb.bonusChance !== undefined)) {
+      fail(fb, 'bonusItem·bonusCount·bonusChance는 함께 입력해야 합니다.')
+    }
+    if (hasBonus) ref(fb, 'bonusItem', consumableIds)
+  }
+  for (const m of t.monsters) {
+    if (m.zone) ref(m, 'zone', zoneIds)
+  }
+
   const bosses = new Set(t.bosses.map(r => r.id))
   const stoneIds = new Set(stones.map(r => r.id))
   unique(t.floors,'depth')
@@ -112,9 +142,10 @@ export function validate(t) {
   for (const s of t.spawns) {
     ref(s,'map',ids.maps)
     ref(s,'monster',ids.monsters)
-    const size = s.map === 'field' ? 64 : 40
+    const size = s.map === 'field' ? 96 : 40
     if (s.x >= size || s.y >= size) fail(s,`출현 좌표는 0~${size - 1}입니다.`)
     if (bosses.has(s.monster) && !t.floors.some(f => f.map === s.map && f.boss === s.monster)) fail(s,'해당 층의 보스가 아닙니다.')
+    if (fieldBossIds.has(s.monster) && s.map !== 'field') fail(s,'지상 보스는 field에만 배치합니다.')
   }
   const groups = new Set(t.drops.map(r => r.monster))
   const trophies = new Set()

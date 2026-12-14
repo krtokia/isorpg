@@ -1,8 +1,11 @@
 import { COMBAT } from './generated/tables.js'
+import { facing, samePoint } from './map.js'
+import type { Point } from './map.js'
 export { COMBAT }
 
 export const RACE_NAMES = {
-  slime: '슬라임', beast: '야수', undead: '언데드', poison: '독', caster: '술사', construct: '구조물',
+  slime: '슬라임', beast: '야수', undead: '언데드', poison: '독', caster: '술사',
+  construct: '구조물', humanoid: '인간형', plant: '식물',
 } as const
 export type Race = keyof typeof RACE_NAMES
 export type AttackType = 'melee' | 'ranged' | 'magic'
@@ -31,6 +34,24 @@ export function attackDamage(base: number, type: AttackType, race: Race, stats: 
   }
   const critical = random() < (type === 'magic' ? stats.spellCrit : stats.crit)
   return { damage: Math.round(damage * (critical ? COMBAT.critMultiplier : 1)), critical }
+}
+
+// Front arc: attacker is directly in front (0 deg) or front diagonal (±45 deg) of defender's facing direction.
+export function isFrontAttack(attacker: Point, defender: Point, defenderDirection: number): boolean {
+  if (samePoint(attacker, defender)) return false
+  const attackDir = facing(defender, attacker)
+  const diff = Math.min((attackDir - defenderDirection + 8) % 8, (defenderDirection - attackDir + 8) % 8)
+  return diff <= 1
+}
+
+export function applyFrontReduction(damage: number, reduction: number): number {
+  if (!damage || reduction <= 0) return damage
+  return Math.max(1, Math.round(damage * (1 - Math.min(1, reduction))))
+}
+
+export function reflectedDamage(rawHit: number, reflectRatio: number): number {
+  if (!rawHit || reflectRatio <= 0) return 0
+  return Math.max(1, Math.round(rawHit * Math.min(1, reflectRatio)))
 }
 
 export function magicDamage(damage: number, mr: number) {

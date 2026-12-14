@@ -2,11 +2,12 @@ import { BOSS_GEAR, isTrophy } from '../../../shared/src/boss-gear.js'
 import { dungeonFloor } from '../../../shared/src/floors.js'
 import type { MapId } from '../../../shared/src/map.js'
 import { drawBoss } from './bosses.js'
+import type { DrawnBoss } from './bosses.js'
 import type { MorphId } from '../../../shared/src/morph.js'
 import { archer, fireMage, guardian, skeleton, wolf } from './forms.js'
 import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import type { SkillId } from '../../../shared/src/skills.js'
-import { ITEM_IDS, ITEMS, isDungeonBoss, MONSTERS } from '../../../shared/src/content.js'
+import { ITEM_IDS, ITEMS, isDungeonBoss, isFieldBoss, MONSTERS } from '../../../shared/src/content.js'
 import type { ItemId, MonsterKind } from '../../../shared/src/content.js'
 import type { PlayerView } from '../../../shared/src/protocol.js'
 import { directionVector } from './geometry.js'
@@ -19,7 +20,9 @@ export function itemIcon(item: ItemId): Icon {
 }
 export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(itemIcon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & { shield?: boolean; orb?: boolean; morph?: MorphId | null; helm?: PlayerView['helm'] }
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & {
+  shield?: boolean; orb?: boolean; reflectShield?: boolean; morph?: MorphId | null; helm?: PlayerView['helm']
+}
 
 function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0, short = false) {
   const tip = large ? -36 : short ? -15 : -22
@@ -169,6 +172,7 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
     pen.save()
     pen.translate(-13, -22)
     if (outfit.orb) drawIconBody(pen, 'orb')
+    else if (outfit.reflectShield) reflectShieldArt(pen)
     else shield(pen)
     pen.restore()
   }
@@ -197,6 +201,11 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
     poly(pen, '#667e9f', [[lean - 11, -43], [lean - 10, -54], [lean - 3, -61], [lean + 5, -58],
       [lean + 11, -50], [lean + 10, -38], [lean + 6, -45], [lean + 3, -50], [lean - 5, -48],
       [lean - 9, -38]], '#354055')
+  } else if (outfit?.helm === 'manaHelm') {
+    poly(pen, '#4c6fa8', [[lean - 11, -46], [lean - 10, -56], [lean - 3, -62], [lean + 5, -60],
+      [lean + 11, -52], [lean + 10, -45], [lean + 4, -47], [lean - 9, -44]], '#263859')
+    line(pen, '#f2ca77', [[lean - 10, -48], [lean, -51], [lean + 10, -49]], 2)
+    diamond(pen, '#92eaff', lean, -57, 3.2, 5, '#e8c474')
   } else if (outfit?.helm) {
     poly(pen, '#788481', [[lean - 11, -47], [lean - 9, -56], [lean - 2, -60], [lean + 6, -58],
       [lean + 11, -51], [lean + 9, -45], [lean + 4, -47], [lean - 9, -44]], '#35413d')
@@ -228,6 +237,161 @@ function shield(pen: Pen) {
   poly(pen, '#586966', [[-10,-9],[0,-12],[10,-9],[9,2],[5,9],[0,13],[-6,8],[-9,2]], '#dbc38b')
   poly(pen, '#384a4a', [[0,-9],[8,-7],[7,2],[0,10]])
   diamond(pen, '#e0bc78', 0, -1, 3, 4, '#443d33')
+}
+
+function reflectShieldArt(pen: Pen) {
+  poly(pen, '#c6d9df', [[-10,-10],[0,-13],[10,-10],[10,2],[5,10],[0,14],[-6,9],[-10,2]], '#f0ca78')
+  poly(pen, '#82a7b8', [[0,-10],[8,-8],[8,2],[0,11]])
+  line(pen, '#ffffff', [[-6,-6],[5,4]], 2)
+  diamond(pen, '#9df3ff', 0, -1, 3.5, 5, '#e5b961')
+}
+
+function scarecrow(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const face = aim.x * 3
+  oval(pen, '#19221690', 0, 1, 17, 6)
+  line(pen, '#594129', [[0, 2], [0, -45]], 5)
+  line(pen, '#8d6a43', [[-1, 0], [-1, -42]], 1.5)
+  line(pen, '#6c4f32', [[-22, -31], [22, -31]], 4)
+  for (const s of [-1, 1]) {
+    line(pen, '#d8b464', [[s * 17, -33], [s * 26, -29]], 2)
+    line(pen, '#c9a354', [[s * 17, -29], [s * 25, -24]], 2)
+  }
+  poly(pen, '#8f6b47', [[-12, -36], [12, -36], [14, -14], [6, -18], [0, -12], [-7, -18], [-13, -13]], '#3b2b1d')
+  line(pen, '#553f29', [[-11, -24], [11, -24]], 2.5)
+  oval(pen, '#c8a56c', face, -44, 8, 9)
+  if (aim.y >= -.25) {
+    line(pen, '#36271a', [[face - 4, -45], [face - 1, -44]], 2)
+    line(pen, '#36271a', [[face + 2, -44], [face + 5, -45]], 2)
+    line(pen, '#36271a', [[face - 4, -39], [face, -40], [face + 4, -39]], 1.5)
+  }
+  oval(pen, '#7b5b34', face, -51, 15, 4)
+  poly(pen, '#b68c4c', [[face - 9, -51], [face - 3, -63], [face + 7, -59], [face + 10, -51]], '#47341d')
+}
+
+function goblinSlinger(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const side = aim.x < 0 ? -1 : 1
+  oval(pen, '#19221888', 0, 1, 15, 5)
+  pen.save()
+  pen.scale(side, 1)
+  for (const x of [-5, 5]) line(pen, '#4f6e3f', [[x, -16], [x + 1, -7], [x - 1, 0]], 4)
+  poly(pen, '#6e5237', [[-9, -29], [8, -29], [10, -14], [0, -10], [-10, -14]], '#302318')
+  poly(pen, '#62894a', [[-14, -36], [-6, -38], [-5, -32]], '#2c3d23')
+  poly(pen, '#62894a', [[14, -36], [6, -38], [5, -32]], '#2c3d23')
+  oval(pen, '#6c9652', 1, -36, 8, 7)
+  if (aim.y >= -.25) {
+    oval(pen, '#f2c85b', -1, -36, 1.8, 1.5)
+    oval(pen, '#f2c85b', 5, -36, 1.8, 1.5)
+  }
+  line(pen, '#6c9652', [[7, -26], [15, -34]], 3.5)
+  line(pen, '#b88f5a', [[15, -34], [22, -46], [26, -39], [15, -34]], 1.5)
+  oval(pen, '#9c9b92', 24, -43, 3.8, 3.2)
+  pen.restore()
+}
+
+function zombieArt(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const side = aim.x < 0 ? -1 : 1
+  oval(pen, '#1a1f1990', 0, 1, 17, 6)
+  pen.save()
+  pen.scale(side, 1)
+  for (const x of [-5, 5]) line(pen, '#4f5a4b', [[x, -21], [x + 2, -10], [x - 1, 0]], 4.5)
+  poly(pen, '#4c4b41', [[-10, -39], [7, -40], [11, -18], [2, -13], [-11, -18]], '#262923')
+  poly(pen, '#6a7962', [[-6, -36], [4, -36], [3, -27], [-5, -28]])
+  line(pen, '#6e8065', [[5, -35], [16, -33], [22, -29]], 4)
+  line(pen, '#596a52', [[1, -33], [13, -29], [19, -24]], 3.5)
+  oval(pen, '#74876a', 5, -45, 8.5, 8.5)
+  if (aim.y >= -.25) {
+    oval(pen, '#d8f09c', 4, -46, 1.8, 1.5)
+    oval(pen, '#d8f09c', 10, -46, 1.6, 1.5)
+  }
+  pen.restore()
+}
+
+function skeletonArcher(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const side = aim.x < 0 ? -1 : 1
+  oval(pen, '#1a1e1a90', 0, 1, 16, 6)
+  pen.save()
+  pen.scale(side, 1)
+  const bone = '#e4d8b7', shade = '#aa9779'
+  for (const x of [-5, 5]) line(pen, shade, [[x, -20], [x + 1, -10], [x, 0]], 3.6)
+  poly(pen, '#6e4c32', [[-12, -41], [-5, -43], [-3, -23], [-10, -22]], '#2c2017')
+  poly(pen, '#47434f', [[-9, -41], [6, -41], [9, -20], [-11, -19]], '#26242c')
+  for (const y of [-34, -30, -26]) line(pen, bone, [[-5, y], [4, y]], 1.8)
+  oval(pen, bone, 1, -48, 8.5, 8.5)
+  if (aim.y >= -.25) {
+    oval(pen, '#2e2b33', 0, -48, 2.2, 2.2)
+    oval(pen, '#2e2b33', 6, -48, 2, 2.2)
+  }
+  line(pen, bone, [[5, -35], [14, -31]], 3)
+  line(pen, '#b48a54', [[13, -47], [21, -38], [22, -29], [14, -17]], 2.5)
+  line(pen, '#d9d4b8', [[13, -47], [12, -32], [14, -17]])
+  line(pen, '#d2d8cc', [[8, -32], [28, -33]], 1.6)
+  poly(pen, '#e8f0e4', [[26, -35], [32, -33], [26, -31]])
+  pen.restore()
+}
+
+function shieldTrooper(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const lean = aim.x * 5
+  oval(pen, '#191b18a0', 0, 2, 23, 8)
+  for (const x of [-7, 7]) poly(pen, '#3b3736', [[x - 4, -22], [x + 4, -22], [x + 5, 0], [x - 5, 0]], '#1f1d1d')
+  poly(pen, '#6f322d', [[-13, -45], [13, -45], [15, -18], [0, -13], [-15, -18]], '#2e1817')
+  poly(pen, '#595f63', [[-11, -43], [11, -43], [12, -26], [0, -22], [-12, -26]], '#282d30')
+  poly(pen, '#5f666b', [[lean - 9, -46], [lean - 8, -56], [lean, -61], [lean + 8, -56], [lean + 9, -46]], '#272c2f')
+  line(pen, '#d9a966', [[lean - 8, -48], [lean + 8, -48]], 2)
+  const sx = aim.x * 13
+  const sy = -27 + aim.y * 6
+  poly(pen, '#4a5259', [[sx - 11, sy - 16], [sx, sy - 20], [sx + 11, sy - 16], [sx + 10, sy + 10],
+    [sx, sy + 18], [sx - 10, sy + 10]], '#d6ae68')
+  poly(pen, '#7b322b', [[sx - 7, sy - 12], [sx + 7, sy - 12], [sx + 6, sy + 7], [sx, sy + 13], [sx - 6, sy + 7]])
+  diamond(pen, '#ebca82', sx, sy - 2, 4, 5, '#42241d')
+}
+
+function spearTrooper(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const side = aim.x < 0 ? -1 : 1
+  oval(pen, '#181c1890', 0, 1, 18, 6)
+  pen.save()
+  pen.scale(side, 1)
+  for (const x of [-5, 6]) line(pen, '#3d3936', [[x, -20], [x + 1, -9], [x, 0]], 4.5)
+  poly(pen, '#7a352f', [[-9, -40], [9, -40], [11, -18], [0, -14], [-11, -18]], '#301917')
+  poly(pen, '#63686b', [[-8, -38], [8, -38], [9, -27], [-9, -27]], '#2c3133')
+  poly(pen, '#686e73', [[-8, -43], [-6, -53], [1, -59], [8, -52], [8, -43]], '#2b3033')
+  if (aim.y >= -.25) oval(pen, '#d8b58a', 2, -44, 5, 4)
+  line(pen, '#6b4c30', [[-14, -18], [30, -34]], 3.2)
+  poly(pen, '#cfd9db', [[28, -36], [42, -38], [30, -30]], '#485457')
+  poly(pen, '#b53b31', [[22, -31], [27, -33], [25, -24]])
+  pen.restore()
+}
+
+function rebelArcher(pen: Pen, direction: number) {
+  const aim = directionVector(direction)
+  const side = aim.x < 0 ? -1 : 1
+  oval(pen, '#191d1890', 0, 1, 17, 6)
+  pen.save()
+  pen.scale(side, 1)
+  poly(pen, '#592926', [[-10, -40], [7, -40], [12, -13], [4, -4], [-13, -7]], '#2b1514')
+  for (const x of [-4, 5]) line(pen, '#463d38', [[x, -19], [x + 1, -9], [x, 0]], 4)
+  poly(pen, '#6d4c3b', [[-8, -38], [7, -38], [8, -18], [-8, -18]], '#2e211b')
+  poly(pen, '#6b2c28', [[-10, -42], [-8, -52], [1, -58], [10, -51], [10, -42]], '#2c1514')
+  if (aim.y >= -.25) oval(pen, '#d7b589', 2, -45, 5, 4.5)
+  line(pen, '#a88454', [[13, -49], [22, -39], [22, -28], [14, -16]], 2.6)
+  line(pen, '#dfd9ba', [[13, -49], [11, -32], [14, -16]])
+  line(pen, '#cfd4c5', [[7, -32], [28, -33]], 1.6)
+  poly(pen, '#e8e2c4', [[26, -35], [32, -33], [26, -31]])
+  pen.restore()
+}
+
+function treantRoot(pen: Pen) {
+  oval(pen, '#192618a8', 0, 2, 20, 7)
+  poly(pen, '#4c3825', [[-16, 2], [-12, -14], [-4, -27], [4, -24], [12, -11], [16, 2], [0, 6]], '#261b12')
+  poly(pen, '#6c4f34', [[-10, 0], [-6, -18], [0, -32], [8, -17], [10, 1], [0, 4]], '#2d2116')
+  line(pen, '#82f59e', [[-6, -2], [-4, -15], [0, -28]], 2)
+  line(pen, '#a6ffb8', [[5, -3], [3, -14], [0, -24]], 1.6)
+  diamond(pen, '#b4ffc5', 0, -29, 3.5, 5, '#2b6b3c')
 }
 
 function bat(pen: Pen, direction: number) {
@@ -348,6 +512,8 @@ function knight(pen: Pen, direction: number, eyeColor: string) {
     line(pen, '#515257', [[x - 5, -37], [x + 6, -39]])
   }
   sword(pen, 20, -25, .82 + aim.x * .22, true)
+  poly(pen, '#2d3138', [[-28, -42], [-17, -45], [-10, -40], [-11, -21], [-19, -12], [-28, -21]], '#a67b56')
+  diamond(pen, '#c75a4e', -19, -29, 4, 6, '#241c1d')
   poly(pen, '#292e32', [[lean - 12, -57], [lean - 11, -70], [lean - 6, -75],
     [lean + 7, -75], [lean + 13, -67], [lean + 12, -53], [lean + 3, -47], [lean - 7, -50]], '#191e20')
   poly(pen, '#505359', [[lean - 11, -64], [lean - 8, -72], [lean + 5, -74], [lean + 10, -68],
@@ -386,8 +552,8 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
       traveler(pen, direction, kind, outfit)
       break
     default: {
-      if (isDungeonBoss(kind)) {
-        drawBoss(pen, kind, direction)
+      if (isDungeonBoss(kind) || (isFieldBoss(kind) && kind !== 'cinderKnight')) {
+        drawBoss(pen, kind as DrawnBoss, direction)
         break
       }
       const floor = dungeonFloor(map)
@@ -413,13 +579,25 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
         case 'mossling': mossling(pen, direction, dungeonEye ?? '#dcac62'); break
         case 'thornback': thornback(pen, direction, dungeonEye ?? '#e19d5b'); break
         case 'cinderKnight': knight(pen, direction, dungeonEye ?? '#fa735c'); break
+        case 'scarecrow': scarecrow(pen, direction); break
+        case 'forest_wolf':
+          oval(pen, '#19221888', 0, 1, 20, 6)
+          wolf(pen, direction)
+          break
+        case 'goblin_slinger': goblinSlinger(pen, direction); break
+        case 'zombie': zombieArt(pen, direction); break
+        case 'skeleton_archer': skeletonArcher(pen, direction); break
+        case 'shield_trooper': shieldTrooper(pen, direction); break
+        case 'spear_trooper': spearTrooper(pen, direction); break
+        case 'rebel_archer': rebelArcher(pen, direction); break
+        case 'treant_root': treantRoot(pen); break
       }
     }
   }
   return texture
 }
 
-export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
+export function drawIcon(target: HTMLCanvasElement, icon: Icon, rare = false) {
   const pen = target.getContext('2d')!
   pen.clearRect(0, 0, target.width, target.height)
   pen.save()
@@ -433,7 +611,15 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     pen.lineWidth = 1.5
     pen.strokeRect(-14.5, -14.5, 29, 29)
     diamond(pen, '#fff2ac', 11,-10,2,3)
-  } else drawIconBody(pen, icon)
+  } else {
+    drawIconBody(pen, icon)
+    if (rare || icon === 'reflectShield' || icon === 'manaHelm') {
+      pen.strokeStyle = '#edc06a'
+      pen.lineWidth = 1.5
+      pen.strokeRect(-14.5, -14.5, 29, 29)
+      diamond(pen, '#fff2ac', 11, -10, 2, 3)
+    }
+  }
   pen.restore()
 }
 
@@ -519,6 +705,27 @@ function drawIconBody(pen: Pen, icon: Icon) {
     line(pen, '#534638', [[-7, 6], [0, 8], [7, 6]], 2)
   } else if (icon === 'shield') {
     shield(pen)
+  } else if (icon === 'reflectShield') {
+    reflectShieldArt(pen)
+  } else if (icon === 'manaHelm') {
+    poly(pen, '#4d73b0', [[-11,6],[-10,-4],[-5,-11],[0,-13],[6,-10],[11,-3],[11,5],[6,10],[4,3],[-6,3],[-8,9]], '#263859')
+    line(pen, '#f2ca77', [[-10,2],[0,-1],[10,0]], 2)
+    diamond(pen, '#92eaff', 0, -7, 3.5, 5, '#e8c474')
+  } else if (icon === 'riceBall') {
+    poly(pen, '#f4f0e4', [[0, -12], [12, 8], [8, 11], [-8, 11], [-12, 8]], '#6e685c')
+    poly(pen, '#253528', [[-7, 1], [7, 1], [8, 11], [-8, 11]], '#162118')
+    oval(pen, '#ffffff', -3, -4, 2, 1.5)
+    oval(pen, '#dfd8c5', 3, -2, 1.5, 1.2)
+  } else if (icon === 'sap') {
+    poly(pen, '#4c3a25', [[-4,-10],[4,-10],[4,-5],[9,1],[8,10],[4,12],[-4,12],[-8,10],[-9,1],[-4,-5]], '#222b1e')
+    poly(pen, '#6ed87e', [[-7,1],[0,3],[7,1],[7,9],[4,11],[-4,11],[-7,9]])
+    diamond(pen, '#e8ff9c', 0, 5, 3, 4)
+    poly(pen, '#7ca853', [[-3,-11],[3,-13],[6,-9],[0,-8]], '#2e4523')
+  } else if (icon === 'reviveStone') {
+    poly(pen, '#59b5c9', [[0,-13],[10,-4],[7,10],[0,13],[-7,10],[-10,-4]], '#f3d485')
+    poly(pen, '#aef3f7', [[0,-10],[6,-3],[0,6],[-6,-3]])
+    line(pen, '#fff8d4', [[0,-6],[0,6]], 2.2)
+    line(pen, '#fff8d4', [[-4,-1],[4,-1]], 2.2)
   } else if (icon === 'hood') {
     poly(pen, '#849cbb', [[-10,9],[-9,-4],[-2,-13],[5,-10],[10,-2],[11,10],[4,7],
       [6,0],[2,-5],[-4,-3],[-6,3],[-4,7]], '#364255')

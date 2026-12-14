@@ -35,3 +35,6 @@ book_hemStep,마법서: 순간이동,book,book,12,,,,,,,hemStep,
 book_ashLens,마법서: 마력 집중,book,book,12,,,,,,,ashLens,
 book_mend,마법서: 치유,book,book,12,,,,,,,mend,
 book_scatter,마법서: 화염 폭발,book,book,12,,,,,,,scatter,
+rice_ball,주먹밥,food,riceBall,8,,,food_hp,,,,,
+tree_sap,정령의 수액,heal,sap,15,,220,,,,,,
+revive_stone,부활의 돌,revive,reviveStone,40,,,,,,,,소지 중 사망 시 1개 소모해 최대 HP 50%로 즉시 부활

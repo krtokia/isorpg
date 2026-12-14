@@ -123,7 +123,9 @@ describe('실제 WebSocket 서버', () => {
     const p = freshProgress()
     p.level = 32
     p.hp = maxHp(p.level)
-    p.tile = { x: 43, y: 30 }
+    p.map = 'hollow'
+    const spiderAt = MAP_COMBAT.hollow.spawns.find(s => s.kind === 'silkSpider')!.at
+    p.tile = neighbors(spiderAt, t => isMonsterWalkable(t, 'hollow'))[0]
     addToBag(p, 'hideBelt')
     addToBag(p, 'antidoteCharm')
     p.equipped.belt = 1
@@ -489,7 +491,7 @@ describe('실제 WebSocket 서버', () => {
     expect(replacement.state!.players).toHaveLength(1)
 
     replacement.socket.send(JSON.stringify({ type: 'teleport', ...SPAWN, x: 55 }))
-    replacement.socket.send(JSON.stringify({ type: 'move', x: 64, y: 32 }))
+    replacement.socket.send(JSON.stringify({ type: 'move', x: MAPS.field.size, y: 32 }))
     replacement.socket.send(JSON.stringify({ type: 'move', x: 31.5, y: 32 }))
     replacement.send({ type: 'move', x: 36, y: 31 }) // wall
     replacement.send({ type: 'attack', id: replacement.id })
@@ -715,7 +717,7 @@ describe('실제 WebSocket 서버', () => {
     server = await startServer({ port: 0, dataDir, random, lootRandom: () => .01 })
     const name = '방패사냥꾼'
     const p = freshProgress()
-    await seed(name, { ...p, level: 12, hp: maxHp(12), tile: MERCHANT, gold: 100,
+    await seed(name, { ...p, level: 24, hp: maxHp(24), tile: MERCHANT, gold: 100, inventory: { waystone1: 1 },
       gear: [{ id: 1, item: 'bronzeSplinter', level: 0 }, { id: 2, item: 'pineVest', level: 4 },
         { id: 3, item: 'duskBrand', level: 0 }], nextGearId: 4, equipped: { ...p.equipped, weapon: 1, armor: 2 } })
     const bot = await new Bot(server.port).join(name)
@@ -725,7 +727,9 @@ describe('실제 WebSocket 서버', () => {
     await bot.until(s => s.self.gold === 82 && s.self.gear.some(g => g.item === 'buckler'), '작은 방패 구매')
     bot.send({ type: 'equip', gearId: 4 })
     await bot.until(s => s.self.equipped.shield === 4 && s.self.block === .08, '방패 장착')
-    bot.send({ type: 'move', x: 44, y: 32 })
+    bot.send({ type: 'use', item: 'waystone1' })
+    await bot.until(s => s.map === 'hollow', '동굴 1층 이동', 10000)
+    bot.send({ type: 'move', x: 9, y: 9 })
     await bot.until(s => s.events.some(e => e.kind === 'hit' && e.target === bot.id && e.blocked && e.damage === 0),
       '근접 공격 막기', 55000)
     for (const kind of ['silkSpider', 'caveBat', 'stoneBear'] as const) {

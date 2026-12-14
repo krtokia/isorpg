@@ -1,4 +1,4 @@
-import { isTrophy } from '../shared/src/boss-gear.js'
+import { isRareGear } from '../shared/src/boss-gear.js'
 import { describe, expect, it } from 'vitest'
 import { AUTO_LIMITS, DEFAULT_AUTO } from '../shared/src/auto.js'
 import { BAG_SLOTS, MAP_COMBAT, MONSTERS, monsterStats, rollLoot } from '../shared/src/content.js'
@@ -25,7 +25,7 @@ describe('3판 드랍과 가방', () => {
     const cases = [
       ['mossling', 'field', 10, 1.15 / 3],
       ['thornback', 'field', 24, 1.35 / 3],
-      ['cinderKnight', 'field', 90, 2.90 / 3 + .12],
+      ['cinderKnight', 'field', 360, 2.90 / 3 + .12],
       ['sootMoss', 'hollow', 20, .398],
       ['shaleTusk', 'hollow', 48, .495],
       ['flintMoss', 'vault', 40, .409],
@@ -44,8 +44,8 @@ describe('3판 드랍과 가방', () => {
             expect(entry.amount).toBe(coins)
             goldCount++
           } else {
-            // Track the original loot pool independently of floor stones and boss trophies.
-            if (!entry.item.startsWith('waystone') && !isTrophy(entry.item) && entry.item !== 'experiencePotion') itemCount++
+            // Track the original loot pool independently of floor stones and boss rare gear.
+            if (!entry.item.startsWith('waystone') && !isRareGear(entry.item) && entry.item !== 'experiencePotion') itemCount++
             if (entry.item === 'moonGleam' || entry.item === 'bladeScript' || entry.item === 'coatScript') rare++
           }
         }

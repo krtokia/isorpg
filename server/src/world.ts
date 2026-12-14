@@ -1,10 +1,11 @@
 import { RULES } from '../../shared/src/generated/tables.js'
-import { attackDamage, COMBAT, magicDamage, poisonChance, poisonDamage } from '../../shared/src/combat.js'
+import { applyFrontReduction, attackDamage, COMBAT, isFrontAttack, magicDamage, poisonChance, poisonDamage, reflectedDamage } from '../../shared/src/combat.js'
 import type { AttackType } from '../../shared/src/combat.js'
 import { dungeonFloor, FLOOR_BY_MAP } from '../../shared/src/floors.js'
 import type { Waystone } from '../../shared/src/floors.js'
+import { ZONE_BY_ID } from '../../shared/src/zones.js'
 import { isTrophy } from '../../shared/src/boss-gear.js'
-import { bossAction, resetBoss } from './boss.js'
+import { bossAction, resetBoss, tickBossHealing } from './boss.js'
 import { isMorph, MORPH_DURATION_MS, MORPHS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
 import type { DerivedStats } from '../../shared/src/stats.js'
@@ -20,7 +21,7 @@ import {
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
 import {
-  floorEntrance, distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
+  floorEntrance, distance, exitAt, facing, FIELD_MAP, isHideoutAt, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
 } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 import { canStep, findPath, findPathToAny, lineClear, neighbors } from '../../shared/src/path.js'
@@ -42,6 +43,7 @@ export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns' | 'mor
   name: string
   poisonTickAt?: number
   slowedUntil?: number
+  stunnedUntil?: number
   attackAt: number
   morphUntil: number
   buffUntil: BuffTimes
@@ -66,8 +68,16 @@ export interface Monster extends Motion {
   target?: string
   stunnedUntil: number
   slowedUntil: number
-  boss?: { readyAt: number; enraged: boolean; cast?: { warning: BossWarning; until: number } }
+  boss?: {
+    readyAt: number
+    enraged: boolean
+    usedHeal?: boolean
+    reviveAt?: number
+    healing?: { rootId: string; nextAt: number; ticksLeft: number }
+    cast?: { warning: BossWarning; until: number }
+  }
   summoner?: string
+  retinue?: boolean
   returning: boolean
 }
 
@@ -126,15 +136,40 @@ export class World {
     }
   }
 
-  private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string) {
+  private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string, retinue?: boolean): string {
     const id = this.id('m')
     const spec = monsterStats(kind, map)
-    if (summoner) spec.hp = Math.round(spec.hp * RULES.boss_summon_hp)
-    area.monsters.set(id, {
+    if (summoner && !retinue && kind !== 'treant_root') spec.hp = Math.round(spec.hp * RULES.boss_summon_hp)
+    const monster: Monster = {
       id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
-      boss: isDungeonBoss(kind) ? { readyAt: 0, enraged: false } : undefined, summoner,
+      boss: isBoss(kind) ? { readyAt: 0, enraged: false } : undefined, summoner, retinue,
       attackAt: 0, respawnAt: 0, roamAt: this.now + this.roamDelay(),
-    })
+    }
+    area.monsters.set(id, monster)
+    if (kind === 'necromancer' && !summoner) this.spawnRetinue(monster, area, map)
+    return id
+  }
+
+  private spawnRetinue(boss: Monster, area: Area, map: MapId) {
+    const walk = (p: Point) => isMonsterWalkable(p, map) && distance(p, boss.home) <= boss.spec.leash
+    const spots = neighbors(boss.home, walk).filter(p => ![...area.monsters.values()].some(m => m.hp > 0 && samePoint(p, m.tile)))
+    for (const [index, kind] of (['skeletonSoldier', 'skeleton_archer'] as const).entries()) {
+      const at = spots[index] ?? boss.home
+      const id = this.spawn(area, map, kind, at, boss.id, true)
+      if (boss.target) area.monsters.get(id)!.target = boss.target
+    }
+  }
+
+  private isStunned(player: Player): boolean {
+    return (player.stunnedUntil ?? 0) > this.now
+  }
+
+  private stunPlayer(player: Player, durationMs: number) {
+    player.stunnedUntil = Math.max(player.stunnedUntil ?? 0, this.now + durationMs)
+    player.step = undefined
+    player.cast = undefined
+    this.cancelReturn(player)
+    if (!player.auto && player.intent?.type === 'move') player.intent = undefined
   }
 
   private area(map: MapId): Area {
@@ -149,6 +184,7 @@ export class World {
     this.area(player.map).players.delete(player.id)
     player.cast = undefined
     player.slowedUntil = undefined
+    player.stunnedUntil = undefined
     player.map = map
     player.tile = tile
     player.direction = 0
@@ -213,6 +249,12 @@ export class World {
     const player = this.players.get(id)
     if (!player || player.hp <= 0) return
     const area = this.area(player.map)
+    if (this.isStunned(player)) {
+      if (message.type === 'use' || message.type === 'quickUse' || message.type === 'morph') {
+        return notice('기절 상태에서는 행동할 수 없습니다.')
+      }
+      if (message.type === 'move' || message.type === 'attack' || message.type === 'pickup' || message.type === 'shopOpen') return
+    }
     switch (message.type) {
       case 'morph':
         return this.transform(player, message.form)
@@ -275,7 +317,7 @@ export class World {
         const target = { x: message.x, y: message.y }
         const start = player.step?.to ?? player.tile
         const walkable = (point: Point) => isWalkable(point, player.map)
-          && (!exitAt(point, player.map) || samePoint(point, start) || samePoint(point, target))
+          && ((!exitAt(point, player.map) && !isHideoutAt(point, player.map)) || samePoint(point, start) || samePoint(point, target))
         const path = findPath(start, target, walkable)
         if (path) player.intent = { type: 'move', path }
         break
@@ -418,6 +460,7 @@ export class World {
     if (isScroll(item)) return { type: 'chooseEnhancement', scroll: item }
     const spec = ITEMS[item]
     if (spec.kind === 'material') return notice('가속을 시전할 때 마력석을 사용합니다.')
+    if (spec.kind === 'revive') return notice('소지 중 사망하면 자동으로 1개 소모해 부활합니다.')
     if (spec.kind === 'morph') return { type: 'chooseMorph' }
     if ('job' in spec && spec.job !== player.job) return notice(`${JOBS[spec.job].name}만 쓸 수 있다.`)
     if (spec.kind === 'book') {
@@ -549,7 +592,10 @@ export class World {
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).some(buff => Object.hasOwn(SPEED_BUFFS, buff)), casting: !!player.travel || !!player.cast,
-            shield: player.equipped.shield !== null, orb: equippedGear(player, 'shield')?.item === 'crystalOrb' || undefined,
+            shield: player.equipped.shield !== null,
+            orb: equippedGear(player, 'shield')?.item === 'crystalOrb' || undefined,
+            reflectShield: equippedGear(player, 'shield')?.item === 'reflect_shield' || undefined,
+            stunned: this.isStunned(player) || undefined,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
             helm: head?.slot === 'helm' ? head.icon : null,
             armored: !!armor && ITEMS[armor.item].icon !== 'robe',
@@ -560,6 +606,7 @@ export class World {
         monsters: [...area.monsters.values()].filter(monster => monster.hp > 0).map((monster): MonsterView => ({
           ...position(monster, now), id: monster.id, kind: monster.kind, size: monster.spec.size, race: monster.spec.race, direction: monster.direction,
           warning: monster.boss?.cast?.warning, enraged: monster.boss?.enraged || undefined,
+          healing: !!monster.boss?.healing || undefined,
           stunned: monster.stunnedUntil > now, slowed: monster.slowedUntil > now, hp: monster.hp, maxHp: monster.spec.hp,
         })),
         drops: [...area.drops.values()].map(drop => drop.view),
@@ -589,6 +636,7 @@ export class World {
         buffs: activeTimes(player.buffUntil, this.now), cooldowns: activeTimes(player.cooldowns, this.now),
         mp: player.mp, skills: [...player.skills], wards: activeTimes(player.wards, this.now),
         shop: this.canTrade(player), safe: isSafe(player.tile, player.map),
+        stunnedMs: this.isStunned(player) ? Math.ceil(player.stunnedUntil! - this.now) : undefined,
         auto: { settings: { ...player.autoSettings }, action, target,
           hint: (player.auto?.stoneHintUntil ?? 0) > this.now ? '마력석 없음 · 가속 대기' : undefined },
       },
@@ -612,6 +660,7 @@ export class World {
       this.loseHp(player, damage)
     }
     if (player.morph && player.morphUntil <= this.now) this.clearMorph(player)
+    this.clampHealth(player)
     if (this.now >= player.regenAt) {
       const idle = !player.intent && !player.step && !player.cast && !player.auto && this.now >= player.attackAt
       const stats = deriveStats(player, this.now)
@@ -619,6 +668,7 @@ export class World {
       player.mp = Math.min(stats.maxMp, player.mp + mpRecovery(stats.mpRegen, isSafe(player.tile, player.map), idle))
       player.regenAt = this.now + REGEN_MS
     }
+    if (this.isStunned(player)) return
     if (player.cast) {
       if (this.now >= player.cast.until) {
         const area = this.area(player.map)
@@ -648,6 +698,11 @@ export class World {
       const exit = exitAt(player.tile, player.map)
       if (exit) {
         this.changeMap(player, exit.to, exit.arrival)
+        return
+      }
+      if (isHideoutAt(player.tile, player.map)) {
+        player.intent = undefined
+        this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: '강도 소굴은 준비 중입니다.' })
         return
       }
     }
@@ -808,7 +863,7 @@ export class World {
       return closest
     }
     const warning = target.boss?.cast?.warning
-    if (player.job === 'weaver' && warning && (warning.pattern === 'slam' || warning.pattern === 'volley')) {
+    if (player.job === 'weaver' && warning && (warning.pattern === 'slam' || warning.pattern === 'volley' || warning.pattern === 'necro_aoe')) {
       const gapFromWarning = (p: Point) => Math.hypot(p.x - warning.at.x, p.y - warning.at.y)
       const current = gapFromWarning(player.tile)
       if (current <= warning.radius) {
@@ -859,15 +914,32 @@ export class World {
   }
 
   private damageMonster(player: Player, monster: Monster, area: Area, base: number, type: AttackType, stats: DerivedStats) {
-    const { damage, critical } = attackDamage(base, type, monster.spec.race, stats, this.random)
+    const { damage: rawDamage, critical } = attackDamage(base, type, monster.spec.race, stats, this.random)
+    const reduced = !!(rawDamage && monster.spec.frontReduction && isFrontAttack(player.tile, monster.tile, monster.direction))
+    const damage = reduced ? applyFrontReduction(rawDamage, monster.spec.frontReduction!) : rawDamage
     if (damage && type === 'melee' && stats.stun && !isBoss(monster.kind) && this.random() < COMBAT.stunChance) {
       monster.stunnedUntil = Math.max(monster.stunnedUntil, this.now + COMBAT.stunMs)
       monster.step = undefined
     }
-    this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage, critical: critical || undefined })
+    this.emit(player, {
+      kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage,
+      critical: critical || undefined, reduced: reduced || undefined,
+    })
     if (!damage) return
     monster.hp = Math.max(0, monster.hp - damage)
-    if (monster.hp > 0) return
+    if (monster.hp > 0) {
+      if (!monster.target && !monster.spec.immobile && isMonsterWalkable(player.tile, player.map)
+        && distance(player.tile, monster.home) <= monster.spec.leash) {
+        monster.target = player.id
+        monster.returning = false
+        this.alertPack(monster, player, player.map, area)
+      }
+      return
+    }
+    this.killMonster(player, monster, area)
+  }
+
+  private killMonster(player: Player, monster: Monster, area: Area) {
     monster.respawnAt = this.now + monster.spec.respawnMs
     this.emit(player, { kind: 'death', target: monster.id, at: monster.tile })
     if (monster.summoner) {
@@ -875,8 +947,10 @@ export class World {
       return
     }
     if (monster.boss) {
-      this.announcements.push({ text: `${player.name} 님이 바위 동굴 ${dungeonFloor(player.map)!.depth}층의 ${monster.spec.name} 처치에 성공했습니다.` })
-      resetBoss(monster, area)
+      const floor = dungeonFloor(player.map)
+      const place = floor ? `바위 동굴 ${floor.depth}층` : monster.spec.zone ? ZONE_BY_ID[monster.spec.zone].name : '지상'
+      this.announcements.push({ text: `${player.name} 님이 ${place}의 ${monster.spec.name} 처치에 성공했습니다.` })
+      resetBoss(monster, area, true)
     }
     const progress = gainXp(player.level, player.xp, monster.spec.xp * ((player.buffUntil.experience ?? 0) > this.now ? RULES.experience_multiplier : 1))
     if (player.level !== progress.level) {
@@ -892,6 +966,28 @@ export class World {
       area.drops.set(id, { view: { ...monster.tile, ...loot, id, pileIndex }, expiresAt: this.now + DROP_LIFETIME_MS })
     }
     player.intent = undefined
+  }
+
+  private alertPack(monster: Monster, player: Player, map: MapId, area: Area) {
+    if (monster.spec.packRadius) {
+      for (const ally of area.monsters.values()) {
+        if (ally === monster || !ally.hp || ally.kind !== monster.kind || ally.target || ally.returning) continue
+        if (distance(monster.tile, ally.tile) > monster.spec.packRadius) continue
+        if (isMonsterWalkable(player.tile, map) && distance(player.tile, ally.home) <= ally.spec.leash) {
+          ally.target = player.id
+        }
+      }
+    }
+    const leaderId = monster.retinue ? monster.summoner : monster.kind === 'necromancer' ? monster.id : undefined
+    if (leaderId) {
+      for (const ally of area.monsters.values()) {
+        if (ally === monster || !ally.hp || ally.target || ally.returning) continue
+        if (ally.id !== leaderId && ally.summoner !== leaderId) continue
+        if (isMonsterWalkable(player.tile, map) && distance(player.tile, ally.home) <= ally.spec.leash) {
+          ally.target = player.id
+        }
+      }
+    }
   }
 
   private pickup(player: Player, { view }: Drop, area: Area) {
@@ -914,14 +1010,32 @@ export class World {
   private updateMonster(monster: Monster, map: MapId, area: Area) {
     const { spec } = monster
     if (!monster.hp) {
-      if (this.now >= monster.respawnAt) Object.assign(monster, {
-        hp: spec.hp, tile: monster.home, step: undefined, target: undefined, returning: false, stunnedUntil: 0, slowedUntil: 0,
-        attackAt: this.now, roamAt: this.now + this.roamDelay(),
-      })
+      if (this.now >= monster.respawnAt) {
+        Object.assign(monster, {
+          hp: spec.hp, tile: monster.home, step: undefined, target: undefined, returning: false, stunnedUntil: 0, slowedUntil: 0,
+          attackAt: this.now, roamAt: this.now + this.roamDelay(),
+        })
+        if (monster.kind === 'necromancer' && !monster.summoner) this.spawnRetinue(monster, area, map)
+      }
       return
     }
+    if (monster.boss?.healing) tickBossHealing(monster, area, this.now)
     const since = monster.arrivedAt ?? this.now
     if (monster.step || monster.stunnedUntil > this.now) return
+    if (spec.immobile) {
+      if (spec.attack <= 0) return
+      const adjacent = [...area.players.values()]
+        .filter(p => !isSafe(p.tile, map) && nextTo(monster.tile, p.tile, pt => isMonsterWalkable(pt, map)))
+        .sort((a, b) => distance(monster.tile, a.tile) - distance(monster.tile, b.tile))
+      if (adjacent.length) {
+        monster.target = adjacent[0].id
+        this.hitPlayer(monster, adjacent[0], 'melee')
+      } else if (![...area.players.values()].some(p => !isSafe(p.tile, map) && distance(monster.tile, p.tile) <= spec.sight)) {
+        monster.target = undefined
+        monster.hp = spec.hp
+      }
+      return
+    }
     const stepMs = monster.slowedUntil > this.now ? spec.stepMs * MAGIC.slowFactor : spec.stepMs
     const withinLeash = (point: Point) => isMonsterWalkable(point, map) && distance(point, monster.home) <= spec.leash
     const target = monster.target ? area.players.get(monster.target) : undefined
@@ -934,6 +1048,7 @@ export class World {
       if (samePoint(monster.tile, monster.home)) {
         monster.returning = false
         resetBoss(monster, area)
+        if (monster.kind === 'necromancer' && !monster.summoner) this.spawnRetinue(monster, area, map)
         monster.hp = spec.hp
         monster.roamAt = this.now + this.roamDelay()
       } else {
@@ -947,21 +1062,31 @@ export class World {
       .filter(player => withinLeash(player.tile) && distance(monster.tile, player.tile) <= spec.sight)
       .sort((a, b) => distance(monster.tile, a.tile) - distance(monster.tile, b.tile))
     const candidates = monster.target && target ? [target] : nearby
+    const atkKind: AttackType = spec.race === 'caster' ? 'magic' : (spec.attackKind ?? 'melee')
+    const atkRange = spec.race === 'caster' ? COMBAT.casterRange : (spec.range ?? 1)
     for (const player of candidates) {
       if (monster.boss && bossAction(monster, player, map, area, this.now,
-        (victim, power, magic) => this.damagePlayer(monster, victim, power, magic ? 'magic' : 'pattern'),
-        at => this.spawn(area, map, 'flintMoss', at, monster.id))) return
-      const spell = spec.race === 'caster' && distance(monster.tile, player.tile) <= COMBAT.casterRange
-        && lineClear(monster.tile, player.tile, withinLeash)
-      if (spell || nextTo(monster.tile, player.tile, withinLeash)) {
+        (victim, power, type, stunMs) => this.damagePlayer(monster, victim, power, type, stunMs),
+        (kind, at, retinue) => {
+          const id = this.spawn(area, map, kind, at, monster.id, retinue)
+          if (retinue && monster.target) area.monsters.get(id)!.target = monster.target
+          return id
+        })) return
+      const inRange = atkRange > 1
+        ? distance(monster.tile, player.tile) <= atkRange && lineClear(monster.tile, player.tile, withinLeash)
+        : nextTo(monster.tile, player.tile, withinLeash)
+      if (inRange) {
         monster.target = player.id
-        this.hitPlayer(monster, player, spell)
+        this.alertPack(monster, player, map, area)
+        this.hitPlayer(monster, player, atkKind)
         return
       }
+      if (monster.boss?.healing) return
       const goals = neighbors(player.tile, withinLeash)
       const to = findPathToAny(monster.tile, goals, withinLeash)?.[0]
       if (to) {
         monster.target = player.id
+        this.alertPack(monster, player, map, area)
         stepTo(monster, to, since, stepMs)
         return
       }
@@ -980,37 +1105,69 @@ export class World {
     }
   }
 
-  private hitPlayer(monster: Monster, player: Player, spell: boolean) {
+  private hitPlayer(monster: Monster, player: Player, type: AttackType) {
     if (this.now < monster.attackAt || isSafe(player.tile, player.map)) return
     monster.direction = facing(monster.tile, player.tile)
     const { spec } = monster
     monster.attackAt = this.now + spec.attackMs * (monster.boss?.enraged ? RULES.boss_rage_interval : 1)
-    if (spell) this.emit(player, { kind: 'skill', skill: 'darkBolt', caster: monster.id, target: player.id, from: monster.tile, at: player.tile })
-    this.damagePlayer(monster, player, spec.attack, spell ? 'magic' : 'melee')
+    if (type === 'magic') {
+      this.emit(player, { kind: 'skill', skill: 'darkBolt', caster: monster.id, target: player.id, from: monster.tile, at: player.tile })
+    } else if (type === 'ranged') {
+      this.emit(player, { kind: 'skill', skill: spec.projectile ?? 'arrow', caster: monster.id, target: player.id, from: monster.tile, at: player.tile })
+    }
+    this.damagePlayer(monster, player, spec.attack, type)
   }
 
-  private damagePlayer(monster: Monster, player: Player, power: number, type: 'melee' | 'magic' | 'pattern') {
+  private damagePlayer(monster: Monster, player: Player, power: number, type: 'melee' | 'ranged' | 'magic' | 'pattern', stunMs?: number) {
     const stats = deriveStats(player, this.now)
     const hit = rollDamage(power, this.random, stats.evade)
     const blocked = type === 'melee' && hit > 0 && stats.block > 0 && this.random() < stats.block
-    const armor = type === 'magic' && monster.spec.race === 'caster' ? Math.floor(stats.defense * COMBAT.casterArmorFactor) : stats.defense
+    const armor = type === 'magic' && (monster.spec.race === 'caster' || monster.spec.attackKind === 'magic')
+      ? Math.floor(stats.defense * COMBAT.casterArmorFactor) : stats.defense
     const base = hit && !blocked ? Math.max(1, hit - armor) : 0
     const damage = type === 'magic' ? magicDamage(base, stats.mr) : base
-    this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage, blocked: blocked || undefined })
+    const stunApplied = !!(stunMs && hit > 0 && !blocked)
+    this.emit(player, {
+      kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage,
+      blocked: blocked || undefined, stun: stunApplied || undefined,
+    })
+    if (blocked && stats.reflect > 0 && monster.hp > 0) {
+      const reflected = reflectedDamage(hit, stats.reflect)
+      if (reflected > 0) {
+        const area = this.area(player.map)
+        this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage: reflected, reflect: true })
+        monster.hp = Math.max(0, monster.hp - reflected)
+        if (monster.hp <= 0) this.killMonster(player, monster, area)
+      }
+    }
     if (damage && type === 'melee' && monster.spec.slowMs) player.slowedUntil = this.now + monster.spec.slowMs
     if (damage && type === 'melee' && monster.spec.race === 'poison' && !monster.boss
       && player.poisonTickAt === undefined && this.random() < poisonChance(stats.poisonResist)) {
       player.buffUntil.poison = this.now + COMBAT.poisonDuration
       player.poisonTickAt = this.now + COMBAT.poisonInterval
     }
+    if (stunApplied) this.stunPlayer(player, stunMs!)
     this.loseHp(player, damage)
   }
 
   private loseHp(player: Player, damage: number) {
     player.hp -= damage
     if (player.hp <= 0) {
+      if ((player.inventory.revive_stone ?? 0) > 0 && (player.buffUntil.revive_cd ?? 0) <= this.now && consume(player, 'revive_stone')) {
+        delete player.buffUntil.poison
+        player.poisonTickAt = undefined
+        player.stunnedUntil = undefined
+        player.slowedUntil = undefined
+        const stats = deriveStats(player, this.now)
+        player.hp = Math.max(1, Math.round(stats.maxHp * RULES.revive_stone_hp_fraction))
+        player.buffUntil.revive_cd = this.now + RULES.revive_stone_cooldown_ms
+        this.emit(player, { kind: 'revive', target: player.id, at: player.tile, amount: player.hp })
+        this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: `부활의 돌이 발동해 HP ${player.hp}(으)로 즉시 부활했습니다.` })
+        return
+      }
       delete player.buffUntil.poison
       player.poisonTickAt = undefined
+      player.stunnedUntil = undefined
       if (player.morph) this.clearMorph(player)
       this.cancelReturn(player)
       this.emit(player, { kind: 'death', target: player.id, at: player.tile })

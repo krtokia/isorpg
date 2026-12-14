@@ -1,14 +1,15 @@
 import { bossHeights } from './bosses.js'
+import type { DrawnBoss } from './bosses.js'
 import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
 import { GroundWalk } from '../ground-walk.js'
-import { isBoss, isDungeonBoss, monsterName, MONSTERS } from '../../../shared/src/content.js'
-import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { isBoss, isDungeonBoss, isFieldBoss, monsterName, MONSTERS } from '../../../shared/src/content.js'
+import { FIELD_MAP, getTile, HIDEOUT, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { MapId, Point } from '../../../shared/src/map.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
 import { ACTOR_ORIGIN, drawActor, drawIcon, itemIcon, ICONS } from './actors.js'
 import { directionVector, dropOffset, HALF_H, HALF_W, project, unproject } from './geometry.js'
-import { canvas, drawFeature, drawMinimapBase, drawTerrain, minimapPoint } from './terrain.js'
+import { canvas, drawFeature, drawMinimapBase, drawTerrainChunks, minimapPoint } from './terrain.js'
 
 type State = Extract<ServerMessage, { type: 'state' }>
 type Actor = PlayerView | MonsterView
@@ -42,9 +43,22 @@ interface Frame {
 const INTERPOLATION_MS = 130
 const FONT = '"Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
 const formHeights = { slime: 28, boar: 49, skeleton: 55, wolf: 43, guardian: 59, archer: 55, fireMage: 61, blackKnight: 70 }
-const actorHeights = { self: 56, other: 56, skeletonSoldier: 55, skeletonKnight: 65, darkCaster: 61, poisonToad: 27, mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77 }
-const actorWidths = { self: 19, other: 19, skeletonSoldier: 19, skeletonKnight: 23, darkCaster: 18, poisonToad: 22, mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 26 }
+const actorHeights = {
+  self: 56, other: 56, skeletonSoldier: 55, skeletonKnight: 65, darkCaster: 61, poisonToad: 27,
+  mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77,
+  scarecrow: 62, forest_wolf: 44, goblin_slinger: 45, zombie: 54, skeleton_archer: 56,
+  shield_trooper: 61, spear_trooper: 59, rebel_archer: 58, treant_root: 34,
+  tiller_machine: 72, treant: 80, necromancer: 80,
+}
+const actorWidths = {
+  self: 19, other: 19, skeletonSoldier: 19, skeletonKnight: 23, darkCaster: 18, poisonToad: 22,
+  mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 28,
+  scarecrow: 22, forest_wolf: 24, goblin_slinger: 18, zombie: 19, skeleton_archer: 20,
+  shield_trooper: 24, spear_trooper: 22, rebel_archer: 20, treant_root: 18,
+  tiller_machine: 34, treant: 34, necromancer: 30,
+}
 const merchantPoint = project(MERCHANT)
+const hideoutPoint = project(HIDEOUT.at)
 
 function monsterView(actor: Actor): actor is MonsterView {
   return 'kind' in actor
@@ -62,6 +76,7 @@ export class Renderer extends Phaser.Scene {
   private pointer?: { id: number; x: number; y: number }
   private markerArt!: Phaser.GameObjects.Graphics
   private map: MapId = FIELD_MAP
+  private terrainKeys: string[] = []
   private scenery: Phaser.GameObjects.GameObject[] = []
   private effectArt = new Set<Phaser.GameObjects.GameObject>()
   private miniBase!: HTMLCanvasElement
@@ -158,13 +173,18 @@ export class Renderer extends Phaser.Scene {
     this.map = map
     for (const object of this.scenery) object.destroy()
     this.scenery = []
-    if (previous !== map) this.textures.remove(`terrain/${previous}`)
+    if (previous !== map) {
+      for (const key of this.terrainKeys) if (this.textures.exists(key)) this.textures.remove(key)
+      this.terrainKeys = []
+    }
     const { size, exits } = MAPS[map]
-    const terrainKey = `terrain/${map}`
-    const left = -size * HALF_W
-    const top = project({ x: 0, y: 0 }).y - HALF_H
-    if (!this.textures.exists(terrainKey)) this.textures.addCanvas(terrainKey, drawTerrain(map))
-    this.scenery.push(this.add.image(left, top, terrainKey).setOrigin(0).setDepth(-3000))
+    const chunks = drawTerrainChunks(map)
+    for (const [index, chunk] of chunks.entries()) {
+      const terrainKey = `terrain/${map}/${index}`
+      if (!this.textures.exists(terrainKey)) this.textures.addCanvas(terrainKey, chunk.canvas)
+      if (!this.terrainKeys.includes(terrainKey)) this.terrainKeys.push(terrainKey)
+      this.scenery.push(this.add.image(chunk.x, chunk.y, terrainKey).setOrigin(0).setDepth(-3000))
+    }
     this.cameras.main.setBackgroundColor(map === FIELD_MAP ? '#344330' : '#1c2120')
 
     for (let y = 0; y < size; y++) {
@@ -184,6 +204,7 @@ export class Renderer extends Phaser.Scene {
       this.scenery.push(this.add.image(merchantPoint.x, merchantPoint.y, 'merchant')
         .setOrigin(ACTOR_ORIGIN.x, ACTOR_ORIGIN.y).setDepth(merchantPoint.y + .2))
       this.mapLabel(merchantPoint, 67, MERCHANT.name)
+      this.mapLabel(hideoutPoint, 56, HIDEOUT.name)
     }
     for (const exit of exits) {
       this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : -19, exit.name)
@@ -284,7 +305,7 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.orb ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.orb ?? ''}/${outfit?.reflectShield ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit, this.map))
     return key
   }
@@ -292,21 +313,23 @@ export class Renderer extends Phaser.Scene {
   private newFigure(actor: Actor) {
     const kind = monsterView(actor) ? actor.kind : actor.id === this.ownId ? 'self' : 'other'
     const shape = monsterView(actor) ? MONSTERS[actor.kind].shape : actor.id === this.ownId ? 'self' : 'other'
-    const boss = monsterView(actor) && isDungeonBoss(actor.kind) ? actor.kind : undefined
-    const scale = boss ? 1.24 : 1
-    const height = (boss ? bossHeights[boss] : actorHeights[shape]) * scale
+    const drawnBoss = monsterView(actor) && (isDungeonBoss(actor.kind) || (isFieldBoss(actor.kind) && actor.kind !== 'cinderKnight'))
+      ? actor.kind as DrawnBoss : undefined
+    const bossMob = monsterView(actor) && isBoss(actor.kind)
+    const scale = monsterView(actor) && isDungeonBoss(actor.kind) ? 1.24 : bossMob ? 1.16 : 1
+    const height = (drawnBoss ? bossHeights[drawnBoss] : actorHeights[shape]) * scale
     const pose = this.actorTexture(kind, actor)
     const sprite = this.add.image(0, 0, pose).setOrigin(ACTOR_ORIGIN.x, ACTOR_ORIGIN.y).setScale(scale)
     const label = this.add.text(0, -height - 11, '', {
-      fontFamily: FONT, fontSize: shape === 'cinderKnight' ? '13px' : '11px', fontStyle: 'bold',
-      color: kind === 'self' ? '#f2d994' : kind === 'other' ? '#ddc2eb' : '#e7d5af',
+      fontFamily: FONT, fontSize: bossMob ? '13px' : '11px', fontStyle: 'bold',
+      color: kind === 'self' ? '#f2d994' : kind === 'other' ? '#ddc2eb' : bossMob ? '#ffe29c' : '#e7d5af',
       stroke: '#222821', strokeThickness: 3, resolution: 2, padding: { x: 2, y: 1 },
     }).setOrigin(.5, 1)
     label.setText(monsterView(actor) ? (actor.size === 'small' ? '▴ ' : '◆ ') + monsterName(actor.kind, this.map) : actor.name)
     const marks = this.add.graphics()
     const object = this.add.container(0, 0, [marks, sprite, label])
     const figure: Figure = {
-      object, label, sprite, marks, height, width: (boss ? 36 : actorWidths[shape]) * scale, kind, pose, hitAt: -1000, swingAt: -1000,
+      object, label, sprite, marks, height, width: (drawnBoss ? 36 : actorWidths[shape]) * scale, kind, pose, hitAt: -1000, swingAt: -1000,
     }
     this.figures.set(actor.id, figure)
     return figure
@@ -369,16 +392,48 @@ export class Renderer extends Phaser.Scene {
         marks.lineStyle(2, 0xa2e5d0, .9).strokeEllipse(0, 0, 56 + pulse, 20 + pulse)
         marks.lineStyle(1, 0xcce9bd, .75).strokeEllipse(0, -20 - pulse, 35, 12)
       }
+      if (actor.stunned) {
+        marks.lineStyle(2.5, 0xff9459, .9).strokeEllipse(0, 1, 46, 16)
+        for (let i = 0; i < 3; i++) {
+          const a = now / 200 + i * 2.09
+          const sx = Math.cos(a) * 16, sy = -height - 4 + Math.sin(a) * 5
+          marks.fillStyle(0xffdb68, 1).fillPoints([{ x: sx, y: sy - 5 }, { x: sx + 2, y: sy - 1 },
+            { x: sx + 5, y: sy }, { x: sx + 1, y: sy + 1 }, { x: sx, y: sy + 5 }, { x: sx - 2, y: sy + 1 },
+            { x: sx - 5, y: sy }, { x: sx - 1, y: sy - 1 }], true)
+        }
+      }
     }
     if (monsterView(actor) && actor.warning) {
-      const { at, radius, pattern } = actor.warning
-      const center = project(at)
-      const x = center.x - point.x, y = center.y - point.y
-      const w = radius * 2 * Math.SQRT2 * HALF_W, h = radius * 2 * Math.SQRT2 * HALF_H
-      const color = pattern === 'summon' || pattern === 'blink' ? 0xd59af5 : 0xff996b
-      marks.fillStyle(color, .16).fillEllipse(x, y, w, h)
-      marks.lineStyle(3, color, .9).strokeEllipse(x, y, w, h, 64)
-      marks.lineStyle(1, color, .75).strokeEllipse(x, y, w - 7, h - 4, 64)
+      const { at, radius, pattern, tiles } = actor.warning
+      const color = pattern === 'root_heal' ? 0x72e388
+        : pattern === 'necro_aoe' ? 0xe06eff
+        : pattern === 'shield_bash' ? 0xff5a5a
+        : pattern === 'summon' || pattern === 'blink' || pattern === 'necro_ritual' ? 0xd59af5
+        : 0xff8c55
+      if (tiles?.length) {
+        const pulse = 0.22 + 0.12 * Math.sin(now / 90)
+        for (const tile of tiles) {
+          const c = project(tile)
+          const tx = c.x - point.x, ty = c.y - point.y
+          const pts = [
+            { x: tx, y: ty - HALF_H * .88 }, { x: tx + HALF_W * .88, y: ty },
+            { x: tx, y: ty + HALF_H * .88 }, { x: tx - HALF_W * .88, y: ty },
+          ]
+          marks.fillStyle(color, pulse).fillPoints(pts, true)
+          marks.lineStyle(2.5, color, .95).strokePoints(pts, true)
+        }
+      } else {
+        const center = project(at)
+        const x = center.x - point.x, y = center.y - point.y
+        const w = radius * 2 * Math.SQRT2 * HALF_W, h = radius * 2 * Math.SQRT2 * HALF_H
+        marks.fillStyle(color, .18).fillEllipse(x, y, w, h)
+        marks.lineStyle(3, color, .9).strokeEllipse(x, y, w, h, 64)
+        marks.lineStyle(1, color, .75).strokeEllipse(x, y, w - 7, h - 4, 64)
+      }
+    }
+    if (monsterView(actor) && actor.healing) {
+      const pulse = 4 * Math.sin(now / 140)
+      marks.lineStyle(2.5, 0x78eb91, .88).strokeEllipse(0, 1, 74 + pulse, 25 + pulse * .35)
     }
     if (monsterView(actor) && actor.enraged) marks.lineStyle(3, 0xff685b, .8).strokeEllipse(0, 1, 76, 24)
     if (monsterView(actor) && actor.stunned) {
@@ -461,6 +516,13 @@ export class Renderer extends Phaser.Scene {
       this.onInput({ type: 'move', ...exit.at }, tile)
       return
     }
+    if (this.map === FIELD_MAP && Math.abs(hideoutPoint.x - point.x) <= 30
+      && point.y >= hideoutPoint.y - 60 && point.y <= hideoutPoint.y + 8) {
+      this.aim = undefined
+      this.marker = { point: HIDEOUT.at, at: performance.now() }
+      this.onInput({ type: 'move', ...HIDEOUT.at }, tile)
+      return
+    }
     const choices = [
       ...[...this.figures].filter(([, figure]) => figure.kind !== 'self' && figure.kind !== 'other')
         .filter(([, { object, width, height }]) => Math.abs(object.x - point.x) <= width + 4
@@ -501,9 +563,31 @@ export class Renderer extends Phaser.Scene {
       if (event.pattern === 'volley' || event.pattern === 'blink') {
         this.drawSkill({ ...event, kind: 'skill', skill: event.pattern === 'blink' ? 'hemStep' : 'bolt', caster: event.target })
       }
-      const flash = this.add.ellipse(point.x, point.y, 85, 40, 0xffbb7a, .45).setDepth(1999)
+      const tint = event.pattern === 'root_heal' ? 0x7ef095
+        : event.pattern === 'necro_aoe' || event.pattern === 'necro_ritual' ? 0xd980ff
+        : event.pattern === 'shield_bash' ? 0xff6e63
+        : 0xffbb7a
+      const flash = this.add.ellipse(point.x, point.y, event.pattern === 'necro_aoe' ? 140 : 85,
+        event.pattern === 'necro_aoe' ? 68 : 40, tint, .48).setDepth(1999)
       this.effectArt.add(flash)
-      this.tweens.add({ targets: flash, scale: 1.8, alpha: 0, duration: 400, onComplete: () => this.finishEffect(flash) })
+      this.tweens.add({ targets: flash, scale: 1.8, alpha: 0, duration: 420, onComplete: () => this.finishEffect(flash) })
+      return
+    }
+    if (event.kind === 'revive') {
+      const pillar = this.add.ellipse(point.x, point.y - 38, 28, 92, 0xb8f6ff, .82).setDepth(2000)
+      const ring = this.add.ellipse(point.x, point.y, 44, 18).setStrokeStyle(3, 0xffe48c, .95).setDepth(2000)
+      this.effectArt.add(pillar)
+      this.effectArt.add(ring)
+      this.tweens.add({ targets: pillar, scaleX: 2.2, scaleY: .35, alpha: 0, duration: 680, onComplete: () => this.finishEffect(pillar) })
+      this.tweens.add({ targets: ring, scale: 2.4, alpha: 0, duration: 680, onComplete: () => this.finishEffect(ring) })
+      const label = this.add.text(figure?.object.x ?? point.x, (figure?.object.y ?? point.y) - (figure?.height ?? 56) - 24,
+        `부활! +${event.amount}`, {
+          fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#fff3a8',
+          stroke: '#24343a', strokeThickness: 4, resolution: 2,
+        }).setOrigin(.5, 1).setDepth(2002)
+      this.effectArt.add(label)
+      this.tweens.add({ targets: label, y: label.y - 34, alpha: 0, duration: 1100, ease: 'Sine.easeIn',
+        onComplete: () => this.finishEffect(label) })
       return
     }
     if (event.kind === 'morph') {
@@ -531,18 +615,31 @@ export class Renderer extends Phaser.Scene {
       this.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 540, onComplete: () => this.finishEffect(ring) })
       return
     }
-    const text = event.kind === 'hit' ? (event.blocked ? '막기' : event.damage ? String(event.damage) + (event.critical ? '!' : '') : '빗나감')
+    const text = event.kind === 'hit'
+      ? (event.blocked ? '막기'
+        : event.reflect ? '반사 ' + event.damage
+        : event.damage ? String(event.damage) + (event.critical ? '!' : event.reduced ? ' (방패)' : '')
+        : '빗나감')
       : event.kind === 'heal' ? '+' + event.amount : event.kind === 'enhance' ? (event.success ? '강화 성공' : '장비 소멸') : '레벨 상승'
     const color = event.kind === 'heal' ? '#c3de9f' : event.kind === 'level' ? '#ffe0a0'
       : event.kind === 'enhance' ? (event.success ? '#fbe098' : '#ffa68e')
+      : event.reflect ? '#9ceeff' : event.reduced ? '#a9c5db'
       : event.critical ? '#ffbd42' : event.poison ? '#b1e977' : event.target === this.ownId ? '#ffa68e' : event.damage ? '#ffe6b1' : '#d9d9c5'
     const label = this.add.text(figure?.object.x ?? point.x, (figure?.object.y ?? point.y) - (figure?.height ?? 40) - 23, text, {
-      fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? (event.critical ? '32px' : '22px') : '12px', fontStyle: 'bold',
+      fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? (event.critical ? '32px' : event.reflect || event.reduced ? '17px' : '22px') : '12px', fontStyle: 'bold',
       color, stroke: '#282019', strokeThickness: 3, resolution: 2,
     }).setOrigin(.5, 1).setDepth(2001)
     this.effectArt.add(label)
     this.tweens.add({ targets: label, y: label.y - 29, alpha: 0, duration: 860, ease: 'Sine.easeIn',
       onComplete: () => this.finishEffect(label) })
+    if (event.kind === 'hit' && event.stun) {
+      const stunLabel = this.add.text(figure?.object.x ?? point.x, (figure?.object.y ?? point.y) - (figure?.height ?? 40) - 46, '기절!', {
+        fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffd966', stroke: '#3a1f16', strokeThickness: 4, resolution: 2,
+      }).setOrigin(.5, 1).setDepth(2002)
+      this.effectArt.add(stunLabel)
+      this.tweens.add({ targets: stunLabel, y: stunLabel.y - 24, alpha: 0, duration: 950, ease: 'Sine.easeIn',
+        onComplete: () => this.finishEffect(stunLabel) })
+    }
   }
 
   private drawSkill(event: Extract<GameEvent, { kind: 'skill' }>) {
@@ -575,6 +672,10 @@ export class Renderer extends Phaser.Scene {
       if (event.skill === 'arrow') {
         bolt.lineStyle(2, 0xd8b379).lineBetween(-21, 0, 2, 0)
         bolt.fillStyle(0xd9e8cc).fillTriangle(5, 0, -1, -3, -1, 3)
+      } else if (event.skill === 'stone') {
+        bolt.fillStyle(0x9a9386, .45).fillTriangle(-18, 0, 0, -4, 0, 4)
+        bolt.fillStyle(0x888175, 1).fillCircle(0, 0, 5)
+        bolt.fillStyle(0xbeb7a7, 1).fillCircle(-1.5, -1.5, 2)
       } else {
         bolt.fillStyle(color, .35).fillTriangle(-32, 0, 2, -6, 2, 6)
         bolt.fillStyle(color, 1).fillEllipse(0, 0, 16, 8)

@@ -136,14 +136,16 @@ describe('크기별 무기와 방패', () => {
     expect(MONSTERS.caveBat.stepMs).toBeLessThan(MONSTERS.mossling.stepMs)
     const p = starterProgress('keeper')
     const world = new World(() => .5)
-    const id = world.addPlayer('거미줄', { ...p, tile: { x: 43, y: 30 } })
+    const spiderSpawn = MAP_COMBAT.hollow.spawns.find(s => s.kind === 'silkSpider')!.at
+    const start = { x: spiderSpawn.x - 1, y: spiderSpawn.y }
+    const id = world.addPlayer('거미줄', { ...p, map: 'hollow', tile: start })
     world.tick(100)
     const spider = world.state(id)!.monsters.find(m => m.kind === 'silkSpider')!
-    expect(world.state(id)!.events).toContainEqual(expect.objectContaining({ kind: 'hit', attacker: spider.id, target: id, damage: 2 }))
-    world.input(id, { type: 'move', x: 42, y: 30 })
+    expect(world.state(id)!.events).toContainEqual(expect.objectContaining({ kind: 'hit', attacker: spider.id, target: id, damage: 8 }))
+    world.input(id, { type: 'move', x: start.x - 1, y: start.y })
     world.tick(200)
     world.tick(450)
-    expect(world.state(id)!.players[0].x).toBeCloseTo(43 - 250 / 375)
+    expect(world.state(id)!.players[0].x).toBeCloseTo(start.x - 250 / 375)
     expect(movementMs({ ...p, slowedUntil: 1300 }, 1300)).toBe(250)
   })
 

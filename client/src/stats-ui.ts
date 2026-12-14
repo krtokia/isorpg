@@ -63,7 +63,7 @@ export class StatsUi {
       '+' + levelGrowth(player.job, 'hp', self.stats.vitality) + ' / +' + levelGrowth(player.job, 'mp', self.stats.mana),
       player.level === LEVEL_CAP ? '최고 레벨' : formatXp(self.xp) + ' / ' + formatXp(self.nextXp),
       '+' + self.hpRegen + ' / +' + self.mpRegen, '+' + self.healBonus, percent(self.crit), percent(self.spellCrit), '+' + self.extraHit,
-      percent(self.mr), percent(self.poisonResist), percent(self.potionBonus)]
+      percent(self.mr), percent(self.poisonResist), percent(self.potionBonus), percent(self.reflect)]
     this.dialog.querySelectorAll('dd').forEach((cell, i) => { cell.textContent = String(values[i]) })
     const cost = self.resetCost
     this.reset.disabled = spentPoints(self.allocated) === 0 || (cost > 0 && (!self.shop || self.gold < cost))

@@ -20,6 +20,8 @@
     "screens": "tsx scripts/screens.ts",
     "screens:6": "tsx scripts/morph-screens.ts",
     "account": "tsx server/src/account-cli.ts",
+    "screens:14": "tsx scripts/field-screens.ts",
+    "balance:14": "tsx scripts/field-balance.ts",
     "screens:13": "tsx scripts/combat-screens.ts",
     "balance:13": "tsx scripts/combat-balance.ts",
     "screens:12": "tsx scripts/melee-screens.ts",

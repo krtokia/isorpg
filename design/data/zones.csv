@@ -1,0 +1,5 @@
+id,name,minLevel,maxLevel,stats,rewards,boss,color
+farmland,마을 앞 경작지,1,10,1,1,tiller_machine,#9a8955
+forest,위험한 숲,5,15,1,1,treant,#36573a
+deadlands,죽음의 땅,10,20,1,1,necromancer,#6c5e52
+outpost,반란군 주둔지,15,25,1,1,cinderKnight,#7b5247

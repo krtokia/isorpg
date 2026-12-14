@@ -34,7 +34,7 @@ export function slotName(slot: GearSlot) {
 }
 
 type BonusKey = Stat | 'maxHp' | 'maxMp' | 'hpRegen' | 'mpRegen' | 'crit' | 'spellCrit' | 'extraHit' | 'undeadBonus'
-  | 'mr' | 'poisonResist' | 'potionBonus' | 'bagBonus' | 'hitBonus'
+  | 'mr' | 'poisonResist' | 'potionBonus' | 'bagBonus' | 'hitBonus' | 'reflect'
 type GearBonuses = Partial<Record<BonusKey, number>>
 export interface GearSpec extends GearBonuses {
   kind: 'gear'

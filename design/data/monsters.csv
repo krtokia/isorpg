@@ -1,15 +1,27 @@
-id,name,race,size,shape,tone,hp,attack,defense,attackMs,sight,leash,stepMs,respawnMs,xp,gold,goldChance,slowMs,lootGroup,localTier
-skeletonSoldier,해골 병사,undead,small,skeletonSoldier,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true
-skeletonKnight,해골 기사,undead,large,skeletonKnight,field,49,10,0,950,5,9,380,16000,34,24,1,,thornback,true
-poisonToad,독두꺼비,poison,small,poisonToad,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true
-darkCaster,어둠 술사,caster,small,darkCaster,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true
-caveBat,갈색 박쥐,beast,small,caveBat,field,25,4,0,1100,4,7,260,10000,18,10,1,,mossling,true
-silkSpider,실거미,poison,small,silkSpider,field,25,4,0,1100,4,7,510,10000,18,10,1,1200,mossling,true
-stoneBear,바위 곰,beast,large,stoneBear,field,49,10,3,950,5,9,540,16000,34,24,1,,thornback,true
-mossling,슬라임,slime,small,mossling,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,false
-thornback,멧돼지,beast,large,thornback,field,49,10,0,950,5,9,380,16000,34,24,1,,thornback,false
-cinderKnight,흑기사,undead,large,cinderKnight,field,148,22,0,840,6,10,320,40000,110,90,1,,cinderKnight,false
-sootMoss,동굴 슬라임,slime,small,mossling,cave,25,4,1,1100,4,7,510,10000,18,10,1,,sootMoss,false
-shaleTusk,동굴 멧돼지,beast,large,thornback,cave,49,9.6,2,950,5,9,380,16000,34,24,1,,shaleTusk,false
-flintMoss,검은 슬라임,slime,small,mossling,crypt,130,4,1,1100,4,7,510,10000,18,10,1,,flintMoss,false
-basaltTusk,뿔멧돼지,beast,large,thornback,crypt,180,11.6,2,950,5,9,380,16000,34,24,1,,basaltTusk,false
+id,name,race,size,shape,tone,hp,attack,defense,attackMs,sight,leash,stepMs,respawnMs,xp,gold,goldChance,slowMs,lootGroup,localTier,zone,localDefense,range,attackKind,projectile,immobile,packRadius,frontReduction
+skeletonSoldier,해골 병사,undead,small,skeletonSoldier,field,320,47,8,1000,5,9,390,18000,80,56,1,,zombie,true,deadlands,0,,,,,,
+skeletonKnight,해골 기사,undead,large,skeletonKnight,field,49,10,0,950,5,9,380,16000,34,24,1,,thornback,true,,,,,,,,
+poisonToad,독두꺼비,poison,small,poisonToad,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true,,,,,,,,
+darkCaster,어둠 술사,caster,small,darkCaster,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true,,,,,,,,
+caveBat,갈색 박쥐,beast,small,caveBat,field,25,4,0,1100,4,7,260,10000,18,10,1,,mossling,true,,,,,,,,
+silkSpider,실거미,poison,small,silkSpider,field,25,4,0,1100,4,7,510,10000,18,10,1,1200,mossling,true,,,,,,,,
+stoneBear,바위 곰,beast,large,stoneBear,field,205,30,7,1100,5,9,540,18000,66,48,1,,stoneBear,true,forest,3,,,,,,
+mossling,슬라임,slime,small,mossling,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,false,farmland,,,,,,,
+thornback,대형 멧돼지,beast,large,thornback,field,110,13,2,1000,5,9,380,24000,32,24,1,,thornback,false,farmland,,,,,,,
+cinderKnight,흑기사,undead,large,cinderKnight,field,6400,108,18,1080,7,12,480,120000,640,360,1,,cinderKnight,false,outpost,,,,,,,
+sootMoss,동굴 슬라임,slime,small,mossling,cave,25,4,1,1100,4,7,510,10000,18,10,1,,sootMoss,false,,,,,,,,
+shaleTusk,동굴 멧돼지,beast,large,thornback,cave,49,9.6,2,950,5,9,380,16000,34,24,1,,shaleTusk,false,,,,,,,,
+flintMoss,검은 슬라임,slime,small,mossling,crypt,130,4,1,1100,4,7,510,10000,18,10,1,,flintMoss,false,,,,,,,,
+basaltTusk,뿔멧돼지,beast,large,thornback,crypt,180,11.6,2,950,5,9,380,16000,34,24,1,,basaltTusk,false,,,,,,,,
+scarecrow,허수아비,construct,small,scarecrow,field,68,9,1,1050,4,0,1000,22000,19,14,1,,mossling,false,farmland,,,,,true,,
+tiller_machine,경작 기계,construct,large,tiller_machine,field,2200,38,6,1350,6,10,740,60000,200,140,1,,tiller_machine,false,farmland,,,,,,,
+forest_wolf,늑대,beast,small,forest_wolf,field,130,26,4,960,5,10,260,16000,46,30,1,,forest_wolf,false,forest,,,,,,5,
+goblin_slinger,고블린 돌팔매꾼,humanoid,small,goblin_slinger,field,110,23,3,1180,5,9,420,16000,42,28,1,,forest_wolf,false,forest,,4,ranged,stone,,,
+treant,나무정령,plant,large,treant,field,3400,86,11,1100,6,10,760,75000,340,240,1,,treant,false,forest,,,,,,,
+treant_root,나무정령의 뿌리,plant,small,treant_root,field,260,0,0,2000,0,0,1000,60000,0,0,0,,mossling,false,forest,,,,,true,,
+zombie,좀비,undead,small,zombie,field,380,46,7,1200,5,10,640,19000,86,60,1,,zombie,false,deadlands,,,,,,4,
+skeleton_archer,해골 궁수,undead,small,skeleton_archer,field,265,44,6,1180,6,10,440,18000,76,52,1,,zombie,false,deadlands,,5,ranged,arrow,,,
+necromancer,강령술사,undead,large,necromancer,field,4600,72,13,1200,7,11,560,95000,480,320,1,,necromancer,false,deadlands,,4,magic,,,,
+shield_trooper,방패병,humanoid,large,shield_trooper,field,460,48,11,1320,5,10,540,18000,165,96,1,,shield_trooper,false,outpost,,,,,,,0.55
+spear_trooper,창병,humanoid,small,spear_trooper,field,350,49,8,1080,5,10,400,17000,132,84,1,,shield_trooper,false,outpost,,2,melee,,,,
+rebel_archer,반란군 궁수,humanoid,small,rebel_archer,field,295,45,7,1160,6,10,420,17000,124,78,1,,shield_trooper,false,outpost,,5,ranged,arrow,,,

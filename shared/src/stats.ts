@@ -101,7 +101,7 @@ export function deriveStats(player: Character, now = 0) {
   let smallBonus = 0, largeBonus = 0, weaponSpeed = 1, block = 0
   let protection = 0, extraHp = 0, extraMp = 0, hpRegen = 0, mpRegen = 0
   let critBonus = 0, spellCritBonus = 0, extraHit = 0, undeadBonus = 0, stun = false
-  let mr = 0, poisonResist = 0, potionBonus = 0, hitBonus = 0
+  let mr = 0, poisonResist = 0, potionBonus = 0, hitBonus = 0, reflect = 0
   for (const piece of gear) {
     const slot = wornSlot(equipped, piece)
     if (!slot || (slot === 'weapon' && form?.naturalWeapon != null)) continue
@@ -115,7 +115,10 @@ export function deriveStats(player: Character, now = 0) {
       }
     } else {
       protection += gearPower(piece)
-      if (slot === 'shield') block = shieldBlockChance(bonus.block ?? 0, job)
+      if (slot === 'shield') {
+        block = shieldBlockChance(bonus.block ?? 0, job)
+        reflect += bonus.reflect ?? 0
+      }
     }
     critBonus += bonus.crit ?? 0
     spellCritBonus += bonus.spellCrit ?? 0
@@ -132,6 +135,7 @@ export function deriveStats(player: Character, now = 0) {
     hpRegen += bonus.hpRegen ?? 0
     mpRegen += bonus.mpRegen ?? 0
   }
+  if ((player.buffUntil?.food_hp ?? 0) > now) extraHp += RULES.food_hp_bonus
   const agility = effective(stats.agility)
   const wardBonus = { attack: 0, defense: 0 }
   for (const { id, effect } of wardSkills) {
@@ -144,6 +148,7 @@ export function deriveStats(player: Character, now = 0) {
   const attackMs = Math.max(MIN_ATTACK_MS, actionTimes(player.buffUntil ?? {}, now).attackMs / haste / (form?.attackSpeed ?? 1) / weaponSpeed)
   return { ...criticalChances(agility, effective(stats.magic), critBonus, spellCritBonus),
     extraHit, undeadBonus, stun, mr: Math.min(mr, COMBAT.mrCap), poisonResist: Math.min(1, poisonResist), potionBonus,
+    reflect: Math.min(1, reflect),
     stats, attack, attackBySize: { small: attack + smallBonus, large: attack + largeBonus }, defense, block,
     hit: Math.min(RULES.hit_cap, RULES.hit_base + hitBonus + agility * RULES.hit_agility + (form?.hit ?? 0)),
     evade: Math.min(RULES.evade_cap, RULES.evade_base + agility * RULES.evade_agility + (form?.evade ?? 0)),

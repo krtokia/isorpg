@@ -1,10 +1,14 @@
 import { FLOORS } from './generated/tables.js'
+import { FIELD_PATTERN_NAMES } from './zones.js'
+import type { FieldBossPattern } from './zones.js'
 export { FLOORS }
 
 // Floor order is also the stair and waystone progression.
-type Pattern = 'slam' | 'volley' | 'summon' | 'rage' | 'blink'
-export const PATTERN_NAMES: Record<Pattern, string> = {
+export type DungeonPattern = 'slam' | 'volley' | 'summon' | 'rage' | 'blink'
+export type BossPattern = DungeonPattern | FieldBossPattern
+export const PATTERN_NAMES: Record<BossPattern, string> = {
   slam: '내려치기', volley: '탄착', summon: '소환', rage: '광폭화', blink: '순간이동',
+  ...FIELD_PATTERN_NAMES,
 }
 
 export type Floor = typeof FLOORS[number]

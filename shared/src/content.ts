@@ -1,9 +1,11 @@
-import { CONSUMABLES, SPEED_BUFFS, RULES, MONSTERS as monsters, LOCAL_TIER_IDS, SPAWNS, DROP_EXTENSIONS, SHOP_IDS } from './generated/tables.js'
+import { CONSUMABLES, SPEED_BUFFS, FOOD_ITEMS, RULES, MONSTERS as monsters, LOCAL_TIER_IDS, SPAWNS, DROP_EXTENSIONS, SHOP_IDS } from './generated/tables.js'
 import { COMBAT } from './combat.js'
-import type { Race } from './combat.js'
+import type { AttackType, Race } from './combat.js'
 import type { MonsterSize } from './melee.js'
 import { dungeonFloor, FLOORS, floorTable } from './floors.js'
 import type { DungeonBoss } from './floors.js'
+import { FIELD_BOSSES, ZONE_BY_ID } from './zones.js'
+import type { FieldBossId, FieldZoneId } from './zones.js'
 import { TROPHIES } from './boss-gear.js'
 import { GEAR_ITEMS } from './gear.js'
 import type { GearId } from './gear.js'
@@ -12,7 +14,7 @@ import type { SkillId } from './skills.js'
 import type { MapId, Point } from './map.js'
 
 export * from './gear.js'
-export { SPEED_BUFFS, SHOP_IDS }
+export { SPEED_BUFFS, SHOP_IDS, FOOD_ITEMS }
 export { HEAL_ITEMS, BUFF_ITEMS } from './generated/tables.js'
 
 export const TICK_MS = RULES.tick_ms
@@ -27,7 +29,13 @@ export const BAG_SLOTS = RULES.bag_slots
 export const STACK_LIMIT = RULES.stack_limit
 export const BUFF_WARNING_MS = RULES.buff_warning_ms
 
-export const BUFFS = { ...SPEED_BUFFS, poison: { duration: COMBAT.poisonDuration }, experience: { duration: RULES.experience_duration } } as const
+export const BUFFS = {
+  ...SPEED_BUFFS,
+  poison: { duration: COMBAT.poisonDuration },
+  experience: { duration: RULES.experience_duration },
+  food_hp: { duration: RULES.food_hp_duration_ms, maxHp: RULES.food_hp_bonus },
+  revive_cd: { duration: RULES.revive_stone_cooldown_ms },
+} as const
 export type BuffId = keyof typeof BUFFS
 export type BuffTimes = Partial<Record<BuffId, number>>
 
@@ -63,6 +71,8 @@ export function actionTimes(buffs: BuffTimes, now: number) {
 
 export type MonsterShape = 'mossling' | 'thornback' | 'cinderKnight' | 'caveBat' | 'silkSpider' | 'stoneBear'
   | 'skeletonSoldier' | 'skeletonKnight' | 'poisonToad' | 'darkCaster'
+  | 'scarecrow' | 'tiller_machine' | 'forest_wolf' | 'goblin_slinger' | 'treant' | 'treant_root'
+  | 'zombie' | 'skeleton_archer' | 'necromancer' | 'shield_trooper' | 'spear_trooper' | 'rebel_archer'
 
 interface MonsterSpec {
   race: Race
@@ -83,6 +93,14 @@ interface MonsterSpec {
   gold: number
   goldChance: number
   loot: readonly (readonly [ItemId, number, (readonly GearId[])?])[]
+  zone?: FieldZoneId
+  localDefense?: number
+  range?: number
+  attackKind?: AttackType
+  projectile?: 'stone' | 'arrow'
+  immobile?: boolean
+  packRadius?: number
+  frontReduction?: number
 }
 
 export const MONSTERS = monsters satisfies Record<string, MonsterSpec>
@@ -90,12 +108,16 @@ const localTiers = new Set<string>(LOCAL_TIER_IDS)
 
 export type MonsterKind = keyof typeof MONSTERS
 
-export function isBoss(kind: MonsterKind): boolean {
-  return kind === 'cinderKnight' || isDungeonBoss(kind)
+export function isFieldBoss(kind: MonsterKind): kind is FieldBossId {
+  return Object.hasOwn(FIELD_BOSSES, kind)
 }
 
 export function isDungeonBoss(kind: MonsterKind): kind is DungeonBoss {
   return Object.hasOwn(TROPHIES, kind)
+}
+
+export function isBoss(kind: MonsterKind): boolean {
+  return isFieldBoss(kind) || isDungeonBoss(kind)
 }
 
 export function monsterName(kind: MonsterKind, map: MapId) {
@@ -123,10 +145,19 @@ export function monsterStats(kind: MonsterKind, map: MapId) {
     habitat = floor.depth === 1 ? (large ? MONSTERS.shaleTusk : MONSTERS.sootMoss)
       : (large ? MONSTERS.basaltTusk : MONSTERS.flintMoss)
   }
-  const { stats, rewards } = MAP_COMBAT[map]
-  return { ...spec, loot: habitat.loot, hp: Math.round(habitat.hp * stats), attack: Math.round(habitat.attack * stats),
-    defense: Math.round((habitat.defense + (habitat !== spec ? spec.defense : 0)) * stats),
-    xp: habitat.xp * rewards, gold: habitat.gold * rewards }
+  const zone = !floor && spec.zone ? ZONE_BY_ID[spec.zone] : undefined
+  const stats = floor ? MAP_COMBAT[map].stats : (zone && !isFieldBoss(kind) ? zone.stats : 1)
+  const rewards = floor ? MAP_COMBAT[map].rewards : (zone && !isFieldBoss(kind) ? zone.rewards : 1)
+  const extraDefense = habitat !== spec ? (spec.localDefense ?? spec.defense) : 0
+  return {
+    ...spec,
+    loot: habitat.loot,
+    hp: Math.round(habitat.hp * stats),
+    attack: Math.round(habitat.attack * stats),
+    defense: Math.round((habitat.defense + extraDefense) * stats),
+    xp: Math.round(habitat.xp * rewards),
+    gold: Math.round(habitat.gold * rewards),
+  }
 }
 
 export const LEVEL_CAP = RULES.level_cap
@@ -175,7 +206,7 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
   const floor = dungeonFloor(map)
   const loot: Loot[] = []
   // A guaranteed reward skips the probability roll.
-  if (goldChance === 1 || random() < goldChance) loot.push({ kind: 'gold', amount: gold })
+  if (gold > 0 && (goldChance === 1 || random() < goldChance)) loot.push({ kind: 'gold', amount: gold })
   for (const [item, chance, alternatives] of items as MonsterSpec['loot']) {
     const roll = random()
     if (roll < chance) {
@@ -188,6 +219,21 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
       const share = RULES.original_share
       const chosen = pool && fraction >= share ? pool[Math.floor((fraction - share) / (1 - share) * pool.length)] : item
       loot.push({ kind: 'item', item: chosen, amount: 1 })
+    }
+  }
+  if (!floor && isFieldBoss(kind)) {
+    const fb = FIELD_BOSSES[kind]
+    if ('bonusItem' in fb && fb.bonusItem && fb.bonusCount && fb.bonusChance) {
+      if (fb.bonusChance === 1 || random() < fb.bonusChance) {
+        loot.push({ kind: 'item', item: fb.bonusItem, amount: fb.bonusCount })
+      }
+    }
+    if (fb.rareChance > 0 && fb.rareItems.length > 0) {
+      const roll = random()
+      if (roll < fb.rareChance) {
+        const index = Math.min(fb.rareItems.length - 1, Math.floor(roll / (fb.rareChance / fb.rareItems.length)))
+        loot.push({ kind: 'item', item: fb.rareItems[index], amount: 1 })
+      }
     }
   }
   if (floor) {

@@ -93,3 +93,24 @@ boss_summon_hp,0.18,소환수 기본 HP 비율
 boss_slam_range,2,내려치기 발동 거리(칸)
 boss_slam_radius,2.5,내려치기 예고 반경(칸)
 boss_radius,1.25,다른 보스 패턴 예고 반경(칸)
+boss_attack_ms,840,층 보스 기본 평타 간격(ms)
+boss_sight,6,층 보스 기본 인식 거리(칸)
+boss_leash,10,층 보스 기본 추격 한도(칸)
+boss_xp,110,층 보스 기본 경험치
+food_hp_duration_ms,600000,주먹밥 최대 HP 버프 지속(ms)
+food_hp_bonus,35,주먹밥 최대 HP 증가량
+revive_stone_hp_fraction,0.5,부활의 돌 부활 HP 비율
+revive_stone_cooldown_ms,30000,부활의 돌 재발동 금지 시간(ms)
+plow_slam_power,4.5,경작 기계 정면 내려찍기 피해 배율
+plow_slam_length,2,경작 기계 정면 내려찍기 길이(칸)
+treant_heal_trigger,0.55,나무정령 뿌리 치유 발동 HP 비율
+treant_heal_fraction,0.14,나무정령 뿌리 치유 틱당 최대 HP 비율
+treant_heal_interval_ms,1300,나무정령 뿌리 치유 간격(ms)
+treant_heal_ticks,12,나무정령 뿌리 치유 최대 틱 횟수
+necro_revive_ms,12000,강령술사 부하 부활 재사용(ms)
+necro_aoe_power,5.8,강령술사 광역마법 피해 배율
+necro_aoe_radius,2.2,강령술사 광역마법 반경(칸)
+necro_aoe_range,6,강령술사 광역마법 사거리(칸)
+knight_bash_power,3.7,흑기사 정면 강타 피해 배율
+knight_bash_stun_ms,1100,흑기사 정면 강타 기절 지속(ms)
+knight_bash_post_delay_ms,900,흑기사 기절 해제 후 다음 공격 여유(ms)

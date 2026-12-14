@@ -1,8 +1,9 @@
-import { ITEMS, ITEM_IDS, SHOP_IDS, MAP_COMBAT, monsterStats, experiencePotionChance } from '../../shared/src/content.ts'
+import { ITEMS, ITEM_IDS, SHOP_IDS, MAP_COMBAT, MONSTERS, isFieldBoss, monsterStats, experiencePotionChance } from '../../shared/src/content.ts'
 import { GEAR_ITEMS, GEAR_TYPES } from '../../shared/src/gear.ts'
 import { DROP_EXTENSIONS, STARTER_GEAR, RULES, CONSUMABLES, BOOKS, ITEM_DESCRIPTIONS, SPEED_BUFFS } from '../../shared/src/generated/tables.ts'
 import { COMBAT } from '../../shared/src/combat.ts'
 import { TROPHIES } from '../../shared/src/boss-gear.ts'
+import { FIELD_BOSSES, ZONE_BY_ID } from '../../shared/src/zones.ts'
 import { JOBS, SKILLS } from '../../shared/src/skills.ts'
 import { STAT_NAMES } from '../../shared/src/stats.ts'
 import { dungeonFloor, FLOORS } from '../../shared/src/floors.ts'
@@ -29,6 +30,15 @@ function itemSources() {
         for (const alt of [...alternatives, ...(extra?.alternatives ?? [])]) drops.get(alt).add(map)
       }
       if (experiencePotionChance(kind, map) > 0) drops.get('experiencePotion').add(map)
+      if (!floor && isFieldBoss(kind)) {
+        const fb = FIELD_BOSSES[kind]
+        const label = `${ZONE_BY_ID[fb.zone].name} ${named(MONSTERS[kind].name, kind)}`
+        if (fb.bonusItem && fb.bonusChance > 0) sources.get(fb.bonusItem).push(label)
+        if (fb.rareChance > 0) {
+          for (const id of fb.rareItems) sources.get(id).push(label)
+        }
+        continue
+      }
       if (!floor) continue
       const boss = kind === floor.boss
       const next = FLOORS[floor.depth]
@@ -47,7 +57,7 @@ function itemSources() {
 const bonuses = { ...STAT_NAMES, maxHp: '최대 HP', maxMp: '최대 MP', hpRegen: 'HP 회복', mpRegen: 'MP 회복',
   extraHit: '추가 타격', bagBonus: '가방 칸' }
 const rates = { crit: '물리 치명타', spellCrit: '마법 치명타', undeadBonus: '언데드 피해', mr: 'MR',
-  poisonResist: '중독 저항', potionBonus: '물약 회복량', hitBonus: '명중', block: '기사 막기' }
+  poisonResist: '중독 저항', potionBonus: '물약 회복량', hitBonus: '명중', block: '기사 막기', reflect: '막기 반사' }
 function traits(g) {
   const result = []
   for (const [key, name] of Object.entries(bonuses)) if (g[key]) result.push(`${name} +${g[key]}`)
@@ -67,6 +77,7 @@ function useDescription(id) {
     case 'morph': return `${RULES.morph_duration_ms / 60000}분간 변신`
     case 'waystone': return dungeonFloor(item.destination).depth + '층 입구로 이동'
     case 'experience': return `${RULES.experience_duration / 60000}분간 처치 경험치 ×${RULES.experience_multiplier}`
+    case 'food': return `${RULES.food_hp_duration_ms / 60000}분간 최대 HP +${RULES.food_hp_bonus}`
     case 'speed': {
       const buff = SPEED_BUFFS[item.buff]
       return `${item.job ? JOBS[item.job].name + ' 전용 · ' : ''}${buff.duration / 60000}분간 이동 ×${buff.step} · 공속 ×${buff.attack}`

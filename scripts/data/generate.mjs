@@ -9,6 +9,7 @@ function group(rows, key, project) {
 export function generate(t) {
   const prices = new Map(t.shop.map(r => [r.item, r.buy]))
   const buy = id => prices.get(id) ?? null
+  const rules = index(t.rules.filter(r => !r.id.startsWith('combat_')), r => r.value)
   const families = index(t.families, ({ id, ...spec }) => spec)
   const gear = [...t.weapons,...t.armors,...t.accessories].sort((a,b) => a.order - b.order)
   const gearItems = index(gear, ({ id, order, family, small, large, speed, pace, hands, ...spec }) => {
@@ -21,9 +22,14 @@ export function generate(t) {
   const loot = group(t.drops,'monster',r => r.alternatives ? [r.item,r.chance,r.alternatives] : [r.item,r.chance])
   const monsters = index(t.monsters, ({ id, localTier, lootGroup, ...m }) => ({ ...m, loot: loot[lootGroup] }))
   const bossById = new Map(t.bosses.map(r => [r.id,r]))
+  const dungeonBossBase = {
+    size: 'large', shape: 'cinderKnight',
+    attackMs: rules.boss_attack_ms, sight: rules.boss_sight, leash: rules.boss_leash,
+    xp: rules.boss_xp, goldChance: 1,
+  }
   const floors = [...t.floors].sort((a,b) => a.depth - b.depth).map(({ name, ...f }) => {
     const b = bossById.get(f.boss)
-    monsters[b.id] = { ...monsters.cinderKnight, name: b.name, race: b.race, tone: f.depth === 1 ? 'cave' : 'crypt',
+    monsters[b.id] = { ...dungeonBossBase, name: b.name, race: b.race, tone: f.depth === 1 ? 'cave' : 'crypt',
       hp: b.hp / f.stats, attack: b.attack / f.stats, defense: b.defense / f.stats, stepMs: b.stepMs,
       respawnMs: b.respawnMs, gold: b.gold, loot: loot[b.lootGroup] }
     return { ...f, ...pick(b,['name','pattern','hp','attack','defense','stepMs']) }
@@ -36,8 +42,12 @@ export function generate(t) {
     ITEM_DESCRIPTIONS: index(t.items.filter(i => i.description),r => r.description),
     HEAL_ITEMS: t.items.filter(i => i.kind === 'heal').map(i => i.id),
     BUFF_ITEMS: t.items.filter(i => i.kind === 'speed').map(i => i.id),
+    FOOD_ITEMS: t.items.filter(i => i.kind === 'food').map(i => i.id),
     SHOP_IDS: t.shop.map(r => r.item),
-    TROPHIES: index(t.bosses,r => r.trophies), FLOORS: floors,
+    TROPHIES: index(t.bosses,r => r.trophies),
+    ZONES: t.zones,
+    FIELD_BOSSES: index(t.field_bosses, ({ id, ...fb }) => fb),
+    FLOORS: floors,
     MAP_NAMES: Object.fromEntries(t.floors.map(r => [r.map,r.name])),
     MONSTERS: monsters, LOCAL_TIER_IDS: t.monsters.filter(r => r.localTier).map(r => r.id),
     SPAWNS: Object.fromEntries(['field',...floors.map(f => f.map)].map(map => [map,
@@ -52,12 +62,14 @@ export function generate(t) {
     MORPHS: index(t.morphs,({ id, ...form }) => ({ ...form, naturalWeapon: form.naturalWeapon ?? null })),
     SPEED_BUFFS: index(t.buffs,({ id,...buff }) => buff),
     ENHANCEMENT: index(t.enhancement,({ id,...spec }) => spec),
-    RULES: index(t.rules.filter(r => !r.id.startsWith('combat_')),r => r.value),
+    RULES: rules,
     COMBAT: Object.fromEntries(t.rules.filter(r => r.id.startsWith('combat_')).map(r => [combatKey(r.id),r.value])),
   }
   const declarations = Object.entries(tables).map(([name,value]) =>
     `export const ${name} = ${JSON.stringify(value,null,2)} as const\n`)
   const trophies = t.bosses.flatMap(b => b.trophies)
   declarations.push('export const BOSS_GEAR = {\n' + trophies.map(id => `  ${JSON.stringify(id)}: GEAR[${JSON.stringify(id)}],`).join('\n') + '\n} as const\n')
+  const fieldBossGear = t.field_bosses.flatMap(b => b.rareItems)
+  declarations.push('export const FIELD_BOSS_GEAR = {\n' + fieldBossGear.map(id => `  ${JSON.stringify(id)}: GEAR[${JSON.stringify(id)}],`).join('\n') + '\n} as const\n')
   return '// CSV에서 자동 생성. 직접 고치지 마세요. npm run data\n' + declarations.join('\n')
 }

@@ -6,22 +6,28 @@ const bonus = {
   poisonResist: 'probability?', potionBonus: 'nonnegative?', bagBonus: 'uint?', hitBonus: 'probability?',
 }
 const gear = { id: 'id', order: 'positiveInt', name: 'text', icon: 'key', sell: 'uint', power: 'uint' }
-const race = 'slime|beast|undead|poison|caster|construct'
+const race = 'slime|beast|undead|poison|caster|construct|humanoid|plant'
 const shape = 'mossling|thornback|cinderKnight|caveBat|silkSpider|stoneBear|skeletonSoldier|skeletonKnight|poisonToad|darkCaster'
+  + '|scarecrow|tiller_machine|forest_wolf|goblin_slinger|treant|treant_root|zombie|skeleton_archer|necromancer|shield_trooper|spear_trooper|rebel_archer'
 
 export const schemas = {
-  items: { id: 'id', name: 'text', kind: 'mana|heal|speed|experience|material|morph|return|enhance|waystone|book',
+  items: { id: 'id', name: 'text', kind: 'mana|heal|speed|experience|food|revive|material|morph|return|enhance|waystone|book',
     icon: 'key', sell: 'uint', restore: 'uint?', heal: 'uint?', buff: 'key?', job: 'key?', slot: 'weapon|armor?',
     destination: 'key?', skill: 'key?', description: 'text?' },
   weapons: { ...gear, slot: 'weapon', family: 'key?', small: 'uint?', large: 'uint?', speed: 'positive?',
     pace: 'text?', hands: 'hands?', stun: 'bool?', safeLevel: 'uint?', ...bonus },
-  armors: { ...gear, slot: 'helm|armor|gloves|greaves|boots|shield', block: 'probability?', heavy: 'bool?', job: 'weaver?', ...bonus },
+  armors: { ...gear, slot: 'helm|armor|gloves|greaves|boots|shield', block: 'probability?', heavy: 'bool?', job: 'weaver?', ...bonus, reflect: 'probability?' },
   accessories: { ...gear, slot: 'belt|necklace|earring|ring', ...bonus },
   families: { id: 'id', name: 'text', speed: 'positive', pace: 'text', hands: 'hands' },
   shop: { item: 'key', buy: 'uint' },
+  zones: { id: 'id', name: 'text', minLevel: 'positiveInt', maxLevel: 'positiveInt', stats: 'positive', rewards: 'positive', boss: 'key', color: 'color' },
+  field_bosses: { id: 'key', zone: 'key', pattern: 'plow_slam|root_heal|necro_ritual|shield_bash', warningMs: 'positiveInt', cooldownMs: 'uint',
+    rareChance: 'probability', rareItems: 'keys', bonusItem: 'key?', bonusCount: 'positiveInt?', bonusChance: 'probability?' },
   monsters: { id: 'id', name: 'text', race, size: 'small|large', shape, tone: 'field|cave|crypt', hp: 'positiveInt',
     attack: 'nonnegative', defense: 'uint', attackMs: 'positiveInt', sight: 'uint', leash: 'uint', stepMs: 'positiveInt',
-    respawnMs: 'positiveInt', xp: 'uint', gold: 'uint', goldChance: 'probability', slowMs: 'uint?', lootGroup: 'key', localTier: 'bool' },
+    respawnMs: 'positiveInt', xp: 'uint', gold: 'uint', goldChance: 'probability', slowMs: 'uint?', lootGroup: 'key', localTier: 'bool',
+    zone: 'key?', localDefense: 'uint?', range: 'positiveInt?', attackKind: 'melee|ranged|magic?', projectile: 'stone|arrow?',
+    immobile: 'bool?', packRadius: 'uint?', frontReduction: 'probability?' },
   floors: { depth: 'positiveInt', map: 'id', name: 'text', level: 'positiveInt', stats: 'positive', rewards: 'positive',
     prefix: 'text', color: 'color', stone: 'key', boss: 'key' },
   bosses: { id: 'id', name: 'text', race, pattern: 'slam|volley|summon|rage|blink', hp: 'positiveInt', attack: 'nonnegative',
@@ -43,7 +49,7 @@ export const schemas = {
   rules: { id: 'id', value: 'number', meaning: 'text' },
 }
 
-export const itemFields = { heal: ['heal'], mana: ['restore'], speed: ['buff'], experience: ['buff'],
-  enhance: ['slot'], waystone: ['destination'], book: ['skill'], material: [], morph: [], return: [] }
+export const itemFields = { heal: ['heal'], mana: ['restore'], speed: ['buff'], experience: ['buff'], food: ['buff'],
+  revive: [], enhance: ['slot'], waystone: ['destination'], book: ['skill'], material: [], morph: [], return: [] }
 export const effectFields = { strike: ['power'], wave: ['power', 'radius'], stun: ['power', 'duration'],
   slow: ['power', 'duration'], ward: ['stat', 'bonus', 'duration'], heal: ['fraction'], haste: ['moveSpeed'], blink: [] }
