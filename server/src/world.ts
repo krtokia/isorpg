@@ -5,7 +5,7 @@ import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
 import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
-  acceptsGear, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
+  acceptsGear, BAG_SLOTS, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
@@ -275,6 +275,7 @@ export class World {
           if (!acceptsGear(slot, gear.item) || (worn && worn !== slot)) return notice('맞지 않는 장비 칸입니다.')
           if (slot === 'weapon' && player.morph && MORPHS[player.morph].naturalWeapon !== null
             && player.equipped.weapon !== gear.id) return notice('이 모습에서는 무기를 쓸 수 없습니다.')
+          if (player.equipped[slot] === gear.id && bagSlots(player) >= BAG_SLOTS) return notice('가방이 가득 차서 해제할 수 없습니다.')
           player.equipped[slot] = player.equipped[slot] === gear.id ? null : gear.id
           this.clampHealth(player)
         }

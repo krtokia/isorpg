@@ -150,3 +150,13 @@ describe('8판 장비', () => {
     }
   })
 })
+
+it('착용한 장비는 가방 칸을 차지하지 않는다', async () => {
+  const { bagSlots } = await import('../server/src/bag.js')
+  const bag = { inventory: { emberTonic: 1 }, nextGearId: 3,
+    gear: [{ id: 1, item: 'bronzeSplinter' as const, level: 0 }, { id: 2, item: 'pineVest' as const, level: 0 }],
+    equipped: { weapon: 1, armor: null } as any }
+  expect(bagSlots(bag)).toBe(2)
+  bag.equipped.armor = 2
+  expect(bagSlots(bag)).toBe(1)
+})

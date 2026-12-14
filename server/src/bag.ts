@@ -8,8 +8,10 @@ interface Bag {
   nextGearId: number
 }
 
+// 착용 중인 장비는 가방 칸을 차지하지 않는다(장비 11칸이 가방 24칸을 먹지 않게).
 export function bagSlots(bag: Bag): number {
-  return Object.keys(bag.inventory).length + bag.gear.length
+  const worn = new Set(Object.values(bag.equipped).filter(id => id !== null))
+  return Object.keys(bag.inventory).length + bag.gear.filter(gear => !worn.has(gear.id)).length
 }
 
 export function canAddToBag(bag: Bag, item: ItemId, amount = 1): boolean {
