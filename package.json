@@ -12,6 +12,7 @@
     "screens": "tsx scripts/screens.ts",
     "screens:6": "tsx scripts/morph-screens.ts",
     "account": "tsx server/src/account-cli.ts",
+    "screens:8": "tsx scripts/gear-screens.ts",
     "screens:7": "tsx scripts/account-screens.ts",
     "load": "tsx scripts/load.ts",
     "balance": "tsx scripts/balance.ts"

@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
@@ -86,7 +87,7 @@ it('서버가 선택·등급을 검사하고 가방과 퀵바 사용, 교체·�
 
 it('짐승의 무기·강화·지팡이 보너스를 대체하고 속도·명중·회피 상한을 적용한다', () => {
   const p = { ...freshProgress('weaver'), level: 45, gear: [{ id: 7, item: 'crystalStaff' as const, level: 9 }],
-    equipped: { weapon: 7, armor: null }, inventory: { morphScroll: 2 } }
+    equipped: { ...emptyEquipment(), weapon: 7, armor: null }, inventory: { morphScroll: 2 } }
   const normal = deriveStats(p), wolf = { ...p, morph: 'wolf' as const }
   const beast = deriveStats(wolf)
   expect(beast.stats.magic).toBe(6)

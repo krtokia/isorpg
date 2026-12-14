@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { createHash } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -31,7 +32,7 @@ it('지팡이와 로브는 착용 중 마력·마나에 더해지고 벗으면 M
   const world = new World()
   const id = world.addPlayer('장비손님', { ...freshProgress('weaver'), mp: 60,
     gear: [{ id: 1, item: 'woodStaff', level: 2 }, { id: 2, item: 'robe', level: 0 }],
-    equipped: { weapon: 1, armor: 2 } })
+    equipped: { ...emptyEquipment(), weapon: 1, armor: 2 } })
   expect(world.state(id)!.self).toMatchObject({ stats: { magic: 8, mana: 12 }, attack: 15, defense: 1, maxMp: 70, healBonus: 12 })
   world.input(id, { type: 'equip', gearId: 2 })
   world.input(id, { type: 'equip', gearId: 1 })
@@ -105,7 +106,7 @@ it('4판 마법사의 스킬·장비·버프·자동 설정을 보존하고 5판
       autoSettings: { ...data.autoSettings, priority: ['spindle'], radius: 11 } })
     await writeFile(file, JSON.stringify(old))
     const restored = store.read('저장손님')
-    expect(restored).toEqual({ ...old, allocated: noAllocation(), freeReset: true, statNoticePending: true })
+    expect(restored).toEqual({ ...old, equipped: { ...emptyEquipment(), ...old.equipped }, allocated: noAllocation(), freeReset: true, statNoticePending: true })
     expect(pointsLeft(restored.level, restored.allocated)).toBe(19)
     const world = new World()
     const id = world.addPlayer('저장손님', restored)
@@ -113,6 +114,22 @@ it('4판 마법사의 스킬·장비·버프·자동 설정을 보존하고 5판
     world.input(id, { type: 'allocate', stat: 'mana' })
     store.write({ name: '저장손님', owner: '저장손님', slot: 0 }, world.progress(id)!)
     expect(store.read('저장손님')).toEqual(world.progress(id))
+  })
+})
+
+it('7판 계정 저장의 두 장비 ID·강화와 체력을 보존해 모든 착용 칸을 다시 저장한다', async () => {
+  await withStore(async (store, _dir, file) => {
+    const owner = { name: '저장손님', owner: '계정손님', slot: 0 }
+    const gear = [{ id: 4, item: 'bronzeSplinter', level: 6 }, { id: 9, item: 'briarCoat', level: 4 }]
+    const oldSlots = { weapon: 4, armor: 9 }
+    await writeFile(file, JSON.stringify({ ...freshProgress(), ...owner, hp: 23, gold: 117,
+      equipped: oldSlots, gear, nextGearId: 12 }))
+    const loaded = store.read(owner.name, owner.owner)
+    expect(loaded.equipped).toEqual({ ...emptyEquipment(), ...oldSlots })
+    expect(loaded).toMatchObject({ gear, nextGearId: 12, hp: 23, gold: 117 })
+    store.write(owner, loaded)
+    expect(JSON.parse(await readFile(file, 'utf8')).equipped).toEqual(loaded.equipped)
+    expect(store.read(owner.name, owner.owner)).toEqual(loaded)
   })
 })
 
@@ -130,7 +147,7 @@ if (backupDir) it('실제 저장 사본 두 개의 소지품·착용·강화·�
     const self = world.state(id)!.self
     for (const key of ['level', 'xp', 'gold', 'hp', 'mp', 'job', 'tile', 'map', 'gear', 'equipped', 'nextGearId',
       'quickbar', 'skills', 'wards', 'skillCooldowns', 'buffs', 'autoSettings'] as const) {
-      if (key === 'autoSettings' && old[key]) expect(saved[key]).toMatchObject(old[key])
+      if ((key === 'autoSettings' || key === 'equipped') && old[key]) expect(saved[key]).toMatchObject(old[key])
       else if (old[key] !== undefined) expect(saved[key]).toEqual(old[key])
     }
     for (const [item, count] of Object.entries(old.inventory)) {

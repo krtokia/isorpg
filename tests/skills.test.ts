@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -89,7 +90,7 @@ describe('스킬 판정과 성장', () => {
   it('기절 중 행동이 멈추고 기절과 감속이 지정한 틱에 풀린다', () => {
     for (const [job, skill, status] of [['keeper', 'rattle', 'stunned'], ['weaver', 'snag', 'slowed']] as const) {
       const { world, state, cast } = setup(job, [skill], { map: 'vault', tile: { x: 34, y: 33 },
-        gear: [{ id: 1, item: 'basaltMantle', level: 80 }], equipped: { weapon: null, armor: 1 } })
+        gear: [{ id: 1, item: 'basaltMantle', level: 80 }], equipped: { ...emptyEquipment(), weapon: null, armor: 1 } })
       const mob = state().monsters.find(m => m.kind === 'vaultKnight')!.id
       cast(0, mob)
       world.tick(300)
@@ -201,7 +202,7 @@ it('3판의 실제 파일 형식에서 직업과 MP를 보충하고 장비·단�
     const store = new ProgressStore(dir)
     const name = '옛불객'
     const old = { level: 13, xp: 93, hp: 64, gold: 75, map: 'hollow', tile: { x: 9, y: 8 },
-      gear: [{ id: 7, item: 'briarEdge', level: 6 }], equipped: { weapon: 7, armor: null }, nextGearId: 8,
+      gear: [{ id: 7, item: 'briarEdge', level: 6 }], equipped: { ...emptyEquipment(), weapon: 7, armor: null }, nextGearId: 8,
       inventory: { emberTonic: 3 }, quickbar: ['emberTonic', null, 'homeSeal', ...Array(7).fill(null)],
       buffs: { wind: 10000 }, autoSettings: { radius: 9, healHp: 51, returnHp: 20, pickupRadius: 3, pickup: 'gold', boss: false, haste: true },
     }

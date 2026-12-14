@@ -215,7 +215,7 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.glow ?? ''}`
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit))
     return key
   }

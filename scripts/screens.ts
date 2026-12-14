@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { enterBrowserFixture } from './browser-entry.js'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -173,7 +174,7 @@ for (const { names } of expeditions) {
   const level = 18
   const template = { ...freshProgress(), level, hp: maxHp(level), nextGearId: 3,
     gear: [{ id: 1, item: 'sootSaber', level: 0 }, { id: 2, item: 'basaltMantle', level: 22 }] as const,
-    equipped: { weapon: 1, armor: 2 }, inventory: { emberTonic: 8, pinewind: 2, homeSeal: 1 },
+    equipped: { ...emptyEquipment(), weapon: 1, armor: 2 }, inventory: { emberTonic: 8, pinewind: 2, homeSeal: 1 },
   }
   const progress = { ...template, gear: [...template.gear] }
   fixtures.set(names[0], { ...progress, tile: MAPS.hollow.exits[0].arrival })
@@ -376,7 +377,7 @@ try {
     fixtures.set(name, { ...data, level: 24, ...start,
       hp: maxHp(24, job), mp: maxMp(24, job), skills: SKILL_IDS.filter(id => SKILLS[id].job === job),
       inventory: { emberTonic: 30, dewInk: 8, fineTonic: 8, royalTonic: 2 }, gear: [{ id: 1, item: 'shaleCoat', level: 4 }],
-      equipped: { armor: 1, weapon: null }, nextGearId: 2,
+      equipped: { ...emptyEquipment(), armor: 1, weapon: null }, nextGearId: 2,
       autoSettings: { ...data.autoSettings, priority: [skill] },
     })
     await traveler.join(url, name)

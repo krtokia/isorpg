@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
@@ -137,7 +138,7 @@ describe('강화', () => {
       let lost = 0
       for (let copy = 0; copy < 24; copy++) {
         const player = world.addPlayer(`새김꾼${copy}`, { ...freshProgress(),
-          gear: [blade, armor, { ...blade, id: 3 }], equipped: { weapon: 1, armor: 2 },
+          gear: [blade, armor, { ...blade, id: 3 }], equipped: { ...emptyEquipment(), weapon: 1, armor: 2 },
           inventory: { bladeScript: 7, coatScript: 4 },
         })
         const weaponAt = (level: number, confirmRisk = false) =>
@@ -185,7 +186,7 @@ describe('강화', () => {
   it('강화한 방어구가 실제 받는 피해를 줄이고 증발하면 즉시 장착 해제한다', () => {
     const world = new World(() => .99)
     const player = world.addPlayer('겹옷객', { ...freshProgress(), tile: { x: 40, y: 32 },
-      gear: [{ ...armor, level: 4 }], equipped: { weapon: null, armor: 2 }, inventory: { coatScript: 1 },
+      gear: [{ ...armor, level: 4 }], equipped: { ...emptyEquipment(), weapon: null, armor: 2 }, inventory: { coatScript: 1 },
     })
     world.tick(100)
     expect(world.state(player)!.players[0].hp).toBe(51)
@@ -269,7 +270,7 @@ describe('상점·저장 호환', () => {
       const progress = store.read(name)
       expect(progress).toMatchObject({
         level: 2, xp: 5, hp: 47, gold: 19, tile: wild, inventory: { emberTonic: 3 },
-        gear: [blade, { ...blade, id: 2 }], nextGearId: 3, equipped: { weapon: 1, armor: null },
+        gear: [blade, { ...blade, id: 2 }], nextGearId: 3, equipped: { ...emptyEquipment(), weapon: 1, armor: null },
       })
       expect(progress.inventory.bronzeSplinter).toBeUndefined()
       expect(progress.quickbar).toEqual(freshProgress().quickbar)

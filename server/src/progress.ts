@@ -7,7 +7,7 @@ import { CHARACTER_LIMIT, cleanName } from '../../shared/src/protocol.js'
 import type { CharacterSummary } from '../../shared/src/protocol.js'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { isGear, ITEM_IDS, ITEMS, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
+import { acceptsGear, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
 import type { Stats } from '../../shared/src/stats.js'
 import { deriveStats, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '../../shared/src/stats.js'
 import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
@@ -49,7 +49,7 @@ export function freshProgress(job: Job = 'keeper'): Progress {
     allocated: noAllocation(), freeReset: false, statNoticePending: false,
     job, mp: maxMp(1, job), skills: [], wards: {}, skillCooldowns: {},
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
-    equipped: { weapon: null, armor: null }, nextGearId: 1,
+    equipped: emptyEquipment(), nextGearId: 1,
     quickbar: Array.from({ length: QUICKBAR_SIZE }, (_, index) => index === 0 ? 'emberTonic' : null),
     buffs: {}, map: FIELD_MAP, autoSettings: { ...DEFAULT_AUTO }, tile: SPAWN, hp: maxHp(1, job),
   }
@@ -65,7 +65,8 @@ export function starterProgress(job: Job): Progress {
   const progress = freshProgress(job)
   const kit = STARTER_GEAR[job]
   progress.gear = [{ id: 1, item: kit.weapon, level: 0 }, { id: 2, item: kit.armor, level: 0 }]
-  progress.equipped = { weapon: 1, armor: 2 }
+  progress.equipped.weapon = 1
+  progress.equipped.armor = 2
   progress.nextGearId = 3
   return progress
 }
@@ -74,7 +75,12 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
 }
 
-export function restoreBag(data: Partial<Progress> & { weapon?: WeaponId | null }) {
+type SavedBag = Pick<Partial<Progress>, 'gear' | 'inventory' | 'nextGearId'> & {
+  equipped?: Partial<Equipment>
+  weapon?: WeaponId | null
+}
+
+export function restoreBag(data: SavedBag) {
   const inventory: Inventory = {}
   const gear: Gear[] = []
   const ids = new Set<number>()
@@ -82,7 +88,7 @@ export function restoreBag(data: Partial<Progress> & { weapon?: WeaponId | null 
   if (Array.isArray(data.gear)) {
     for (const entry of data.gear) {
       if (!entry || !Object.hasOwn(ITEMS, entry.item) || !isGear(entry.item) || !count(entry.id) || ids.has(entry.id)) continue
-      gear.push({ id: entry.id, item: entry.item, level: count(entry.level) })
+      gear.push({ id: entry.id, item: entry.item, level: enhancementType(entry.item) ? count(entry.level) : 0 })
       ids.add(entry.id)
       nextGearId = Math.max(nextGearId, entry.id + 1)
     }
@@ -96,10 +102,13 @@ export function restoreBag(data: Partial<Progress> & { weapon?: WeaponId | null 
       inventory[item] = amount
     }
   }
-  const equipped = {
-    weapon: gear.find(entry => entry.id === data.equipped?.weapon && ITEMS[entry.item].slot === 'weapon')?.id
-      ?? gear.find(entry => entry.item === data.weapon)?.id ?? null,
-    armor: gear.find(entry => entry.id === data.equipped?.armor && ITEMS[entry.item].slot === 'armor')?.id ?? null,
+  const equipped = emptyEquipment()
+  for (const slot of GEAR_SLOTS) {
+    const piece = gear.find(entry => entry.id === data.equipped?.[slot])
+    if (piece && acceptsGear(slot, piece.item) && !Object.values(equipped).includes(piece.id)) equipped[slot] = piece.id
+  }
+  if (equipped.weapon === null && data.weapon) {
+    equipped.weapon = gear.find(entry => entry.item === data.weapon && acceptsGear('weapon', entry.item))?.id ?? null
   }
   return { inventory, gear, equipped, nextGearId }
 }
@@ -193,7 +202,7 @@ export class ProgressStore {
   }
 
   read(name: string, owner?: string): Progress {
-    const data: Partial<Progress> & { weapon?: WeaponId | null; owner?: string; name?: string } = JSON.parse(readFileSync(this.file(name), 'utf8'))
+    const data: Omit<Partial<Progress>, 'equipped'> & SavedBag & { owner?: string; name?: string } = JSON.parse(readFileSync(this.file(name), 'utf8'))
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid progress file')
     if (owner !== undefined && (data.owner !== owner || data.name !== name)) throw new AccountError('캐릭터 소유 정보를 확인할 수 없습니다.')
     const level = count(data.level) || 1

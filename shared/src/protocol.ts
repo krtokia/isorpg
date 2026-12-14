@@ -1,7 +1,7 @@
 import type { MorphId } from './morph.js'
 import type { DerivedStats, Stat } from './stats.js'
 import type { Job, SkillId } from './skills.js'
-import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
+import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, GearSlot, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
 import type { MapId, Point } from './map.js'
 import type { AutoAction, AutoSettings } from './auto.js'
 
@@ -46,7 +46,7 @@ export type GameMessage =
   | { type: 'move'; x: number; y: number }
   | { type: 'attack'; id: string }
   | { type: 'pickup'; id: string }
-  | { type: 'equip'; gearId: number }
+  | { type: 'equip'; gearId: number; slot?: GearSlot }
   | { type: 'equip'; item: ItemId }
   | { type: 'use'; item: ItemId }
   | { type: 'quickBind'; slot: number; item: Binding | null }
@@ -78,6 +78,7 @@ export interface PlayerView extends Point {
   hasted: boolean
   casting: boolean
   weapon: 'blade' | 'greatblade' | 'staff' | null
+  helm: 'helm' | 'hood' | null
   armored: boolean
   glow: number
 }

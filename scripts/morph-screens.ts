@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { enterBrowserFixture } from './browser-entry.js'
 // Exercise the edition 6 controls with two rendered clients on the same live map.
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
@@ -21,7 +22,9 @@ for (const [job, name, level, tile] of [
 ] as const) {
   const data = freshProgress(job)
   fixtures.set(name, { ...data, level, map: 'vault', tile, hp: maxHp(level, job), mp: maxMp(level, job),
-    gear: [{ id: 1, item: 'basaltMantle', level: 12 }], equipped: { weapon: null, armor: 1 }, nextGearId: 2,
+    gear: [{ id: 1, item: 'basaltMantle', level: 12 }, { id: 2, item: 'chainGreaves', level: 3 },
+      { id: 3, item: 'chainBoots', level: 3 }, { id: 4, item: 'chainHelm', level: 2 }, { id: 5, item: 'chainGloves', level: 2 }],
+    equipped: { ...emptyEquipment(), armor: 1, greaves: 2, boots: 3, helm: 4, gloves: 5 }, nextGearId: 6,
     skills: job === 'weaver' ? ['haste', 'spindle', 'ashLens'] : ['splitCoal'],
     inventory: { morphScroll: 4, manaStone: 2, fineTonic: 40, pinewind: 2 },
     quickbar: ['fineTonic', 'morphScroll', 'pinewind', ...Array(7).fill(null)],

@@ -1,4 +1,6 @@
+import { emptyEquipment, equipDestination } from '../shared/src/gear.js'
 // Run the production world at its normal 100 ms tick, without wall-clock waits.
+import type { GearId } from '../shared/src/gear.js'
 import type { MorphId } from '../shared/src/morph.js'
 import { World } from '../server/src/world.js'
 import { freshProgress } from '../server/src/progress.js'
@@ -12,7 +14,7 @@ const builds: Record<Job, Stat[]> = {
   keeper: ['strength', 'vitality', 'strength', 'agility'],
   weaver: ['magic', 'mana', 'magic', 'agility'],
 }
-type Scenario = 'hollow' | 'deep' | 'boss'
+type Scenario = 'field' | 'hollow' | 'deep' | 'boss'
 
 function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
   const world = new World(() => {
@@ -21,14 +23,29 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
   })
   const boss = scenario === 'boss'
   const data = freshProgress(job)
-  data.level = boss ? 25 : scenario === 'deep' ? 37 : 12
+  const field = scenario === 'field'
+  data.level = field ? 5 : boss ? 25 : scenario === 'deep' ? 37 : 12
   data.skills = SKILL_IDS.filter(id => SKILLS[id].job === job && SKILLS[id].level <= data.level)
   const priority: SkillId[] = job === 'keeper' ? ['rattle', 'splitCoal', 'kilnRing'] : ['snag', 'spindle']
-  data.map = scenario === 'hollow' ? 'hollow' : 'vault'
-  data.tile = boss ? { x: 34, y: 29 } : scenario === 'deep' ? { x: 15, y: 8 } : { x: 18, y: 15 }
-  data.gear = [{ id: 1, item: job === 'keeper' ? 'sootSaber' : 'mageStaff', level: 6 }, { id: 2, item: 'shaleCoat', level: 4 }]
-  data.equipped = { weapon: 1, armor: 2 }
+  data.map = field ? 'field' : scenario === 'hollow' ? 'hollow' : 'vault'
+  data.tile = field ? { x: 41, y: 35 } : boss ? { x: 34, y: 29 } : scenario === 'deep' ? { x: 15, y: 8 } : { x: 18, y: 15 }
+  data.gear = field ? [
+    { id: 1, item: job === 'keeper' ? 'bronzeSplinter' : 'woodStaff', level: 0 },
+    { id: 2, item: job === 'keeper' ? 'pineVest' : 'robe', level: 0 },
+  ] : [{ id: 1, item: job === 'keeper' ? 'sootSaber' : 'mageStaff', level: 6 }, { id: 2, item: 'shaleCoat', level: 4 }]
+  data.equipped = { ...emptyEquipment(), weapon: 1, armor: 2 }
   data.nextGearId = 3
+  const early = field || scenario === 'hollow'
+  const armor: GearId[] = field ? ['leatherHelm', 'leatherBoots'] : early ? ['leatherHelm', 'leatherGloves', 'leatherGreaves', 'leatherBoots']
+    : [scenario === 'deep' ? 'plateHelm' : 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots']
+  const accessories: GearId[] = field ? ['strengthRing'] : early ? ['hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing']
+    : ['vitalBelt', 'manaNecklace', 'guardEarring', 'agilityRing',
+      scenario === 'deep' ? (job === 'keeper' ? 'mightRing' : 'magicRing') : 'strengthRing']
+  for (const item of [...armor, ...accessories]) {
+    const id = data.nextGearId++
+    data.equipped[equipDestination(data.equipped, item)] = id
+    data.gear.push({ id, item, level: armor.includes(item) && !early ? 2 : 0 })
+  }
   data.inventory = { fineTonic: 99 }
   if (boss) {
     data.inventory.pinewind = 1
@@ -45,6 +62,7 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
   const id = world.addPlayer(job, data)
   if (form) world.input(id, { type: 'morph', form })
   world.input(id, { type: 'autoToggle' })
+  let damage = 0, hits = 0
   let kills = 0, won = false, died = false, firstThree = 0
   let level = data.level
   const firstHit = new Map<string, number>()
@@ -58,6 +76,10 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
     const state = world.state(id)!
     for (const event of state.events) {
       if (event.kind === 'hit' && event.attacker === id && !firstHit.has(event.target)) firstHit.set(event.target, time)
+      if (event.kind === 'hit' && event.target === id && event.damage > 0) {
+        damage += event.damage
+        hits++
+      }
       if (event.kind === 'death' && event.target.startsWith('m')) {
         kills++
         fights.push((time - firstHit.get(event.target)!) / 1000)
@@ -73,13 +95,14 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
     const nextLevel = state.players.find(p => p.id === id)!.level
     while (level < nextLevel) world.input(id, { type: 'allocate', stat: build[(level++ - 1) % build.length] })
   }
-  return { kills, seconds: time / 1000, firstThree, fights, won, died, casts: [...casts],
+  return { damage, hits, kills, seconds: time / 1000, firstThree, fights, won, died, casts: [...casts],
     potions: 99 - (world.progress(id)!.inventory.fineTonic ?? 0) }
 }
 
 for (const job of ['keeper', 'weaver'] as const) {
   const seeds = [17, 37, 71, 97, 131]
   const hunts = seeds.map(seed => simulate(job, 'hollow', seed))
+  const field = seeds.map(seed => simulate(job, 'field', seed))
   const deep = seeds.map(seed => simulate(job, 'deep', seed))
   const pairedSeeds = [...seeds, 163, 193, 229, 269, 307]
   const forms: MorphId[] = job === 'keeper' ? ['skeleton', 'guardian', 'archer'] : ['wolf', 'archer', 'fireMage']
@@ -92,6 +115,12 @@ for (const job of ['keeper', 'weaver'] as const) {
   const bosses = pairedSeeds.map(seed => simulate(job, 'boss', seed))
   console.log(job, JSON.stringify({ hunt: hunts.map(r => r.kills), firstThree: hunts.map(r => r.firstThree),
     deepFights: deep.flatMap(r => r.fights), boss: bosses.map(({ won, died, seconds, potions, casts }) => ({ won, died, seconds, potions, casts })) }))
+  for (const [scenario, runs] of Object.entries({ field, hollow: hunts, deep, boss: bosses })) {
+    const damage = runs.reduce((sum, run) => sum + run.damage, 0)
+    const hits = runs.reduce((sum, run) => sum + run.hits, 0)
+    console.log(job, scenario, 'landed hit mean', (damage / hits).toFixed(2), 'mean kills',
+      (runs.reduce((sum, run) => sum + run.kills, 0) / runs.length).toFixed(1))
+  }
   const wins = bosses.filter(r => r.won)
   if (hunts.some(r => r.died) || deep.some(r => r.kills < 3) || wins.length === 0) process.exitCode = 1
   if (job === 'keeper' && (wins.length < 6 || wins.length === bosses.length || wins.some(r => r.seconds < 60 || r.seconds > 120))) process.exitCode = 1

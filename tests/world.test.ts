@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { describe, expect, it } from 'vitest'
 import {
   deathXpLoss, DROP_LIFETIME_MS, gainXp, MONSTERS, rollDamage, rollLoot,
@@ -21,7 +22,7 @@ describe('전투 수치', () => {
     expect(gainXp(1, 14, 70)).toEqual({ level: 3, xp: 2 })
     expect(maxHp(2)).toBe(61)
     expect(deriveStats({ ...freshProgress(), level: 2,
-      gear: [{ item: 'bronzeSplinter', level: 0, id: 1 }], equipped: { weapon: 1, armor: null } }).attack).toBe(15)
+      gear: [{ item: 'bronzeSplinter', level: 0, id: 1 }], equipped: { ...emptyEquipment(), weapon: 1, armor: null } }).attack).toBe(15)
     expect([deathXpLoss(0), deathXpLoss(1), deathXpLoss(25)]).toEqual([0, 1, 3])
   })
 

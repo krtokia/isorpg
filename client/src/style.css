@@ -85,13 +85,37 @@ kbd { padding: 1px 4px; border: 1px solid #67563c; background: #221e18; color: #
 .inventory-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #5e533a; }
 .inventory h2 { font-size: 20px; margin: 3px 0 0; letter-spacing: -.045em; }
 .close-button { width: 32px; height: 31px; border: 1px solid #6d5c44; background: #362d21; color: var(--paper); font-size: 20px; line-height: 1; }
-.equipment {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 9px;
-  margin-top: 12px; padding: 10px; border: 1px solid #645439; background: #342c20;
+#inventory, #shop { width: min(410px, calc(100% - 16px)); }
+#inventory .inventory-header, #shop .inventory-header {
+  position: sticky; top: -17px; z-index: 1; margin-top: -4px; padding-top: 4px; background: #28271f;
 }
-.equipment-slot { color: var(--gold); font-size: 10px; }
-.equipment strong { font-size: 13px; }
-.equipment small { color: #c6ae84; font-size: 11px; align-self: center; }
+.equipment {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "attack helm defense" "necklace portrait earring" "armor portrait gloves"
+    "weapon portrait belt" "ringLeft greaves ringRight" ". boots .";
+  gap: 4px; margin-top: 10px; padding: 7px;
+  background: radial-gradient(ellipse at center, #3d4133, #24271e 75%); border: 1px solid #645439;
+}
+#gear-slots { display: contents; }
+#weapon-power, #armor-power { align-self: center; text-align: center; color: #d7bf8d; font-size: 11px; }
+#weapon-power { grid-area: attack; }
+#armor-power { grid-area: defense; }
+#gear-portrait { grid-area: portrait; align-self: center; overflow: hidden; }
+#gear-portrait canvas { display: block; width: 155%; margin-left: -6%; }
+#gear-slots button {
+  display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 42px;
+  padding: 3px; color: var(--paper); border: 1px solid #796747; background: #373022; line-height: 1.25;
+}
+#gear-slots button:disabled { opacity: 1; background: #22251c; border: 1px dashed #4f5240; }
+#gear-slots button:hover:enabled { background: #524331; }
+#gear-slots canvas { flex: 0 0 auto; }
+#gear-slots span { min-width: 0; }
+#gear-slots small, #gear-slots strong { display: block; overflow-wrap: anywhere; }
+#gear-slots small { color: #c2b58f; font-size: 10px; }
+#gear-slots button:disabled small { color: #959781; }
+#gear-slots strong { font-size: 11px; font-weight: 600; }
+#inventory .item small, #shop .item small { white-space: pre-line; }
 .items-heading { display: flex; justify-content: space-between; align-items: center; margin-top: 15px; margin-bottom: 6px; font-size: 11px; color: var(--quiet); }
 .gold-label { display: flex; gap: 4px; align-items: center; color: var(--gold); }
 .gold-label i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 2px #c38444; background: #edb965; }
@@ -246,7 +270,7 @@ progress::-moz-progress-bar { background: #c86b54; }
   .chat-lines { height: 27px; margin-bottom: 3px; gap: 0; }
   .chat-form input { font-size: 16px; }
   .chat-form button { min-width: 38px; min-height: 32px; }
-  .inventory { top: 64px; right: 8px; max-height: calc(100% - 223px); }
+  .inventory { top: 64px; right: 8px; max-height: calc(100% - 275px); }
   .controls { display: none; }
 }
 @media (max-height: 520px) and (orientation: landscape) {

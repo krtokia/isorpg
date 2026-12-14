@@ -1,4 +1,4 @@
-import { actionTimes, gearPower, ITEMS } from './content.js'
+import { actionTimes, gearSpec, gearPower, wornSlot } from './content.js'
 import type { BuffTimes, Equipment, Gear } from './content.js'
 import { MIN_ATTACK_MS, MIN_STEP_MS, MORPHS } from './morph.js'
 import type { MorphId } from './morph.js'
@@ -61,23 +61,31 @@ export function deriveStats(player: Character, now = 0) {
   for (const key of STAT_KEYS) stats[key] += allocated[key]
   const form = player.morph ? MORPHS[player.morph] : undefined
   stats.magic += form?.magic ?? 0
-  const weapon = form?.naturalWeapon != null ? undefined : gear.find(entry => entry.id === equipped.weapon)
-  const armor = gear.find(entry => entry.id === equipped.armor)
-  const weaponSpec = weapon && ITEMS[weapon.item]
-  const armorSpec = armor && ITEMS[armor.item]
-  if (weaponSpec && 'magic' in weaponSpec) stats.magic += weaponSpec.magic
-  if (armorSpec && 'mana' in armorSpec) stats.mana += armorSpec.mana
+  let weaponPower = form?.naturalWeapon ?? 0
+  let protection = 0, extraHp = 0, extraMp = 0, hpRegen = 0, mpRegen = 0
+  for (const piece of gear) {
+    const slot = wornSlot(equipped, piece)
+    if (!slot || (slot === 'weapon' && form?.naturalWeapon != null)) continue
+    const bonus = gearSpec(piece.item)
+    if (slot === 'weapon') weaponPower = gearPower(piece)
+    else protection += gearPower(piece)
+    for (const key of STAT_KEYS) stats[key] += bonus[key] ?? 0
+    extraHp += bonus.maxHp ?? 0
+    extraMp += bonus.maxMp ?? 0
+    hpRegen += bonus.hpRegen ?? 0
+    mpRegen += bonus.mpRegen ?? 0
+  }
   const agility = effective(stats.agility)
   const attackWard = (player.wards?.ashLens ?? 0) > now ? SKILLS.ashLens.effect.bonus : 0
   const defenseWard = (player.wards?.kilnHide ?? 0) > now ? SKILLS.kilnHide.effect.bonus : 0
   const primary = job === 'keeper' ? effective(stats.strength) * 1.7 : effective(stats.magic) * 1.3
-  const attack = Math.floor(primary + (level - 1) * .9) + (weapon ? gearPower(weapon) : form?.naturalWeapon ?? 0) + attackWard + (form?.attack ?? 0)
-  const defense = Math.floor((level - 1) * growth[job].defense) + (armor ? gearPower(armor) : 0) + defenseWard + (form?.defense ?? 0)
+  const attack = Math.floor(primary + (level - 1) * .9) + weaponPower + attackWard + (form?.attack ?? 0)
+  const defense = Math.floor((level - 1) * growth[job].defense) + protection + defenseWard + (form?.defense ?? 0)
   const haste = Math.min(1.18, 1 + agility * .006)
   const attackMs = Math.max(MIN_ATTACK_MS, actionTimes(player.buffUntil ?? {}, now).attackMs / haste / (form?.attackSpeed ?? 1))
   return { stats, attack, defense, hit: Math.min(.97, .86 + agility * .005 + (form?.hit ?? 0)), evade: Math.min(.30, .10 + agility * .005 + (form?.evade ?? 0)),
-    attackMs, maxHp: maxHp(level, job, stats.vitality), maxMp: maxMp(level, job, stats.mana),
-    hpRegen: Math.ceil(effective(stats.vitality) / 5), mpRegen: Math.ceil(effective(stats.mana) / 4),
+    attackMs, maxHp: maxHp(level, job, stats.vitality) + extraHp, maxMp: maxMp(level, job, stats.mana) + extraMp,
+    hpRegen: Math.ceil(effective(stats.vitality) / 5) + hpRegen, mpRegen: Math.ceil(effective(stats.mana) / 4) + mpRegen,
     healBonus: Math.floor(effective(stats.magic) * 1.5) }
 }
 export type DerivedStats = ReturnType<typeof deriveStats>

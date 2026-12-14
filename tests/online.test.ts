@@ -1,3 +1,4 @@
+import { emptyEquipment } from '../shared/src/gear.js'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -280,7 +281,7 @@ describe('실제 WebSocket 서버', () => {
     await seed(name, { ...freshProgress('weaver'), level: 35, tile: MERCHANT, gold: 400 })
     await seed('늑대기사', { ...freshProgress(), level: 20, tile: { x: 40, y: 32 },
       inventory: { morphScroll: 1 }, gear: [{ id: 1, item: 'basaltBrand', level: 6 }],
-      equipped: { weapon: 1, armor: null }, nextGearId: 2 })
+      equipped: { ...emptyEquipment(), weapon: 1, armor: null }, nextGearId: 2 })
     const [mage, knight] = await Promise.all([new Bot(server.port).join(name), new Bot(server.port).join('늑대기사')])
     mage.send({ type: 'shopOpen' })
     await mage.until(s => s.self.shop, '상점')
@@ -392,6 +393,37 @@ describe('실제 WebSocket 서버', () => {
     for (let index = 0; index <= MAX_MESSAGES_PER_SECOND; index++) flooding.socket.send('{}')
     expect((await limited)[0]).toBe(1008)
   }, 7000)
+
+  it('상점 구매로 모든 부위를 채우고 투구 강화와 양손 반지를 재접속 후 유지한다', async () => {
+    const name = '장비시험객'
+    await seed(name, { ...freshProgress(), gold: 500, tile: { x: MERCHANT.x - 1, y: MERCHANT.y } })
+    const bot = await new Bot(server.port).join(name)
+    bot.send({ type: 'shopOpen' })
+    await bot.until(s => s.self.shop, '상점 열기')
+    const items = ['bronzeSplinter', 'leatherHelm', 'pineVest', 'leatherGloves', 'leatherGreaves', 'leatherBoots',
+      'hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing'] as const
+    for (const item of items) bot.send({ type: 'buy', item })
+    bot.send({ type: 'buy', item: 'coatScript' })
+    const bought = await bot.until(s => s.self.gear.length === 11 && s.self.inventory.coatScript === 1, '장비와 주문서 구매')
+    // Leave room in the rolling packet limit between the two batches.
+    await new Promise(resolve => setTimeout(resolve, 1050))
+    for (const piece of bought.self.gear) bot.send({ type: 'equip', gearId: piece.id })
+    const worn = await bot.until(s => Object.values(s.self.equipped).every(id => id !== null), '전 부위 착용')
+    expect(new Set(Object.values(worn.self.equipped)).size).toBe(11)
+    expect(worn.self).toMatchObject({ defense: 6, stats: { strength: 8 }, attack: 17, maxHp: 59, maxMp: 32 })
+    const helm = worn.self.equipped.helm!
+    bot.send({ type: 'enhance', gearId: helm, scroll: 'coatScript', level: 0, confirmRisk: false })
+    const upgraded = await bot.until(s => s.self.defense === 7, '투구 안전 강화')
+    await bot.close()
+    await server.close()
+    server = await startServer({ port: 0, dataDir })
+    const back = await new Bot(server.port).join(name)
+    expect(back.state!.self.equipped).toEqual(worn.self.equipped)
+    expect(back.state!.self.gear).toEqual(upgraded.self.gear)
+    expect(back.state!.self).toMatchObject({ defense: 7, stats: { strength: 8 } })
+    expect(back.state!.self.inventory.coatScript).toBeUndefined()
+    expect(back.player().helm).toBe('helm')
+  }, 15000)
 
   it('구매·퀵바 사용·서버 이동 가속·귀환·강화 후 재접속해 진행을 이어간다', async () => {
     const name = '신속시험객'
@@ -524,7 +556,7 @@ describe('실제 WebSocket 서버', () => {
   it('던전의 입구와 층별 계단을 이용하고, 맵별 스냅샷과 귀환을 확인한다', async () => {
     const name = '굴길조사단'
     await seed(name, { ...freshProgress(), level: 36, hp: maxHp(36), tile: MAPS.hollow.exits[0].arrival,
-      gear: [{ id: 1, item: 'basaltMantle', level: 30 }], equipped: { weapon: null, armor: 1 }, nextGearId: 2,
+      gear: [{ id: 1, item: 'basaltMantle', level: 30 }], equipped: { ...emptyEquipment(), weapon: null, armor: 1 }, nextGearId: 2,
       inventory: { emberTonic: 10, homeSeal: 1, pinewind: 1 }, })
     const [explorer, witness] = await Promise.all([
       new Bot(server.port).join(name), new Bot(server.port).join('숲길목격자'),

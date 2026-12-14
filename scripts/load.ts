@@ -1,3 +1,5 @@
+import { equipDestination } from '../shared/src/gear.js'
+import type { GearId } from '../shared/src/gear.js'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -79,12 +81,17 @@ async function runBots() {
     const primary = Math.floor(level / 2)
     data.allocated[job === 'keeper' ? 'strength' : 'magic'] = primary
     data.allocated[job === 'keeper' ? 'vitality' : 'mana'] = level - 1 - primary
+    const kit: GearId[] = ['basaltMantle', 'sootSaber', 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots',
+      'vitalBelt', 'manaNecklace', 'guardEarring', 'agilityRing', 'strengthRing']
+    for (const item of kit) {
+      const id = data.nextGearId++
+      data.gear.push({ id, item, level: item === 'basaltMantle' ? 35 : item === 'sootSaber' ? 1 : 0 })
+      data.equipped[equipDestination(data.equipped, item)] = id
+    }
     const { maxHp, maxMp } = deriveStats({ ...data, level })
     const form = index % 3 === 0 ? mapForm(index) : null
     fixtures.set(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
       lastMorph: form, hp: maxHp, mp: maxMp,
-      gear: [{ id: 1, item: 'basaltMantle', level: 35 }, { id: 2, item: 'sootSaber', level: 1 }],
-      equipped: { armor: 1, weapon: 2 }, nextGearId: 3,
       autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold', maintainMorph: !!form },
       inventory: { emberTonic: 40, pinewind: 2, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
     })

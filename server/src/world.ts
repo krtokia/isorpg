@@ -5,7 +5,7 @@ import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
 import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
-  BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
+  acceptsGear, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
@@ -270,7 +270,9 @@ export class World {
       case 'equip': {
         const gear = player.gear.find(entry => 'gearId' in message ? message.gearId === entry.id : message.item === entry.item)
         if (gear) {
-          const slot = ITEMS[gear.item].slot
+          const worn = wornSlot(player.equipped, gear)
+          const slot = ('slot' in message && message.slot) || worn || equipDestination(player.equipped, gear.item)
+          if (!acceptsGear(slot, gear.item) || (worn && worn !== slot)) return notice('맞지 않는 장비 칸입니다.')
           if (slot === 'weapon' && player.morph && MORPHS[player.morph].naturalWeapon !== null
             && player.equipped.weapon !== gear.id) return notice('이 모습에서는 무기를 쓸 수 없습니다.')
           player.equipped[slot] = player.equipped[slot] === gear.id ? null : gear.id
@@ -410,11 +412,11 @@ export class World {
 
   private enhance(player: Player, { scroll, gearId, level, confirmRisk }: Extract<GameMessage, { type: 'enhance' }>) {
     const gear = player.gear.find(entry => entry.id === gearId)
-    if (!player.inventory[scroll] || !gear || ITEMS[gear.item].slot !== ITEMS[scroll].slot || gear.level !== level) {
+    if (!player.inventory[scroll] || !gear || enhancementType(gear.item) !== ITEMS[scroll].slot || gear.level !== level) {
       return notice('주문서나 대상 장비가 달라졌습니다.')
     }
     const nextLevel = level + 1
-    const chance = enhancementChance(ITEMS[gear.item].slot, nextLevel)
+    const chance = enhancementChance(ITEMS[scroll].slot, nextLevel)
     if (chance < 1 && !confirmRisk) return notice('안전선을 넘는 강화에는 확인이 필요합니다.')
     consume(player, scroll)
     const success = chance === 1 || this.random() < chance
@@ -486,6 +488,8 @@ export class World {
         players: [...area.players.values()].map((player): PlayerView => {
           const weapon = player.morph && MORPHS[player.morph].naturalWeapon !== null ? null : equippedGear(player, 'weapon')
           const spec = weapon && ITEMS[weapon.item]
+          const helm = equippedGear(player, 'helm')
+          const head = helm && ITEMS[helm.item]
           const glow = weapon?.level ?? 0
           return {
             ...position(player, now), id: player.id, name: player.name, job: player.job, morph: player.morph, level: player.level, direction: player.direction,
@@ -493,6 +497,7 @@ export class World {
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: player.returnAt !== undefined || !!player.cast,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
+            helm: head?.slot === 'helm' ? head.icon : null,
             armored: player.equipped.armor !== null && equippedGear(player, 'armor')?.item !== 'robe',
             glow: glow >= 9 ? 2 : glow >= 7 ? 1 : 0,
           }

@@ -183,7 +183,7 @@ describe('맵과 몹 배율', () => {
     expect(findPath(MAPS.field.exits[0].arrival, MAPS.hollow.exits[1].at, point => isWalkable(point, 'hollow'))).not.toBeNull()
     expect(findPath(MAPS.hollow.exits[1].arrival, { x: 35, y: 33 }, point => isWalkable(point, 'vault'))).not.toBeNull()
     expect(monsterStats('sootMoss', 'hollow')).toMatchObject({ hp: 63, attack: 10, defense: 3, xp: 36, gold: 20 })
-    expect(monsterStats('flintMoss', 'vault')).toMatchObject({ hp: 550, attack: 20, defense: 5, xp: 72, gold: 40 })
+    expect(monsterStats('flintMoss', 'vault')).toMatchObject({ hp: 650, attack: 20, defense: 5, xp: 72, gold: 40 })
     expect(MONSTERS.vaultKnight.respawnMs).toBeGreaterThan(MONSTERS.cinderKnight.respawnMs)
   })
 
@@ -212,7 +212,7 @@ describe('맵과 몹 배율', () => {
   })
 
   it('2층 보스 처치에 배율 경험치와 확정 금화를 주고 긴 리스폰을 적용한다', () => {
-    const world = new World(() => .3)
+    const world = new World(() => .18) // 흑철 대검 몫(19.5%)
     const level = 200
     const player = world.addPlayer('보스토벌객', { ...freshProgress(), map: 'vault',
       tile: { x: 34, y: 33 }, level, hp: maxHp(level) })

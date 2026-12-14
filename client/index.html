@@ -43,9 +43,9 @@
           <div><span class="eyebrow">소지품</span><h2>여행자의 가방</h2></div>
           <button type="button" id="inventory-close" class="close-button" aria-label="가방 닫기">×</button>
         </div>
-        <div class="equipment">
-          <span class="equipment-slot">무기</span><strong id="weapon-name"></strong><small id="weapon-power"></small>
-          <span class="equipment-slot">몸통</span><strong id="armor-name"></strong><small id="armor-power"></small>
+        <div class="equipment" aria-label="착용 장비" role="group">
+          <small id="weapon-power"></small><small id="armor-power"></small>
+          <div id="gear-portrait"></div><div id="gear-slots"></div>
         </div>
         <div class="items-heading"><span>소지품 <span id="bag-space"></span></span><span class="gold-label"><i></i><span id="pack-gold">0</span> 금화</span></div>
         <ul id="item-list" class="item-list"></ul>

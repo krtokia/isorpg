@@ -1,4 +1,4 @@
-import { BAG_SLOTS, isGear, STACK_LIMIT } from '../../shared/src/content.js'
+import { BAG_SLOTS, GEAR_SLOTS, isGear, STACK_LIMIT } from '../../shared/src/content.js'
 import type { Equipment, Gear, GearSlot, Inventory, ItemId } from '../../shared/src/content.js'
 
 interface Bag {
@@ -40,7 +40,7 @@ export function equippedGear(bag: Bag, slot: GearSlot): Gear | null {
 
 export function removeGear(bag: Bag, gear: Gear) {
   bag.gear.splice(bag.gear.indexOf(gear), 1)
-  for (const slot of ['weapon', 'armor'] as const) {
+  for (const slot of GEAR_SLOTS) {
     if (bag.equipped[slot] === gear.id) bag.equipped[slot] = null
   }
 }

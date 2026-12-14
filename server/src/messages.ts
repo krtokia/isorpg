@@ -2,8 +2,8 @@ import { isMorph } from '../../shared/src/morph.js'
 import { STAT_NAMES } from '../../shared/src/stats.js'
 import type { Stat } from '../../shared/src/stats.js'
 import { isJob, isSkill } from '../../shared/src/skills.js'
-import { isGear, isScroll, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
-import type { ItemId } from '../../shared/src/content.js'
+import { isGear, isScroll, SLOT_TYPES, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content.js'
+import type { GearSlot, ItemId } from '../../shared/src/content.js'
 import { parseAutoSettings } from '../../shared/src/auto.js'
 import { MAX_MAP_SIZE } from '../../shared/src/map.js'
 import { CHAT_MAX_LENGTH } from '../../shared/src/protocol.js'
@@ -64,6 +64,12 @@ export function parseMessage(text: string): ClientMessage | undefined {
       if (typeof id === 'string' && /^[md][0-9]{1,12}$/.test(id)) return { type, id }
       break
     case 'equip':
+      if (slot !== undefined) {
+        if (isInteger(gearId, 1) && typeof slot === 'string' && Object.hasOwn(SLOT_TYPES, slot)) {
+          return { type, gearId, slot: slot as GearSlot }
+        }
+        break
+      }
       if (isInteger(gearId, 1)) return { type, gearId }
       if (isItem(item) && isGear(item)) return { type, item }
       break

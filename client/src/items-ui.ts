@@ -3,13 +3,15 @@ import type { MorphId } from '../../shared/src/morph.js'
 import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import {
-  BAG_SLOTS, BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, gearPower, isGear,
+  BAG_SLOTS, BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, isGear,
   ITEM_IDS, ITEMS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
-import type { Binding, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
+import { enhancementType, equipDestination, gearSpec, gearPower, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
+import { STAT_NAMES } from '../../shared/src/stats.js'
+import type { Binding, ConsumableId, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
 import { MERCHANT } from '../../shared/src/map.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
-import { drawIcon, drawMorph } from './render/actors.js'
+import { drawActor, drawIcon, drawMorph } from './render/actors.js'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T
@@ -37,7 +39,7 @@ function button(label: string, action: () => void, accessibleLabel?: string) {
   return control
 }
 
-function description(item: ItemId): string {
+function description(item: ConsumableId): string {
   const spec = ITEMS[item]
   switch (spec.kind) {
     case 'book': {
@@ -49,8 +51,7 @@ function description(item: ItemId): string {
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
     case 'return': return '변방 마을로 귀환'
-    case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '몸통 방어구 강화'
-    case 'gear': return gearDescription(spec, spec.power)
+    case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '방어구 5종 강화'
     case 'speed': {
       const buff = SPEED_BUFFS[spec.buff]
       const stage = spec.buff === 'wind' ? '1단' : spec.buff === 'spark' ? '2단' : '2.5단'
@@ -75,9 +76,32 @@ function itemRow(item: ItemId | SkillId, title: string, detail: string, ...actio
   return row
 }
 
-function gearDescription(spec: (typeof ITEMS)[Gear['item']], power: number) {
-  const bonus = 'magic' in spec ? ` · 마력 +${spec.magic}` : 'mana' in spec ? ` · 마나 +${spec.mana}` : ''
-  return `${spec.slot === 'weapon' ? '공격력' : '방어력'} +${power}${bonus}`
+const effectNames = { attack: '공격', defense: '방어', ...STAT_NAMES, maxHp: '최대 HP', maxMp: '최대 MP',
+  hpRegen: 'HP 회복', mpRegen: 'MP 회복' }
+const effectKeys = Object.keys(effectNames) as (keyof typeof effectNames)[]
+
+function itemEffects(gear: Gear) {
+  const spec = gearSpec(gear.item)
+  const power = gearPower(gear)
+  return { ...spec, attack: spec.slot === 'weapon' ? power : 0, defense: spec.slot === 'weapon' ? 0 : power }
+}
+
+function gearDescription(self: SelfView, gear: Gear) {
+  const worn = wornSlot(self.equipped, gear)
+  const slot = worn ?? equipDestination(self.equipped, gear.item)
+  const old = self.gear.find(g => g.id === self.equipped[slot])
+  const current = old && itemEffects(old)
+  const next = itemEffects(gear)
+  const effects: string[] = [], changes: string[] = []
+  for (const key of effectKeys) {
+    const value = next[key] ?? 0
+    if (value) effects.push(`${effectNames[key]} +${value}`)
+    const delta = value - (current?.[key] ?? 0)
+    if (delta) changes.push(`${effectNames[key]} ${delta > 0 ? '+' : '−'}${Math.abs(delta)}`)
+  }
+  const summary = [slotName(slot), ...effects].join(' · ')
+  if (worn) return summary + '\n장착 중'
+  return summary + '\n' + (old ? '교체' : '빈 칸') + ' · ' + (changes.join(', ') || '변화 없음')
 }
 
 function timeLabel(ms: number) {
@@ -197,10 +221,10 @@ export class ItemsUi {
           button('퀵바 등록', () => this.chooseSlot(id), `${spec.name} 퀵바 등록`))
       }))
     }
-    const key = JSON.stringify([self.gold, self.inventory, self.gear, self.equipped, self.attack, self.defense, player.morph])
+    const key = JSON.stringify([self.gold, self.inventory, self.gear, self.equipped, self.attack, self.defense, player.morph, player.job, player.helm, player.weapon, player.armored, player.glow])
     if (key !== this.packKey) {
       this.packKey = key
-      this.renderPack(self)
+      this.renderPack(self, player)
     }
     for (const [slot, view] of this.quickbar.entries()) {
       const item = self.quickbar[slot]
@@ -339,9 +363,9 @@ export class ItemsUi {
     const self = this.self
     if (!self) return
     const { slot } = ITEMS[scroll]
-    const eligible = self.gear.filter(gear => ITEMS[gear.item].slot === slot)
+    const eligible = self.gear.filter(gear => enhancementType(gear.item) === slot)
     const options = eligible.map(gear => {
-      const worn = self.equipped[slot] === gear.id
+      const worn = wornSlot(self.equipped, gear)
       const chance = enhancementChance(slot, gear.level + 1)
       return button(`${gearName(gear)}${worn ? ' · 장착 중' : ''} → +${gear.level + 1} · ${Math.round(chance * 100)}%`,
         () => this.selectEnhancement(scroll, gear))
@@ -350,7 +374,7 @@ export class ItemsUi {
   }
 
   private selectEnhancement(scroll: ScrollId, gear: Gear) {
-    const chance = enhancementChance(ITEMS[gear.item].slot, gear.level + 1)
+    const chance = enhancementChance(ITEMS[scroll].slot, gear.level + 1)
     const submit = (confirmRisk: boolean) => {
       this.send({ type: 'enhance', scroll, gearId: gear.id, level: gear.level, confirmRisk })
       this.dialog.close()
@@ -389,16 +413,37 @@ export class ItemsUi {
     element('inventory-toggle').setAttribute('aria-expanded', String(open))
   }
 
-  private renderPack(self: SelfView) {
+  private renderPack(self: SelfView, player: PlayerView) {
     const naturalWeapon = this.morph ? MORPHS[this.morph].naturalWeapon : null
-    for (const slot of ['weapon', 'armor'] as const) {
-      const gear = self.gear.find(entry => entry.id === self.equipped[slot])
-      element(`${slot}-name`).textContent = gear ? gearName(gear) : slot === 'weapon' ? '맨손' : '맨몸'
-      if (slot === 'weapon' && naturalWeapon !== null) {
-        element('weapon-name').textContent = gear ? `맨몸 공격 · ${gearName(gear)} 보관 중` : '맨몸 공격'
+    const portrait = drawActor('self', 0, player)
+    portrait.setAttribute('aria-label', this.morph ? MORPHS[this.morph].name : JOBS[player.job].name)
+    element('gear-portrait').replaceChildren(portrait)
+    const controls = GEAR_SLOTS.map(slot => {
+      const gear = self.gear.find(g => g.id === self.equipped[slot])
+      const name = slotName(slot)
+      const control = button('', () => {
+        if (gear) this.send({ type: 'equip', gearId: gear.id, slot })
+      }, gear ? `${name} 칸 · ${gearName(gear)} 해제` : `${name} 빈 칸`)
+      control.style.gridArea = slot
+      control.dataset.slot = slot
+      control.disabled = !gear
+      const text = document.createElement('span')
+      const label = document.createElement('small')
+      label.textContent = name
+      text.append(label)
+      if (gear) {
+        const item = document.createElement('strong')
+        item.textContent = slot === 'weapon' && naturalWeapon !== null ? '보관 중' : gearName(gear)
+        text.append(item)
+        control.title = gearName(gear)
+        control.append(icon(gear.item, 24))
       }
-      element(`${slot}-power`).textContent = slot === 'weapon' ? `공격력 ${self.attack}` : `방어력 ${self.defense}`
-    }
+      control.append(text)
+      return control
+    })
+    element('gear-slots').replaceChildren(...controls)
+    element('weapon-power').textContent = `공격력 ${self.attack}`
+    element('armor-power').textContent = `방어력 ${self.defense}`
     element('pack-gold').textContent = String(self.gold)
     element('bag-space').textContent = `${self.bagSlots}/${BAG_SLOTS}`
     const rows = []
@@ -420,11 +465,15 @@ export class ItemsUi {
       rows.push(row)
     }
     for (const gear of self.gear) {
-      const equipped = self.equipped[ITEMS[gear.item].slot] === gear.id
+      const equipped = wornSlot(self.equipped, gear)
       const action = equipped ? '해제' : '장착'
       const equip = button(action, () => this.send({ type: 'equip', gearId: gear.id }), `${gearName(gear)} ${action}`)
       equip.disabled = !equipped && ITEMS[gear.item].slot === 'weapon' && naturalWeapon !== null
-      rows.push(itemRow(gear.item, gearName(gear), gearDescription(ITEMS[gear.item], gearPower(gear)), equip))
+      const row = itemRow(gear.item, gearName(gear), gearDescription(self, gear), equip)
+      row.addEventListener('click', event => {
+        if (!(event.target as HTMLElement).closest('button')) equip.click()
+      })
+      rows.push(row)
     }
     element('item-list').replaceChildren(...rows)
     element('empty-pack').hidden = rows.length > 0
@@ -447,7 +496,7 @@ export class ItemsUi {
 
   private renderShop(self: SelfView) {
     element('shop-gold').textContent = String(self.gold)
-    const key = this.shopTab === 'buy' ? JSON.stringify([this.job, this.level, self.skills, self.inventory]) : JSON.stringify([self.inventory, self.gear, self.equipped])
+    const key = JSON.stringify([this.shopTab, this.job, this.level, self.skills, self.inventory, self.gear, self.equipped])
     if (this.shopKey === key) return
     this.shopKey = key
     const rows = []
@@ -463,7 +512,8 @@ export class ItemsUi {
           if (learned) buy.textContent = '익힘'
           else if (self.inventory[item]) buy.textContent = '보유'
         }
-        rows.push(itemRow(item, spec.name, description(item), buy))
+        const detail = isGear(item) ? gearDescription(self, { id: 0, item, level: 0 }) : description(item)
+        rows.push(itemRow(item, spec.name, detail, buy))
       } else if (this.shopTab === 'sell' && !isGear(item) && self.inventory[item]) {
         rows.push(itemRow(item, `${spec.name} × ${self.inventory[item]}`, description(item),
           button(`${spec.sell} 금화`, () => this.send({ type: 'sell', item }), `${spec.name} 판매`)))
@@ -471,11 +521,11 @@ export class ItemsUi {
     }
     if (this.shopTab === 'sell') {
       for (const gear of self.gear) {
-        const worn = self.equipped[ITEMS[gear.item].slot] === gear.id
+        const worn = wornSlot(self.equipped, gear)
         const sell = button(worn ? '장착 중' : `${ITEMS[gear.item].sell} 금화`,
           () => this.send({ type: 'sell', gearId: gear.id }), `${gearName(gear)} 판매`)
-        sell.disabled = worn
-        rows.push(itemRow(gear.item, gearName(gear), gearDescription(ITEMS[gear.item], gearPower(gear)), sell))
+        sell.disabled = !!worn
+        rows.push(itemRow(gear.item, gearName(gear), gearDescription(self, gear), sell))
       }
     }
     if (!rows.length) {
