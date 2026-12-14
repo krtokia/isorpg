@@ -1,3 +1,4 @@
+import { MAP_NAMES } from './generated/tables.js'
 import { FLOORS, floorTable } from './floors.js'
 import type { DungeonMap, Floor } from './floors.js'
 
@@ -163,7 +164,7 @@ function floorMap(floor: Floor): MapSpec {
   }]
   if (next) exits.push({ at: descent(floor), to: next.map, arrival: floorEntrance(next),
     name: `${depth + 1}층 계단`, feature: 'stairsDown' })
-  return { name: `바위 동굴 ${depth}층`, size: DUNGEON_SIZE, ground, exits }
+  return { name: MAP_NAMES[floor.map], size: DUNGEON_SIZE, ground, exits }
 }
 
 export const MAPS: Record<MapId, MapSpec> = {

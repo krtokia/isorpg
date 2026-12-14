@@ -1,6 +1,9 @@
 node_modules/
 dist/
 data/
+!/design/data/
+!/scripts/data/
+/shared/src/generated/
 .playwright/
 .npm-cache/
 .scratch/

@@ -1,0 +1,15 @@
+id,name,race,size,shape,tone,hp,attack,defense,attackMs,sight,leash,stepMs,respawnMs,xp,gold,goldChance,slowMs,lootGroup,localTier
+skeletonSoldier,해골 병사,undead,small,skeletonSoldier,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true
+skeletonKnight,해골 기사,undead,large,skeletonKnight,field,49,10,0,950,5,9,380,16000,34,24,1,,thornback,true
+poisonToad,독두꺼비,poison,small,poisonToad,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true
+darkCaster,어둠 술사,caster,small,darkCaster,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,true
+caveBat,갈색 박쥐,beast,small,caveBat,field,25,4,0,1100,4,7,260,10000,18,10,1,,mossling,true
+silkSpider,실거미,poison,small,silkSpider,field,25,4,0,1100,4,7,510,10000,18,10,1,1200,mossling,true
+stoneBear,바위 곰,beast,large,stoneBear,field,49,10,3,950,5,9,540,16000,34,24,1,,thornback,true
+mossling,슬라임,slime,small,mossling,field,25,4,0,1100,4,7,510,10000,18,10,1,,mossling,false
+thornback,멧돼지,beast,large,thornback,field,49,10,0,950,5,9,380,16000,34,24,1,,thornback,false
+cinderKnight,흑기사,undead,large,cinderKnight,field,148,22,0,840,6,10,320,40000,110,90,1,,cinderKnight,false
+sootMoss,동굴 슬라임,slime,small,mossling,cave,25,4,1,1100,4,7,510,10000,18,10,1,,sootMoss,false
+shaleTusk,동굴 멧돼지,beast,large,thornback,cave,49,9.6,2,950,5,9,380,16000,34,24,1,,shaleTusk,false
+flintMoss,검은 슬라임,slime,small,mossling,crypt,130,4,1,1100,4,7,510,10000,18,10,1,,flintMoss,false
+basaltTusk,뿔멧돼지,beast,large,thornback,crypt,180,11.6,2,950,5,9,380,16000,34,24,1,,basaltTusk,false

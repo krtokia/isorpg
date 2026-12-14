@@ -1,0 +1,4 @@
+id,step,attack,duration
+wind,1.33,1.33,300000
+spark,1,1.33,300000
+gleam,1.15,1.15,180000

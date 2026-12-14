@@ -5,6 +5,12 @@
   "workspaces": ["client", "server", "shared"],
   "engines": { "node": ">=22.12" },
   "scripts": {
+    "data": "node scripts/data/main.mjs",
+    "check:data": "node scripts/data/main.mjs --check",
+    "prepare": "npm run data",
+    "predev": "npm run data",
+    "prebuild": "npm run data",
+    "pretest": "npm run data",
     "dev": "tsx watch --include 'shared/src/**/*.ts' server/src/main.ts --dev",
     "build": "tsc -p server/tsconfig.json && tsc -p client/tsconfig.json && npm run build -w client",
     "start": "node dist/server/src/main.js",

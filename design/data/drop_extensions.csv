@@ -1,0 +1,5 @@
+item,minDepth,maxDepth,alternatives
+sootSaber,1,4,mithrilKnife|gladius|rapier|manaRobe|crystalOrb
+sootSaber,5,10,damascus|zweihander|morningStar|silverAxe|abyssKnife
+basaltBrand,1,4,mithrilKnife|gladius|rapier|manaRobe|crystalOrb
+basaltBrand,5,10,damascus|zweihander|morningStar|silverAxe|abyssKnife

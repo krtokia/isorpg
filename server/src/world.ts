@@ -1,3 +1,4 @@
+import { RULES } from '../../shared/src/generated/tables.js'
 import { attackDamage, COMBAT, magicDamage, poisonChance, poisonDamage } from '../../shared/src/combat.js'
 import type { AttackType } from '../../shared/src/combat.js'
 import { dungeonFloor, FLOOR_BY_MAP } from '../../shared/src/floors.js'
@@ -10,7 +11,7 @@ import type { DerivedStats } from '../../shared/src/stats.js'
 import { canRaiseStat, CREATION_POINTS, spentPoints, basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
 import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
-import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
+import { isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   acceptsGear, gearSpec, isTwoHanded, isBoss, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isDungeonBoss, isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
@@ -128,7 +129,7 @@ export class World {
   private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string) {
     const id = this.id('m')
     const spec = monsterStats(kind, map)
-    if (summoner) spec.hp = Math.round(spec.hp * .18)
+    if (summoner) spec.hp = Math.round(spec.hp * RULES.boss_summon_hp)
     area.monsters.set(id, {
       id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
       boss: isDungeonBoss(kind) ? { readyAt: 0, enraged: false } : undefined, summoner,
@@ -234,7 +235,7 @@ export class World {
         if (cost && !this.canTrade(player)) return notice('상인에게 다가가 상점을 여세요.')
         if (player.gold < cost) return notice('금화가 부족합니다.')
         player.gold -= cost
-        if (player.level > 10) player.freeReset = false
+        if (player.level > RULES.free_reset_level) player.freeReset = false
         player.allocated = noAllocation()
         player.creationPending = true
         this.clampHealth(player)
@@ -418,7 +419,7 @@ export class World {
     const spec = ITEMS[item]
     if (spec.kind === 'material') return notice('가속을 시전할 때 마력석을 사용합니다.')
     if (spec.kind === 'morph') return { type: 'chooseMorph' }
-    if ('job' in spec && spec.job !== player.job) return notice('기사만 쓸 수 있다.')
+    if ('job' in spec && spec.job !== player.job) return notice(`${JOBS[spec.job].name}만 쓸 수 있다.`)
     if (spec.kind === 'book') {
       const error = learnError(player, spec.skill)
       if (error) return notice(error)
@@ -433,7 +434,7 @@ export class World {
       if (player.travel) return
       player.intent = undefined
       player.cast = undefined
-      player.travel = { item: spec.kind === 'return' ? 'homeSeal' : spec.icon, until: this.now + RETURN_CAST_MS }
+      player.travel = { item: spec.kind === 'return' ? 'homeSeal' : FLOOR_BY_MAP[spec.destination].stone, until: this.now + RETURN_CAST_MS }
       return
     }
     if (spec.kind === 'heal') {
@@ -733,8 +734,9 @@ export class World {
     if (settings.experience && (player.buffUntil.experience ?? 0) <= this.now) this.use(player, 'experiencePotion')
     if (settings.haste) {
       for (const item of BUFF_ITEMS) {
-        if (item === 'flintPulse' && player.job !== 'keeper') continue
-        if ((player.buffUntil[ITEMS[item].buff] ?? 0) <= this.now) this.use(player, item)
+        const potion = ITEMS[item]
+        if ('job' in potion && potion.job !== player.job) continue
+        if ((player.buffUntil[potion.buff] ?? 0) <= this.now) this.use(player, item)
       }
     }
     const skillsAllowed = !player.morph || MORPHS[player.morph].skills
@@ -876,7 +878,7 @@ export class World {
       this.announcements.push({ text: `${player.name} 님이 바위 동굴 ${dungeonFloor(player.map)!.depth}층의 ${monster.spec.name} 처치에 성공했습니다.` })
       resetBoss(monster, area)
     }
-    const progress = gainXp(player.level, player.xp, monster.spec.xp * ((player.buffUntil.experience ?? 0) > this.now ? 2 : 1))
+    const progress = gainXp(player.level, player.xp, monster.spec.xp * ((player.buffUntil.experience ?? 0) > this.now ? RULES.experience_multiplier : 1))
     if (player.level !== progress.level) {
       player.level = progress.level
       const stats = deriveStats(player, this.now)
@@ -982,7 +984,7 @@ export class World {
     if (this.now < monster.attackAt || isSafe(player.tile, player.map)) return
     monster.direction = facing(monster.tile, player.tile)
     const { spec } = monster
-    monster.attackAt = this.now + spec.attackMs * (monster.boss?.enraged ? .91 : 1)
+    monster.attackAt = this.now + spec.attackMs * (monster.boss?.enraged ? RULES.boss_rage_interval : 1)
     if (spell) this.emit(player, { kind: 'skill', skill: 'darkBolt', caster: monster.id, target: player.id, from: monster.tile, at: player.tile })
     this.damagePlayer(monster, player, spec.attack, spell ? 'magic' : 'melee')
   }

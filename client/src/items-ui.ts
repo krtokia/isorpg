@@ -1,3 +1,4 @@
+import { ITEM_DESCRIPTIONS, MAP_NAMES, RULES } from '../../shared/src/generated/tables.js'
 import { COMBAT } from '../../shared/src/combat.js'
 import { dungeonFloor } from '../../shared/src/floors.js'
 import { isTrophy } from '../../shared/src/boss-gear.js'
@@ -7,7 +8,7 @@ import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills
 import type { SkillId } from '../../shared/src/skills.js'
 import {
   BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, isGear,
-  ITEM_IDS, ITEMS, QUICKBAR_KEYS, SPEED_BUFFS,
+  ITEM_IDS, ITEMS, SHOP_IDS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
 import { enhancementType, equipDestination, gearSpec, gearPower, isTwoHanded, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
 import { attackLabel, basicRange, shieldBlockChance, STAT_NAMES } from '../../shared/src/stats.js'
@@ -42,21 +43,26 @@ function button(label: string, action: () => void, accessibleLabel?: string) {
   return control
 }
 
+const itemDescriptions: Partial<Record<ConsumableId, string>> = ITEM_DESCRIPTIONS
+
 function description(item: ConsumableId): string {
+  const text = itemDescriptions[item]
+  if (text) return text
   const spec = ITEMS[item]
   switch (spec.kind) {
     case 'book': {
       const art = SKILLS[spec.skill]
       return `${JOBS[art.job].name} · Lv.${art.level} · ${skillDescription(spec.skill)}`
     }
-    case 'material': return '마법사 · 가속 시전 재료'
-    case 'morph': return '모습을 골라 30분간 변신'
+    case 'morph': return `모습을 골라 ${MORPH_DURATION_MS / 60_000}분간 변신`
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
-    case 'waystone': return `바위 동굴 ${spec.name.split(' ')[0]} 입구 · 권장 레벨 ${dungeonFloor(spec.destination)!.level} · 시전 0.8초`
-    case 'return': return '변방 마을로 귀환'
-    case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '방패 포함 방어구 6종 강화'
-    case 'experience': return '10분간 몬스터 처치 경험치 ×2 · 다시 사용하면 10분으로 갱신'
+    case 'waystone': return `${MAP_NAMES[spec.destination]} 입구 · 권장 레벨 ${dungeonFloor(spec.destination)!.level} · 시전 ${RULES.return_cast_ms / 1000}초`
+    case 'return': case 'material': case 'enhance': return ''
+    case 'experience': {
+      const minutes = RULES.experience_duration / 60_000
+      return `${minutes}분간 몬스터 처치 경험치 ×${RULES.experience_multiplier} · 다시 사용하면 ${minutes}분으로 갱신`
+    }
     case 'speed': {
       const buff = SPEED_BUFFS[spec.buff]
       const stage = spec.buff === 'wind' ? '1단' : spec.buff === 'spark' ? '2단' : '2.5단'
@@ -158,8 +164,7 @@ function formDetails(id: MorphId) {
   if (f.evade) bonuses.push(`회피 +${Math.round(f.evade * 100)}%p`)
   if (f.magic) bonuses.push(`마력 +${f.magic} · 주문 ×${f.spellPower}`)
   return [`이동 ×${f.moveSpeed} · 공속 ×${f.attackSpeed}`, bonuses.join(' · '),
-    f.naturalWeapon === null ? `무기 사용 · ${f.range}칸 · 스킬 가능`
-      : `맨몸 공격 +${f.naturalWeapon} · ${f.range}칸 · 스킬 제한`].filter(Boolean).join('\n')
+    [(f.naturalWeapon === null ? '무기 사용' : `맨몸 공격 +${f.naturalWeapon}`), `${f.range}칸`, f.skills ? '스킬 가능' : '스킬 제한'].join(' · ')].filter(Boolean).join('\n')
 }
 
 export class ItemsUi {
@@ -552,7 +557,7 @@ export class ItemsUi {
     if (this.shopKey === key) return
     this.shopKey = key
     const rows = []
-    for (const item of ITEM_IDS) {
+    for (const item of this.shopTab === 'buy' ? SHOP_IDS : ITEM_IDS) {
       const spec = ITEMS[item]
       if (this.shopTab === 'buy' && spec.buy !== null) {
         const buy = button(`${spec.buy} 금화`, () => this.send({ type: 'buy', item }), `${spec.name} 구매`)

@@ -1,0 +1,9 @@
+id,name,level,moveSpeed,attackSpeed,attack,defense,hit,evade,naturalWeapon,range,skills,magic,spellPower
+slime,슬라임,1,0.86,1,0,3,0,0,3,1,false,0,1
+boar,멧돼지,10,1.3,1.1,0,0,0,0,15,1,false,0,1
+skeleton,해골 전사,15,1.06,1.18,6,0,0.02,0,,1,true,0,1
+wolf,늑대,20,1.4,1.25,0,-4,0,0.04,24,1,false,0,1
+guardian,동굴 수호자,25,0.82,0.96,8,18,0,0,,1,true,0,1
+archer,그림자 궁수,30,1.12,1.12,6,0,0.06,0.02,,4,true,0,1
+fireMage,화염 술사,35,1,1,0,0,0,0,,3,true,8,1.22
+blackKnight,흑기사,45,1.08,1.2,8,8,0.04,0,,1,true,0,1

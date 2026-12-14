@@ -1,0 +1,3 @@
+id,name,range,strength,agility,vitality,magic,mana,hpBase,mpBase,hpGrowth,mpGrowth,defenseGrowth,primaryFactor,weapon,armor
+keeper,기사,1,6,4,8,2,3,20,16,7,2,0.9,1.7,bronzeSplinter,pineVest
+weaver,마법사,3,2,5,4,6,8,22,22,5,4,0.35,1.3,woodStaff,robe

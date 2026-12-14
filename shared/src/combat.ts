@@ -1,16 +1,11 @@
+import { COMBAT } from './generated/tables.js'
+export { COMBAT }
+
 export const RACE_NAMES = {
   slime: '슬라임', beast: '야수', undead: '언데드', poison: '독', caster: '술사', construct: '구조물',
 } as const
 export type Race = keyof typeof RACE_NAMES
 export type AttackType = 'melee' | 'ranged' | 'magic'
-
-export const COMBAT = {
-  critBase: .012, critPerAgility: .0015, critCap: .25,
-  spellCritBase: .01, spellCritPerMagic: .001, spellCritCap: .20, critMultiplier: 1.5,
-  mrCap: .60, casterRange: 4, casterArmorFactor: .5,
-  poisonChance: .32, poisonDuration: 6000, poisonInterval: 1500, poisonHpFraction: .02,
-  stunChance: .08, stunMs: 700,
-} as const
 
 export function criticalChances(agility: number, magic: number, physicalBonus: number, magicBonus: number) {
   return {

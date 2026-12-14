@@ -1,0 +1,11 @@
+depth,map,name,level,stats,rewards,prefix,color,stone,boss
+1,hollow,바위 동굴 1층,10,2.5,2,동굴,#c4db84,waystone1,poolCrown
+2,vault,바위 동굴 2층,25,5,4,검은,#96e3df,waystone2,vaultKnight
+3,grotto3,바위 동굴 3층,27,6,5,점판암,#caa8fa,waystone3,shaleGiant
+4,grotto4,바위 동굴 4층,29,7,6,백골,#e8d3a4,waystone4,ribWarden
+5,grotto5,바위 동굴 5층,32,8,7,그늘,#bf92dd,waystone5,veilSpinner
+6,grotto6,바위 동굴 6층,34,9,8,잿빛,#ffac6b,waystone6,kilnHeart
+7,grotto7,바위 동굴 7층,36,10,10,서릿발,#93deff,waystone7,rimeWing
+8,grotto8,바위 동굴 8층,39,11,12,적철,#f48479,waystone8,ironStag
+9,grotto9,바위 동굴 9층,42,12,14,흑수정,#edb7fb,waystone9,prismMoth
+10,grotto10,바위 동굴 10층,44,13,16,심층,#edcf7b,waystone10,riftMaw

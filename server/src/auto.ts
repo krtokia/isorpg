@@ -9,7 +9,7 @@ export function autoWalkable(map: MapId, center: Point, radius: number) {
   return (point: Point) => distance(point, center) <= radius && isWalkable(point, map) && !exitAt(point, map)
 }
 
-export function autoSupplies(settings: AutoSettings, hp: number, maxHp: number, hasHeal: boolean, slots: number, capacity = BAG_SLOTS) {
+export function autoSupplies(settings: AutoSettings, hp: number, maxHp: number, hasHeal: boolean, slots: number, capacity: number = BAG_SLOTS) {
   const percent = hp * 100 / maxHp
   if (slots >= capacity) return { stop: '가방이 가득 찼습니다.' }
   if (percent < settings.returnHp && !hasHeal) return { stop: '회복 물약이 없습니다.' }

@@ -1,0 +1,6 @@
+id,name,speed,pace,hands
+dagger,단검,1.18,빠름,1
+sword,장검,1,보통,1
+greatsword,대검,0.88,느림,2
+mace,철퇴,0.88,느림,2
+axe,도끼,0.88,느림,2

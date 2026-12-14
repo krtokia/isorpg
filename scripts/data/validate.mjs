@@ -1,0 +1,141 @@
+import legacy from './legacy-ids.json' with { type: 'json' }
+import { ruleTypes } from './rule-types.mjs'
+import { itemFields, effectFields } from './schema.mjs'
+import { checkNumber, fail } from './read.mjs'
+
+function unique(rows, key) {
+  const set = new Set()
+  for (const row of rows) {
+    if (set.has(row[key])) fail(row, `${key} '${row[key]}' 중복`)
+    set.add(row[key])
+  }
+  return set
+}
+function ref(row, key, ids) {
+  for (const id of [row[key]].flat()) {
+    if (!ids.has(id)) fail(row, `${key} 참조 '${id}'가 없습니다.`)
+  }
+}
+function requireKeys(ids, required, table) {
+  for (const id of required) if (!ids.has(id)) throw Error(`${table}.csv:1 필수 항목 '${id}' 누락`)
+}
+function variant(row, key, fields) {
+  const required = fields[row[key]]
+  for (const column of new Set(Object.values(fields).flat())) {
+    if (required.includes(column) && row[column] === undefined) fail(row, `${key}=${row[key]} 필수 칸 '${column}'이 비었습니다.`)
+    if (!required.includes(column) && row[column] !== undefined) fail(row, `${key}=${row[key]}에서 '${column}'은 빈 칸이어야 합니다.`)
+  }
+}
+export function validate(t) {
+  const gear = [...t.weapons, ...t.armors, ...t.accessories]
+  const items = [...t.items, ...gear]
+  const monsters = [...t.monsters, ...t.bosses]
+  const ids = {
+    items: unique(items, 'id'), monsters: unique(monsters, 'id'), maps: unique(t.floors, 'map'),
+    skills: unique(t.skills, 'id'), morphs: unique(t.morphs, 'id'), jobs: unique(t.jobs, 'id'),
+  }
+  if (ids.maps.has('field')) fail(t.floors.find(r => r.map === 'field'), '지상 맵 ID 중복')
+  ids.maps.add('field')
+  const sources = { items: [items,'id','items'], monsters: [monsters,'id','monsters'], maps: [t.floors,'map','floors'],
+    skills: [t.skills,'id','skills'], morphs: [t.morphs,'id','morphs'], jobs: [t.jobs,'id','jobs'] }
+  for (const [group, [rows, key, table]] of Object.entries(sources)) {
+    for (const r of rows) if (/[A-Z]/.test(r[key]) && !legacy[group].includes(r[key])) fail(r, '새 ID에는 소문자·숫자·밑줄만 허용합니다.')
+    requireKeys(ids[group], legacy[group], table)
+  }
+  for (const name of ['buffs','families','enhancement','rules']) {
+    unique(t[name], 'id')
+    for (const r of t[name]) if (/[A-Z]/.test(r.id)) fail(r, '새 ID에는 소문자·숫자·밑줄만 허용합니다.')
+  }
+  const gearIds = new Set(gear.map(g => g.id))
+  unique(gear, 'order')
+  const families = new Set(t.families.map(f => f.id))
+  for (const w of t.weapons) {
+    if (w.family) ref(w, 'family', families)
+    for (const key of ['small','large']) if (!!w.family !== (w[key] !== undefined)) fail(w, `근접 계열과 ${key}는 함께 입력하세요.`)
+    if (!w.family && [w.speed,w.pace,w.hands].some(v => v !== undefined)) fail(w, '공속·손 설정에는 근접 계열이 필요합니다.')
+  }
+  const rules = Object.fromEntries(t.rules.map(r => [r.id, r]))
+  const types = new Map(Object.entries(ruleTypes).flatMap(([type, keys]) => keys.map(k => [k, type])))
+  requireKeys(new Set(Object.keys(rules)), types.keys(), 'rules')
+  for (const r of t.rules) {
+    if (!types.has(r.id)) fail(r, `모르는 공식 계수 '${r.id}'`)
+    checkNumber(types.get(r.id), r.value, r, r.id)
+  }
+  if (rules.soft_second.value < rules.soft_first.value) fail(rules.soft_second, '둘째 상한은 첫 상한 이상이어야 합니다.')
+  const maxDepth = t.floors.length
+  for (const prefix of ['mob','boss']) {
+    const base = rules[prefix + '_potion_base'], step = rules[prefix + '_potion_depth']
+    if (base.value + step.value * maxDepth > 1) fail(step, '마지막 층 경험치 물약 확률이 1을 초과합니다.')
+  }
+
+  const buffs = new Set(t.buffs.map(b => b.id))
+  requireKeys(buffs, ['wind','spark','gleam'], 'buffs')
+  requireKeys(new Set(t.enhancement.map(r => r.id)), ['weapon','armor'], 'enhancement')
+  const books = t.items.filter(i => i.kind === 'book')
+  const stones = t.items.filter(i => i.kind === 'waystone')
+  for (const i of t.items) {
+    variant(i,'kind',itemFields)
+    if (['material','return','enhance'].includes(i.kind) && !i.description) fail(i,'고정 설명 description 칸이 비었습니다.')
+    if (i.job) ref(i,'job',ids.jobs)
+    if (i.kind === 'speed') ref(i,'buff',buffs)
+    if (i.kind === 'experience' && i.buff !== 'experience') fail(i, '경험치 물약 buff 값은 experience입니다.')
+    if (i.kind === 'book') {
+      ref(i,'skill',ids.skills)
+      if (i.id !== 'book_' + i.skill) fail(i, '책 ID는 book_과 스킬 ID로 구성합니다.')
+    }
+    if (i.kind === 'waystone') ref(i,'destination',ids.maps)
+  }
+  requireKeys(unique(books,'skill'), ids.skills, 'items')
+  for (const job of t.jobs) {
+    ref(job,'weapon',new Set(t.weapons.map(i => i.id)))
+    ref(job,'armor',new Set(t.armors.filter(i => i.slot === 'armor').map(i => i.id)))
+  }
+  for (const skill of t.skills) {
+    ref(skill,'job',ids.jobs)
+    variant(skill,'effect',effectFields)
+  }
+  for (const r of [...t.skills,...t.morphs,...t.floors]) if (r.level > rules.level_cap.value) fail(r, '레벨이 최고 레벨을 초과합니다.')
+  unique(t.shop,'item')
+  for (const r of t.shop) ref(r,'item',ids.items)
+
+  const bosses = new Set(t.bosses.map(r => r.id))
+  const stoneIds = new Set(stones.map(r => r.id))
+  unique(t.floors,'depth')
+  for (const f of t.floors) {
+    if (f.depth > maxDepth) fail(f,'층 번호는 1부터 연속이어야 합니다.')
+    ref(f,'boss',bosses)
+    ref(f,'stone',stoneIds)
+    if (stones.find(i => i.id === f.stone).destination !== f.map) fail(f,'층 이동석 목적지가 맵과 다릅니다.')
+  }
+  requireKeys(unique(t.floors,'boss'), bosses, 'floors')
+  requireKeys(unique(t.floors,'stone'), stoneIds, 'floors')
+  for (const s of t.spawns) {
+    ref(s,'map',ids.maps)
+    ref(s,'monster',ids.monsters)
+    const size = s.map === 'field' ? 64 : 40
+    if (s.x >= size || s.y >= size) fail(s,`출현 좌표는 0~${size - 1}입니다.`)
+    if (bosses.has(s.monster) && !t.floors.some(f => f.map === s.map && f.boss === s.monster)) fail(s,'해당 층의 보스가 아닙니다.')
+  }
+  const groups = new Set(t.drops.map(r => r.monster))
+  const trophies = new Set()
+  for (const b of t.bosses) {
+    ref(b,'trophies',gearIds)
+    if (b.trophies.length !== 3) fail(b,'전용품 세 개가 필요합니다.')
+    for (const id of b.trophies) {
+      if (trophies.has(id)) fail(b,`전용품 '${id}' 중복`)
+      trophies.add(id)
+    }
+  }
+  for (const d of t.drops) {
+    ref(d,'monster',ids.monsters)
+    ref(d,'item',ids.items)
+    if (d.alternatives) ref(d,'alternatives',gearIds)
+  }
+  for (const m of monsters) ref(m,'lootGroup',groups)
+  for (const [index,d] of t.drop_extensions.entries()) {
+    ref(d,'item',gearIds)
+    ref(d,'alternatives',gearIds)
+    if (d.minDepth > d.maxDepth || d.maxDepth > maxDepth) fail(d,'대체품 적용 층 범위 오류')
+    if (t.drop_extensions.slice(0,index).some(r => r.item === d.item && r.maxDepth >= d.minDepth && r.minDepth <= d.maxDepth)) fail(d,'대체품 적용 층 중복')
+  }
+}

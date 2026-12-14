@@ -1,3 +1,4 @@
+import { RULES } from '../../shared/src/generated/tables.js'
 import { attackLabel, basicRange, canRaiseStat, CREATION_CAP, CREATION_POINTS, levelGrowth, spentPoints, STAT_KEYS, STAT_NAMES } from '../../shared/src/stats.js'
 import { formatXp, LEVEL_CAP } from '../../shared/src/content.js'
 import { JOBS } from '../../shared/src/skills.js'
@@ -68,6 +69,6 @@ export class StatsUi {
     this.reset.disabled = spentPoints(self.allocated) === 0 || (cost > 0 && (!self.shop || self.gold < cost))
     this.reset.textContent = cost ? '재분배 · ' + cost + ' 금화' : '무료 재분배'
     document.querySelector('#stat-rule')!.textContent = cost ? '상점에서 재분배할 수 있습니다. 보유 ' + self.gold + ' 금화'
-      : self.freeReset && player.level > 10 ? '기존 캐릭터 무료 재분배 1회' : '레벨 10까지 무료'
+      : self.freeReset && player.level > RULES.free_reset_level ? '기존 캐릭터 무료 재분배 1회' : `레벨 ${RULES.free_reset_level}까지 무료`
   }
 }

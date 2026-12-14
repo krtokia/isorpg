@@ -1,0 +1,14 @@
+id,job,name,level,mp,cast,cooldown,range,target,effect,power,radius,duration,stat,bonus,fraction,moveSpeed
+splitCoal,keeper,강타,1,4,300,2600,1,mob,strike,1.9,,,,,,
+kilnRing,keeper,회전베기,5,8,400,5500,0,self,wave,1.35,2,,,,,
+rattle,keeper,충격타,9,7,200,7200,1,mob,stun,1.1,,1800,,,,
+kilnHide,keeper,철벽,13,9,400,14000,0,self,ward,,,32000,defense,22,,
+bankCoals,keeper,재생,18,12,500,9000,0,self,heal,,,,,,0.34,
+fault,keeper,대지 가르기,24,16,600,8500,0,self,wave,2.3,3,,,,,
+spindle,weaver,마법 화살,1,5,300,2300,4,mob,strike,2.25,,,,,,
+snag,weaver,얼음 족쇄,5,7,200,6500,4,mob,slow,1.25,,3800,,,,
+haste,weaver,가속,5,12,400,2000,0,self,haste,,,,,,,1.15
+hemStep,weaver,순간이동,9,11,200,6200,4,ground,blink,,,,,,,
+ashLens,weaver,마력 집중,13,9,400,14000,0,self,ward,,,32000,attack,7,,
+mend,weaver,치유,18,14,500,9000,0,self,heal,,,,,,0.4,
+scatter,weaver,화염 폭발,24,18,600,8500,4,mob,wave,2.1,2,,,,,
