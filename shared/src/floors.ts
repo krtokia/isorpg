@@ -13,7 +13,7 @@ function floor<const M extends string, const B extends string, const N extends n
 }
 
 export const FLOORS = [
-  floor(1, 'hollow', 10, 2.5, 2, '동굴', '#c4db84', 'poolCrown', '물웅덩이 여왕', 'slam', 4900, 74, 6, 710),
+  floor(1, 'hollow', 10, 2.5, 2, '동굴', '#c4db84', 'poolCrown', '물웅덩이 여왕', 'slam', 5040, 74, 6, 710),
   floor(2, 'vault', 25, 5, 4, '검은', '#96e3df', 'vaultKnight', '심연의 흑기사', 'rage', 8650, 137, 15, 710),
   floor(3, 'grotto3', 27, 6, 5, '점판암', '#caa8fa', 'shaleGiant', '겹바위 거인', 'slam', 10800, 157, 16),
   floor(4, 'grotto4', 29, 7, 6, '백골', '#e8d3a4', 'ribWarden', '갈비뼈 파수꾼', 'summon', 11800, 173, 17),

@@ -19,12 +19,14 @@ export const GEAR_TYPES = {
 
 export const SLOT_TYPES = {
   weapon: 'weapon', helm: 'helm', armor: 'armor', gloves: 'gloves', greaves: 'greaves', boots: 'boots',
-  shield: 'shield', belt: 'belt', necklace: 'necklace', earring: 'earring', ringLeft: 'ring', ringRight: 'ring',
+  shield: 'shield', belt: 'belt', necklace: 'necklace', earring: 'earring', earringRight: 'earring', ringLeft: 'ring', ringRight: 'ring',
 } as const satisfies Record<string, keyof typeof GEAR_TYPES>
 export type GearSlot = keyof typeof SLOT_TYPES
 export const GEAR_SLOTS = Object.keys(SLOT_TYPES) as GearSlot[]
 
 export function slotName(slot: GearSlot) {
+  if (slot === 'earring') return '왼쪽 귀걸이'
+  if (slot === 'earringRight') return '오른쪽 귀걸이'
   if (slot === 'ringLeft') return '왼손 반지'
   if (slot === 'ringRight') return '오른손 반지'
   return GEAR_TYPES[SLOT_TYPES[slot]].name
@@ -35,7 +37,8 @@ export const ENHANCEMENT = {
   armor: { safe: 4, chances: [.50, .40, .33, .25, .20, .15, .10], bonus: 1 },
 } as const
 
-type BonusKey = Stat | 'maxHp' | 'maxMp' | 'hpRegen' | 'mpRegen'
+type BonusKey = Stat | 'maxHp' | 'maxMp' | 'hpRegen' | 'mpRegen' | 'crit' | 'spellCrit' | 'extraHit' | 'undeadBonus'
+  | 'mr' | 'poisonResist' | 'potionBonus' | 'bagBonus' | 'hitBonus'
 type GearBonuses = Partial<Record<BonusKey, number>>
 export interface GearSpec extends GearBonuses {
   kind: 'gear'
@@ -44,6 +47,9 @@ export interface GearSpec extends GearBonuses {
   icon: string
   melee?: ReturnType<typeof melee>
   block?: number
+  job?: 'weaver'
+  safeLevel?: number
+  stun?: boolean
   heavy?: boolean
   power: number
   buy: number | null
@@ -68,6 +74,21 @@ export const GEAR_ITEMS = {
   quarryBlade: { kind: 'gear', slot: 'weapon', name: '채석 대검', icon: 'greatblade', melee: melee('greatsword', 17, 30), power: 18, buy: null, sell: 54 },
   obsidianKnife: { kind: 'gear', slot: 'weapon', name: '흑요석 단검', icon: 'dagger', melee: melee('dagger', 19, 5), power: 15, buy: null, sell: 78 },
   huntSword: { kind: 'gear', slot: 'weapon', name: '사냥꾼의 장검', icon: 'blade', melee: melee('sword', 17, 25), power: 19, buy: null, sell: 80 },
+  mithrilKnife: { kind: 'gear', slot: 'weapon', name: '미스릴 단검', icon: 'mithril', melee: melee('dagger', 15, 4, { speed: 1.21, pace: '매우 빠름' }), power: 11, undeadBonus: .20, buy: null, sell: 54 },
+  abyssKnife: { kind: 'gear', slot: 'weapon', name: '심연의 비수', icon: 'abyss', melee: melee('dagger', 7, 21), power: 16, crit: .01, buy: null, sell: 82 },
+  gladius: { kind: 'gear', slot: 'weapon', name: '글라디우스', icon: 'gladius', melee: melee('sword', 14, 14), power: 14, extraHit: 1, buy: null, sell: 55 },
+  damascus: { kind: 'gear', slot: 'weapon', name: '다마스커스', icon: 'damascus', melee: melee('sword', 22, 22), power: 22, safeLevel: 7, buy: null, sell: 85 },
+  rapier: { kind: 'gear', slot: 'weapon', name: '레이피어', icon: 'rapier', melee: melee('sword', 16, 7, { speed: 1.10, pace: '빠름' }), power: 12, undeadBonus: .20, crit: .01, buy: null, sell: 56 },
+  zweihander: { kind: 'gear', slot: 'weapon', name: '츠바이핸더', icon: 'zweihander', melee: melee('greatsword', 22, 37), power: 22, buy: null, sell: 86 },
+  morningStar: { kind: 'gear', slot: 'weapon', name: '모닝스타', icon: 'mace', melee: melee('mace', 21, 35), power: 21, stun: true, buy: null, sell: 86 },
+  silverAxe: { kind: 'gear', slot: 'weapon', name: '은도끼', icon: 'axe', melee: melee('axe', 21, 34), power: 20, undeadBonus: .20, buy: null, sell: 86 },
+  manaRobe: { kind: 'gear', slot: 'armor', name: '마력의 로브', icon: 'robe', power: 3, job: 'weaver', mpRegen: 2, mr: .15, buy: null, sell: 22 },
+  squareShield: { kind: 'gear', slot: 'shield', name: '사각 방패', icon: 'shield', power: 3, block: .10, buy: 32, sell: 9 },
+  crystalOrb: { kind: 'gear', slot: 'shield', name: '수정구', icon: 'orb', power: 0, job: 'weaver', maxMp: 12, magic: 2, mr: .15, buy: null, sell: 34 },
+  guardRing: { kind: 'gear', slot: 'ring', name: '수호의 반지', icon: 'ring', power: 1, mr: .15, buy: 32, sell: 8 },
+  lifeNecklace: { kind: 'gear', slot: 'necklace', name: '체력의 목걸이', icon: 'necklace', power: 0, maxHp: 12, buy: 25, sell: 6 },
+  redEarring: { kind: 'gear', slot: 'earring', name: '붉은 귀걸이', icon: 'ruby', power: 0, potionBonus: .10, buy: 28, sell: 7 },
+  antidoteCharm: { kind: 'gear', slot: 'necklace', name: '해독 목걸이', icon: 'necklace', power: 0, poisonResist: 1, buy: 48, sell: 12 },
   buckler: { kind: 'gear', slot: 'shield', name: '작은 방패', icon: 'shield', power: 1, block: .08, buy: 18, sell: 5 },
   woodShield: { kind: 'gear', slot: 'shield', name: '나무 방패', icon: 'shield', power: 2, block: .12, buy: null, sell: 14 },
   ironShield: { kind: 'gear', slot: 'shield', name: '철 방패', icon: 'shield', power: 3, block: .18, heavy: true, buy: null, sell: 34 },
@@ -81,8 +102,8 @@ export const GEAR_ITEMS = {
   basaltMantle: { kind: 'gear', slot: 'armor', name: '판금갑옷', icon: 'mail', power: 15, buy: null, sell: 76 },
   leatherHelm: { kind: 'gear', slot: 'helm', name: '가죽 투구', icon: 'helm', power: 1, buy: 16, sell: 4 },
   chainHelm: { kind: 'gear', slot: 'helm', name: '사슬 투구', icon: 'helm', power: 2, buy: null, sell: 10 },
-  plateHelm: { kind: 'gear', slot: 'helm', name: '판금 투구', icon: 'helm', power: 3, buy: null, sell: 21 },
-  leatherGloves: { kind: 'gear', slot: 'gloves', name: '가죽 장갑', icon: 'gloves', power: 1, buy: 12, sell: 4 },
+  plateHelm: { kind: 'gear', slot: 'helm', name: '강철 투구', icon: 'helm', power: 3, buy: null, sell: 21 },
+  leatherGloves: { kind: 'gear', slot: 'gloves', name: '가죽 장갑', hitBonus: .01, icon: 'gloves', power: 1, buy: 12, sell: 4 },
   chainGloves: { kind: 'gear', slot: 'gloves', name: '사슬 장갑', icon: 'gloves', power: 2, buy: null, sell: 10 },
   plateGloves: { kind: 'gear', slot: 'gloves', name: '판금 장갑', icon: 'gloves', power: 3, buy: null, sell: 21 },
   leatherGreaves: { kind: 'gear', slot: 'greaves', name: '가죽 각반', icon: 'greaves', power: 1, buy: 16, sell: 4 },
@@ -90,12 +111,12 @@ export const GEAR_ITEMS = {
   plateGreaves: { kind: 'gear', slot: 'greaves', name: '판금 각반', icon: 'greaves', power: 3, buy: null, sell: 21 },
   leatherBoots: { kind: 'gear', slot: 'boots', name: '가죽 부츠', icon: 'boots', power: 1, buy: 14, sell: 4 },
   chainBoots: { kind: 'gear', slot: 'boots', name: '사슬 부츠', icon: 'boots', power: 2, buy: null, sell: 10 },
-  plateBoots: { kind: 'gear', slot: 'boots', name: '판금 부츠', icon: 'boots', power: 3, buy: null, sell: 21 },
+  plateBoots: { kind: 'gear', slot: 'boots', name: '강철 부츠', icon: 'boots', power: 3, buy: null, sell: 21 },
   clothHood: { kind: 'gear', slot: 'helm', name: '천 두건', icon: 'hood', power: 0, mana: 1, buy: 14, sell: 4 },
   clothGloves: { kind: 'gear', slot: 'gloves', name: '천 장갑', icon: 'gloves', power: 0, mana: 1, buy: 14, sell: 4 },
-  hideBelt: { kind: 'gear', slot: 'belt', name: '가죽 벨트', icon: 'belt', power: 0, maxHp: 4, buy: 18, sell: 5 },
-  vitalBelt: { kind: 'gear', slot: 'belt', name: '체력의 벨트', icon: 'belt', power: 0, vitality: 2, buy: null, sell: 14 },
-  recoveryBelt: { kind: 'gear', slot: 'belt', name: '회복의 벨트', icon: 'belt', power: 0, vitality: 3, hpRegen: 1, buy: null, sell: 28 },
+  hideBelt: { kind: 'gear', slot: 'belt', name: '가죽 벨트', bagBonus: 4, icon: 'belt', power: 0, maxHp: 4, buy: 18, sell: 5 },
+  vitalBelt: { kind: 'gear', slot: 'belt', name: '체력의 벨트', bagBonus: 6, icon: 'belt', power: 0, vitality: 2, buy: null, sell: 14 },
+  recoveryBelt: { kind: 'gear', slot: 'belt', name: '회복의 벨트', bagBonus: 8, icon: 'belt', power: 0, vitality: 3, hpRegen: 1, buy: null, sell: 28 },
   copperNecklace: { kind: 'gear', slot: 'necklace', name: '구리 목걸이', icon: 'necklace', power: 0, maxMp: 4, buy: 18, sell: 5 },
   manaNecklace: { kind: 'gear', slot: 'necklace', name: '마나의 목걸이', icon: 'necklace', power: 0, mana: 2, buy: null, sell: 14 },
   springNecklace: { kind: 'gear', slot: 'necklace', name: '회복의 목걸이', icon: 'necklace', power: 0, mana: 3, mpRegen: 1, buy: null, sell: 28 },
@@ -122,6 +143,7 @@ export function acceptsGear(slot: GearSlot, item: GearId) {
 
 export function wornSlot(equipped: Equipment, gear: Gear): GearSlot | undefined {
   const kind = GEAR_ITEMS[gear.item].slot
+  if (kind === 'earring' && equipped.earringRight === gear.id) return 'earringRight'
   if (kind !== 'ring') return equipped[kind] === gear.id ? kind : undefined
   if (equipped.ringLeft === gear.id) return 'ringLeft'
   if (equipped.ringRight === gear.id) return 'ringRight'
@@ -130,6 +152,7 @@ export function wornSlot(equipped: Equipment, gear: Gear): GearSlot | undefined 
 // Both the shop comparison and equipping a new copy use this destination.
 export function equipDestination(equipped: Equipment, item: GearId): GearSlot {
   const kind = GEAR_ITEMS[item].slot
+  if (kind === 'earring' && equipped.earring !== null && equipped.earringRight === null) return 'earringRight'
   if (kind !== 'ring') return kind
   return equipped.ringLeft !== null && equipped.ringRight === null ? 'ringRight' : 'ringLeft'
 }
@@ -149,8 +172,9 @@ export function gearPower(gear: Gear, size?: MonsterSize): number {
   return base + (type ? gear.level * ENHANCEMENT[type].bonus : 0)
 }
 
-export function enhancementChance(type: keyof typeof ENHANCEMENT, targetLevel: number): number {
-  const { safe, chances } = ENHANCEMENT[type]
+export function enhancementChance(type: keyof typeof ENHANCEMENT, targetLevel: number, item?: GearId): number {
+  const { chances } = ENHANCEMENT[type]
+  const safe = (item && gearSpec(item).safeLevel) ?? ENHANCEMENT[type].safe
   return targetLevel <= safe ? 1 : chances[Math.min(targetLevel - safe - 1, chances.length - 1)]
 }
 
@@ -159,5 +183,5 @@ export function gearSpec(item: GearId): GearSpec {
 }
 
 export function isTwoHanded(item: GearId) {
-  return gearSpec(item).melee?.family === 'greatsword'
+  return gearSpec(item).melee?.hands === 2
 }

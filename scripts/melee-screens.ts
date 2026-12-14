@@ -1,3 +1,4 @@
+import { RACE_NAMES } from '../shared/src/combat.js'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -48,7 +49,7 @@ try {
         await page.locator('#inventory-toggle').click()
         const shield = page.locator('[data-slot="shield"]')
         assert.match(await shield.innerText(), /철 방패/)
-        assert.equal(await page.locator('#gear-slots button').count(), 12)
+        assert.equal(await page.locator('#gear-slots button').count(), 13)
         const shieldBox = await shield.boundingBox()
         const portrait = await page.locator('#gear-portrait').boundingBox()
         assert(shieldBox && portrait && shieldBox.x + shieldBox.width <= portrait.x)
@@ -77,7 +78,7 @@ try {
           if (await page.locator('#target-name').textContent() === MONSTERS[scene].name) break
         }
         await page.locator('#target-name').filter({ hasText: MONSTERS[scene].name }).waitFor({ timeout: 2000 })
-        assert.equal(await page.locator('#target-kind').innerText(), SIZE_NAMES[MONSTERS[scene].size])
+        assert.equal(await page.locator('#target-kind').innerText(), [SIZE_NAMES[MONSTERS[scene].size], RACE_NAMES[MONSTERS[scene].race]].join(' · '))
         await shot(scene)
       }
       await page.close()

@@ -11,7 +11,7 @@ export function resetBoss(monster: Monster, area: Area) {
 }
 
 export function bossAction(monster: Monster, target: Player, map: MapId, area: Area, now: number,
-  hit: (player: Player, power: number) => void, summon: (at: Point) => void) {
+  hit: (player: Player, power: number, magic: boolean) => void, summon: (at: Point) => void) {
   const boss = monster.boss!
   const pattern = dungeonFloor(map)!.pattern
   const walk = (p: Point) => isMonsterWalkable(p, map) && distance(p, monster.home) <= monster.spec.leash
@@ -32,7 +32,7 @@ export function bossAction(monster: Monster, target: Player, map: MapId, area: A
       monster.attackAt = now + monster.spec.attackMs
       for (const player of area.players.values()) {
         if (Math.hypot(at.x - player.tile.x, at.y - player.tile.y) <= radius && lineClear(at, player.tile, walk)) {
-          hit(player, Math.round(monster.spec.attack * 1.12))
+          hit(player, Math.round(monster.spec.attack * 1.12), pattern === 'volley')
         }
       }
     }

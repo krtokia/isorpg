@@ -5,7 +5,7 @@ import { ITEMS, MAP_COMBAT, TICK_MS } from '../shared/src/content.js'
 import type { GearId } from '../shared/src/gear.js'
 
 export const meleeTrials = Array.from({ length: 32 }, (_, i) => 17 + i * 37)
-const shallowWeapons = ['steelKnife', 'sootSaber', 'quarryBlade'] as const
+const shallowWeapons = ['steelKnife', 'sootSaber', 'quarryBlade', 'gladius'] as const
 
 // Re-enter the same camp for each encounter so level, reinforcement and target HP stay fixed.
 function fight(weapon: GearId, kind: 'flintMoss' | 'basaltTusk', seed: number) {

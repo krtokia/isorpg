@@ -1,3 +1,4 @@
+import { COMBAT } from '../../shared/src/combat.js'
 import { dungeonFloor } from '../../shared/src/floors.js'
 import { isTrophy } from '../../shared/src/boss-gear.js'
 import { MORPHS, MORPH_IDS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
@@ -5,7 +6,7 @@ import type { MorphId } from '../../shared/src/morph.js'
 import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import {
-  BAG_SLOTS, BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, isGear,
+  BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, isGear,
   ITEM_IDS, ITEMS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
 import { enhancementType, equipDestination, gearSpec, gearPower, isTwoHanded, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
@@ -81,7 +82,7 @@ function itemRow(item: ItemId | SkillId, title: string, detail: string, ...actio
 }
 
 const effectNames = { attack: '공격', defense: '방어', ...STAT_NAMES, maxHp: '최대 HP', maxMp: '최대 MP',
-  hpRegen: 'HP 회복', mpRegen: 'MP 회복' }
+  hpRegen: 'HP 회복', mpRegen: 'MP 회복', extraHit: '추가 타격', bagBonus: '가방' }
 const effectKeys = Object.keys(effectNames) as (keyof typeof effectNames)[]
 
 function itemEffects(gear: Gear) {
@@ -105,12 +106,14 @@ function gearDescription(self: SelfView, gear: Gear, job: PlayerView['job']) {
     const small = gearPower(gear, 'small'), large = gearPower(gear, 'large')
     effects.push(`작은 몹 ${small} / 큰 몹 ${large}`)
     effects.push(`공속 ${next.melee?.pace ?? '보통'} ×${next.melee?.speed ?? 1}`)
-    if (next.melee) effects.unshift(next.melee.family === 'greatsword' ? '양손 대검' : next.melee.name)
     compare('작은 몹', small - (old ? gearPower(old, 'small') : 0))
     compare('큰 몹', large - (old ? gearPower(old, 'large') : 0))
     compare('공속', Math.round(100 * ((next.melee?.speed ?? 1) - (current?.melee?.speed ?? 1))), '%p')
     if (job === 'weaver') effects.push('마법 기본 공격 공속 ×1')
     if (isTwoHanded(gear.item) && self.equipped.shield !== null) effects.push('장착 시 방패 해제')
+  }
+  if (slot === 'weapon') {
+    effects.unshift((isTwoHanded(gear.item) ? '양손 ' : '한손 ') + (next.melee?.name ?? '지팡이'))
   }
   if (slot === 'shield') {
     const block = Math.round(100 * shieldBlockChance(next.block ?? 0, job))
@@ -121,10 +124,21 @@ function gearDescription(self: SelfView, gear: Gear, job: PlayerView['job']) {
   for (const key of effectKeys) {
     if (key === 'attack' && compareMelee && job !== 'weaver') continue
     const value = next[key] ?? 0
-    if (value) effects.push(`${effectNames[key]} +${value}`)
+    const unit = key === 'bagBonus' ? '칸' : ''
+    if (value) effects.push(`${effectNames[key]} +${value}${unit}`)
     const delta = value - (current?.[key] ?? 0)
-    compare(effectNames[key], delta)
+    compare(effectNames[key], delta, unit)
   }
+  const rates = { crit: '치명타', spellCrit: '마법 치명타', mr: 'MR', poisonResist: '중독 저항',
+    potionBonus: '물약 회복량', undeadBonus: '언데드 피해', hitBonus: '명중' } as const
+  for (const key of Object.keys(rates) as (keyof typeof rates)[]) {
+    const value = next[key] ?? 0
+    if (value) effects.push(`${rates[key]} +${Math.round(value * 100)}%`)
+    compare(rates[key], Math.round(100 * (value - (current?.[key] ?? 0))), '%p')
+  }
+  if (next.job) effects.push(JOBS[next.job].name + ' 전용')
+  if (next.safeLevel) effects.push('안전 강화 +' + next.safeLevel)
+  if (next.stun) effects.push(`기절 ${COMBAT.stunChance * 100}% · ${COMBAT.stunMs / 1000}초 · 보스 면역`)
   const summary = [slotName(slot), ...effects].join(' · ')
   if (worn) return summary + '\n장착 중'
   return summary + '\n' + (old ? '교체' : '빈 칸') + ' · ' + (changes.join(', ') || '변화 없음')
@@ -277,7 +291,11 @@ export class ItemsUi {
         && !(item && !isSkill(item) && ITEMS[item].kind === 'heal' && player.hp === player.maxHp)
       view.control.setAttribute('aria-disabled', String(!usable))
     }
-    let hasBuff = false
+    const poison = self.buffs.poison ?? 0
+    const poisonBadge = element('poison-time')
+    poisonBadge.hidden = poison <= 0
+    poisonBadge.textContent = '중독 · ' + timeLabel(poison)
+    let hasBuff = poison > 0
     for (const { buff, skill, badge, time, name, picture } of this.buffBadges) {
       const remaining = (buff ? self.buffs[buff] : self.wards[skill!]) ?? 0
       hasBuff ||= remaining > 0
@@ -392,15 +410,17 @@ export class ItemsUi {
     const eligible = self.gear.filter(gear => enhancementType(gear.item) === slot)
     const options = eligible.map(gear => {
       const worn = wornSlot(self.equipped, gear)
-      const chance = enhancementChance(slot, gear.level + 1)
-      return button(`${gearName(gear)}${worn ? ' · 장착 중' : ''} → +${gear.level + 1} · ${Math.round(chance * 100)}%`,
+      const chance = enhancementChance(slot, gear.level + 1, gear.item)
+      const safeLevel = gearSpec(gear.item).safeLevel
+      const safety = safeLevel ? ' · 안전 +' + safeLevel : ''
+      return button(`${gearName(gear)}${safety}${worn ? ' · 장착 중' : ''} → +${gear.level + 1} · ${Math.round(chance * 100)}%`,
         () => this.selectEnhancement(scroll, gear))
     })
-    this.showChoice('강화할 장비 선택', eligible.length ? `안전 강화 +${ENHANCEMENT[slot].safe}까지` : '강화할 장비가 없습니다.', options)
+    this.showChoice('강화할 장비 선택', eligible.length ? `기본 안전 강화 +${ENHANCEMENT[slot].safe}까지` : '강화할 장비가 없습니다.', options)
   }
 
   private selectEnhancement(scroll: ScrollId, gear: Gear) {
-    const chance = enhancementChance(ITEMS[scroll].slot, gear.level + 1)
+    const chance = enhancementChance(ITEMS[scroll].slot, gear.level + 1, gear.item)
     const submit = (confirmRisk: boolean) => {
       this.send({ type: 'enhance', scroll, gearId: gear.id, level: gear.level, confirmRisk })
       this.dialog.close()
@@ -474,7 +494,7 @@ export class ItemsUi {
     element('weapon-power').textContent = `공격력 ${attackLabel(self, basicRange(player))}`
     element('armor-power').textContent = `방어력 ${self.defense}`
     element('pack-gold').textContent = String(self.gold)
-    element('bag-space').textContent = `${self.bagSlots}/${BAG_SLOTS}`
+    element('bag-space').textContent = `${self.bagSlots}/${self.bagCapacity}`
     const rows = []
     for (const item of ITEM_IDS) {
       const count = self.inventory[item] ?? 0
@@ -498,9 +518,9 @@ export class ItemsUi {
       const action = equipped ? '해제' : '장착'
       const equip = button(action, () => this.send({ type: 'equip', gearId: gear.id }), `${gearName(gear)} ${action}`)
       const spec = gearSpec(gear.item)
-      equip.disabled = !equipped && (spec.slot === 'weapon' && naturalWeapon !== null ||
+      equip.disabled = !equipped && (spec.job !== undefined && spec.job !== this.job || spec.slot === 'weapon' && naturalWeapon !== null ||
         spec.slot === 'shield' && (!!twoHanded || !!spec.heavy && this.job === 'weaver'))
-      if (spec.slot === 'shield' && twoHanded) equip.title = '양손 대검을 먼저 해제하세요.'
+      if (spec.slot === 'shield' && twoHanded) equip.title = '양손 무기를 먼저 해제하세요.'
       const row = itemRow(gear.item, gearName(gear), gearDescription(self, gear, this.job), equip)
       row.addEventListener('click', event => {
         if (!(event.target as HTMLElement).closest('button')) equip.click()

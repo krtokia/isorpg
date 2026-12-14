@@ -1,3 +1,4 @@
+import { RACE_NAMES } from '../../shared/src/combat.js'
 import { SIZE_NAMES } from '../../shared/src/melee.js'
 import { FIRST_STAT_LEVEL } from '../../shared/src/stats.js'
 import { dungeonFloor, PATTERN_NAMES } from '../../shared/src/floors.js'
@@ -184,7 +185,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
     element('target-name').textContent = monsterName(target.kind, map)
     const status = target.warning ? PATTERN_NAMES[target.warning.pattern] + ' 예고'
       : target.enraged ? '광폭화' : isBoss(target.kind) ? '우두머리' : ''
-    element('target-kind').textContent = [SIZE_NAMES[target.size], status].filter(Boolean).join(' · ')
+    element('target-kind').textContent = [SIZE_NAMES[target.size], RACE_NAMES[target.race], status].filter(Boolean).join(' · ')
     meter('target-hp', target.hp, target.maxHp)
   }
 

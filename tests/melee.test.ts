@@ -21,7 +21,7 @@ describe('크기별 무기와 방패', () => {
       for (const size of ['small', 'large'] as const) {
         expect(gearPower({ id: 1, item, level: 3 }, size)).toBe(spec.melee![size] + 6)
       }
-      expect(isTwoHanded(item)).toBe(spec.melee!.family === 'greatsword')
+      expect(isTwoHanded(item)).toBe(['greatsword', 'mace', 'axe'].includes(spec.melee!.family))
     }
   })
 

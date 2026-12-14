@@ -11,7 +11,7 @@ import type { MonsterKind } from '../shared/src/content.js'
 import { deriveStats, effective } from '../shared/src/stats.js'
 
 const kit: GearId[] = ['woodStaff', 'clothHood', 'robe', 'clothGloves', 'chainGreaves', 'chainBoots',
-  'recoveryBelt', 'springNecklace', 'sageEarring', 'mightRing', 'mightRing', 'buckler']
+  'recoveryBelt', 'springNecklace', 'sageEarring', 'mightRing', 'mightRing', 'buckler', 'redEarring']
 
 function equippedKit() {
   const p = freshProgress()
@@ -25,7 +25,7 @@ function equippedKit() {
 describe('8판 장비', () => {
   it('각 부위의 사본을 장착·교체·해제하고 잘못 지정한 부위를 거절한다', () => {
     const p = equippedKit()
-    p.inventory = {} // All 24 equipment copies fit after the last unequip.
+    p.inventory = {} // All equipment copies fit after the last unequip.
     const old = { ...p.equipped }
     for (const item of kit) addToBag(p, item)
     const world = new World()

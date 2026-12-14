@@ -3,7 +3,7 @@ import { formatXp, LEVEL_CAP } from '../../shared/src/content.js'
 import { JOBS } from '../../shared/src/skills.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
 
-const effects = { strength: '근접 피해', agility: '명중 · 회피 · 공격 속도', vitality: '최대 HP · HP 회복',
+const effects = { strength: '근접 피해', agility: '명중 · 회피 · 공속 · 치명타', vitality: '최대 HP · HP 회복',
   magic: '마법 피해 · 회복 스킬', mana: '최대 MP · MP 회복' }
 
 export class StatsUi {
@@ -56,11 +56,13 @@ export class StatsUi {
       value.textContent = String(self.stats[stat])
       add.disabled = !self.points || !canRaiseStat(player.job, self.allocated, stat)
     }
+    const percent = (value: number) => (value * 100).toFixed(1) + '%'
     const values = [attackLabel(self, basicRange(player)), self.defense, (self.hit * 100).toFixed(1) + '%', (self.evade * 100).toFixed(1) + '%',
       (self.attackMs / 1000).toFixed(2) + '초/회', self.maxHp + ' / ' + self.maxMp,
       '+' + levelGrowth(player.job, 'hp', self.stats.vitality) + ' / +' + levelGrowth(player.job, 'mp', self.stats.mana),
       player.level === LEVEL_CAP ? '최고 레벨' : formatXp(self.xp) + ' / ' + formatXp(self.nextXp),
-      '+' + self.hpRegen + ' / +' + self.mpRegen, '+' + self.healBonus]
+      '+' + self.hpRegen + ' / +' + self.mpRegen, '+' + self.healBonus, percent(self.crit), percent(self.spellCrit), '+' + self.extraHit,
+      percent(self.mr), percent(self.poisonResist), percent(self.potionBonus)]
     this.dialog.querySelectorAll('dd').forEach((cell, i) => { cell.textContent = String(values[i]) })
     const cost = self.resetCost
     this.reset.disabled = spentPoints(self.allocated) === 0 || (cost > 0 && (!self.shop || self.gold < cost))

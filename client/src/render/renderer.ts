@@ -42,8 +42,8 @@ interface Frame {
 const INTERPOLATION_MS = 130
 const FONT = '"Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
 const formHeights = { slime: 28, boar: 49, skeleton: 55, wolf: 43, guardian: 59, archer: 55, fireMage: 61, blackKnight: 70 }
-const actorHeights = { self: 56, other: 56, mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77 }
-const actorWidths = { self: 19, other: 19, mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 26 }
+const actorHeights = { self: 56, other: 56, skeletonSoldier: 55, skeletonKnight: 65, darkCaster: 61, poisonToad: 27, mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77 }
+const actorWidths = { self: 19, other: 19, skeletonSoldier: 19, skeletonKnight: 23, darkCaster: 18, poisonToad: 22, mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 26 }
 const merchantPoint = project(MERCHANT)
 
 function monsterView(actor: Actor): actor is MonsterView {
@@ -284,7 +284,7 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.orb ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit, this.map))
     return key
   }
@@ -531,13 +531,13 @@ export class Renderer extends Phaser.Scene {
       this.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 540, onComplete: () => this.finishEffect(ring) })
       return
     }
-    const text = event.kind === 'hit' ? (event.blocked ? '막기' : event.damage ? String(event.damage) : '빗나감')
+    const text = event.kind === 'hit' ? (event.blocked ? '막기' : event.damage ? String(event.damage) + (event.critical ? '!' : '') : '빗나감')
       : event.kind === 'heal' ? '+' + event.amount : event.kind === 'enhance' ? (event.success ? '강화 성공' : '장비 소멸') : '레벨 상승'
     const color = event.kind === 'heal' ? '#c3de9f' : event.kind === 'level' ? '#ffe0a0'
       : event.kind === 'enhance' ? (event.success ? '#fbe098' : '#ffa68e')
-      : event.target === this.ownId ? '#ffa68e' : event.damage ? '#ffe6b1' : '#d9d9c5'
+      : event.critical ? '#ffbd42' : event.poison ? '#b1e977' : event.target === this.ownId ? '#ffa68e' : event.damage ? '#ffe6b1' : '#d9d9c5'
     const label = this.add.text(figure?.object.x ?? point.x, (figure?.object.y ?? point.y) - (figure?.height ?? 40) - 23, text, {
-      fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? '22px' : '12px', fontStyle: 'bold',
+      fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? (event.critical ? '32px' : '22px') : '12px', fontStyle: 'bold',
       color, stroke: '#282019', strokeThickness: 3, resolution: 2,
     }).setOrigin(.5, 1).setDepth(2001)
     this.effectArt.add(label)
@@ -549,7 +549,7 @@ export class Renderer extends Phaser.Scene {
     const start = project(event.from), end = project(event.at)
     const spec = isSkill(event.skill) ? SKILLS[event.skill] : undefined
     const effect = spec?.effect
-    const color = spec?.job === 'keeper' ? 0xffb76c : 0x8ee6da
+    const color = event.skill === 'darkBolt' ? 0xbf91ef : spec?.job === 'keeper' ? 0xffb76c : 0x8ee6da
     const ring = (p: Point, width: number, height: number) => {
       const object = this.add.ellipse(p.x, p.y - 4, width, height, color, .12)
         .setStrokeStyle(2, color, .95).setDepth(1999)

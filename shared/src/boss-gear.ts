@@ -3,14 +3,14 @@ import type { DungeonBoss } from './floors.js'
 import type { GearSpec } from './gear.js'
 
 function relic<const S extends GearSpec['slot'], const I extends string>(slot: S, icon: I, name: string,
-  power: number, bonuses: Partial<Pick<GearSpec, 'strength' | 'agility' | 'magic' | 'vitality' | 'mana' | 'hpRegen' | 'mpRegen' | 'maxHp' | 'maxMp'>> = {}) {
+  power: number, bonuses: Partial<Pick<GearSpec, 'strength' | 'agility' | 'magic' | 'vitality' | 'mana' | 'hpRegen' | 'mpRegen' | 'maxHp' | 'maxMp' | 'bagBonus'>> = {}) {
   return { kind: 'gear' as const, slot, icon, name, power, buy: null, sell: 90 + 2 * power, ...bonuses }
 }
 
 export const BOSS_GEAR = {
   poolDiadem: relic('helm', 'helm', '물방울 왕관', 5, { mana: 2 }),
   poolLoop: relic('ring', 'ring', '고인물의 가락지', 0, { magic: 4 }),
-  poolSash: relic('belt', 'belt', '물결 허리띠', 0, { vitality: 4, hpRegen: 1 }),
+  poolSash: relic('belt', 'belt', '물결 허리띠', 0, { bagBonus: 8, vitality: 4, hpRegen: 1 }),
   nightBlade: { ...relic('weapon', 'greatblade', '밤철 대검', 24), melee: melee('greatsword', 27, 45) },
   nightPlate: relic('armor', 'mail', '밤철 흉갑', 20),
   nightClasp: relic('necklace', 'necklace', '검은 맹세의 목걸이', 0, { mana: 5, mpRegen: 2 }),
@@ -22,7 +22,7 @@ export const BOSS_GEAR = {
   ribGreaves: relic('greaves', 'greaves', '갈비뼈 각반', 8),
   veilRobe: relic('armor', 'robe', '그늘실 법의', 20, { mana: 5 }),
   veilBand: relic('ring', 'ring', '실매듭 반지', 0, { agility: 6, magic: 3 }),
-  veilCord: relic('belt', 'belt', '그늘실 띠', 0, { vitality: 5, maxHp: 22 }),
+  veilCord: relic('belt', 'belt', '그늘실 띠', 0, { bagBonus: 8, vitality: 5, maxHp: 22 }),
   kilnBlade: { ...relic('weapon', 'blade', '도가니 칼날', 28), melee: melee('sword', 31, 25) },
   kilnMitts: relic('gloves', 'gloves', '불집 장갑', 9),
   kilnDrop: relic('earring', 'earring', '불씨 귀고리', 0, { magic: 7, maxMp: 15 }),
@@ -37,7 +37,7 @@ export const BOSS_GEAR = {
   prismTear: relic('earring', 'earring', '겹눈 귀걸이', 0, { magic: 8, mpRegen: 2 }),
   riftEdge: { ...relic('weapon', 'greatblade', '단층 가름날', 33), melee: melee('greatsword', 37, 55) },
   riftMail: relic('armor', 'mail', '큰아귀 등갑', 26, { vitality: 3 }),
-  riftBelt: relic('belt', 'belt', '단층 사슬띠', 0, { vitality: 7, maxHp: 35, hpRegen: 2 }),
+  riftBelt: relic('belt', 'belt', '단층 사슬띠', 0, { bagBonus: 8, vitality: 7, maxHp: 35, hpRegen: 2 }),
 } satisfies Record<string, GearSpec>
 
 export const TROPHIES = {

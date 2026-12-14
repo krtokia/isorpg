@@ -97,14 +97,16 @@ export function restoreBag(data: SavedBag & { job?: Job }) {
   const equipped = emptyEquipment()
   for (const slot of GEAR_SLOTS) {
     const piece = gear.find(entry => entry.id === data.equipped?.[slot])
-    if (piece && acceptsGear(slot, piece.item) && !Object.values(equipped).includes(piece.id)) equipped[slot] = piece.id
+    if (!piece || !acceptsGear(slot, piece.item) || Object.values(equipped).includes(piece.id)) continue
+    const job = gearSpec(piece.item).job
+    if (!job || job === data.job) equipped[slot] = piece.id
   }
   if (equipped.weapon === null && data.weapon) {
     equipped.weapon = gear.find(entry => entry.item === data.weapon && acceptsGear('weapon', entry.item))?.id ?? null
   }
   const weapon = gear.find(piece => piece.id === equipped.weapon)
   const shield = gear.find(piece => piece.id === equipped.shield)
-  // A damaged full save may exceed 24 slots until the owner frees one. Keep every copy.
+  // A damaged full save may exceed capacity until the owner frees one. Keep every copy.
   if (shield && ((weapon && isTwoHanded(weapon.item)) || (data.job === 'weaver' && gearSpec(shield.item).heavy))) equipped.shield = null
   return { inventory, gear, equipped, nextGearId }
 }

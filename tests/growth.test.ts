@@ -125,7 +125,7 @@ it.skipIf(!backup)('운영 사본의 32레벨 기사 진행·소지품을 대조
       xp: Math.floor(old.xp * xpNeeded(32) / (30 + 31 * 22)), level: 32, job: 'keeper', autoSettings: { ...old.autoSettings, experience: false } })
     for (const key of ['map', 'tile', 'gold', 'inventory', 'equipped', 'gear', 'nextGearId', 'quickbar', 'skills',
       'wards', 'skillCooldowns', 'buffs', 'morph', 'lastMorph', 'morphRemainingMs', 'freeReset'] as const) {
-      expect(saved[key]).toEqual(key === 'equipped' ? { ...old.equipped, shield: null } : old[key])
+      expect(saved[key]).toEqual(key === 'equipped' ? { ...old.equipped, shield: null, earringRight: null } : old[key])
     }
     expect(saved.hp).toBe(Math.min(old.hp, deriveStats(saved).maxHp))
     expect(saved.mp).toBe(Math.min(old.mp, deriveStats(saved).maxMp))

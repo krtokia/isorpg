@@ -7,6 +7,7 @@ import { distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isWalkable, MER
 import type { Point } from '../../shared/src/map.js'
 import { lineClear } from '../../shared/src/path.js'
 import type { GameEvent } from '../../shared/src/protocol.js'
+import type { DerivedStats } from '../../shared/src/stats.js'
 import { deriveStats } from '../../shared/src/stats.js'
 import type { Area, Monster, Player } from './world.js'
 
@@ -64,7 +65,7 @@ export function beginCast(player: Player, aim: Aim, area: Area, now: number) {
   player.cast = { ...aim, until: Math.max(now, player.attackAt) + SKILLS[aim.skill].cast }
 }
 
-export function finishCast(player: Player, area: Area, now: number, damage: (mob: Monster, amount: number) => void) {
+export function finishCast(player: Player, area: Area, now: number, damage: (mob: Monster, amount: number, stats: DerivedStats) => void) {
   const aim = player.cast!
   player.cast = undefined
   const emit = (event: GameEvent) => area.events.push(event)
@@ -87,15 +88,15 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   if ('power' in effect) {
     const targets = effect.kind === 'wave' ? victims(player, area, at, effect.radius) : [mob!]
     const bonus = player.job === 'weaver' && player.morph ? MORPHS[player.morph].spellPower : 1
-    const { attackBySize } = deriveStats(player, now)
+    const stats = deriveStats(player, now)
     for (const target of targets) {
-      const hit = Math.round(attackBySize[target.spec.size] * effect.power * bonus)
+      const hit = Math.round(stats.attackBySize[target.spec.size] * effect.power * bonus)
       if (effect.kind === 'stun') {
         target.stunnedUntil = now + effect.duration
         target.step = undefined
       }
       if (effect.kind === 'slow') target.slowedUntil = now + effect.duration
-      damage(target, Math.max(1, hit - target.spec.defense))
+      damage(target, Math.max(1, hit - target.spec.defense), stats)
     }
   } else if (effect.kind === 'haste') {
     player.buffUntil.spark = now + SPEED_BUFFS.spark.duration

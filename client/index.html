@@ -30,7 +30,7 @@
           <strong id="target-name"></strong><small id="target-kind"></small>
           <progress id="target-hp" aria-label="대상 생명력"></progress>
         </div>
-        <div id="buffs" class="buffs" aria-label="지속 효과" hidden></div>
+        <div id="buffs" class="buffs" aria-label="지속 효과" hidden><span class="buff poison" id="poison-time" hidden></span></div>
       </aside>
 
       <button type="button" id="map-toggle" class="navigation" aria-label="지도 접기" aria-expanded="true" aria-controls="map-detail">
@@ -107,6 +107,9 @@
           <div><dt>공격 속도</dt><dd></dd></div><div><dt>최대 HP / MP</dt><dd></dd></div>
           <div><dt>레벨당 HP / MP</dt><dd></dd></div><div><dt>경험치</dt><dd></dd></div>
           <div><dt>전투 중 HP / MP 회복 (2초)</dt><dd></dd></div><div><dt>스킬 추가 회복량</dt><dd></dd></div>
+          <div><dt>치명타</dt><dd></dd></div><div><dt>마법 치명타</dt><dd></dd></div>
+          <div><dt>추가 타격</dt><dd></dd></div><div><dt>마법 방어 (MR)</dt><dd></dd></div>
+          <div><dt>중독 저항</dt><dd></dd></div><div><dt>물약 회복량 보너스</dt><dd></dd></div>
         </dl>
         <footer><small id="stat-rule"></small><button type="button" id="stat-reset"></button></footer>
         <div class="account-actions"><button id="leave-game" type="button">캐릭터 선택</button><button id="logout-game" type="button">로그아웃</button></div>

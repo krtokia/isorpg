@@ -1,15 +1,18 @@
+import { attackDamage, COMBAT, magicDamage, poisonChance, poisonDamage } from '../../shared/src/combat.js'
+import type { AttackType } from '../../shared/src/combat.js'
 import { dungeonFloor, FLOOR_BY_MAP } from '../../shared/src/floors.js'
 import type { Waystone } from '../../shared/src/floors.js'
 import { isTrophy } from '../../shared/src/boss-gear.js'
 import { bossAction, resetBoss } from './boss.js'
 import { isMorph, MORPH_DURATION_MS, MORPHS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
+import type { DerivedStats } from '../../shared/src/stats.js'
 import { canRaiseStat, CREATION_POINTS, spentPoints, basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
 import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
 import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
-  acceptsGear, gearSpec, isTwoHanded, BAG_SLOTS, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
+  acceptsGear, gearSpec, isTwoHanded, isBoss, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isDungeonBoss, isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   BUFFS, SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
@@ -25,7 +28,7 @@ import type { BossWarning, GameMessage, DropView, GameEvent, MonsterView, Player
 import { arrive, position, stepTo } from './motion.js'
 import type { Motion } from './motion.js'
 import { autoDrops, autoSupplies, autoTargets, autoWalkable } from './auto.js'
-import { addToBag, bagSlots, canAddToBag, consume, equippedGear, removeGear } from './bag.js'
+import { addToBag, bagCapacity, bagSlots, canAddToBag, consume, equippedGear, removeGear } from './bag.js'
 import { restoreBag } from './progress.js'
 import type { Progress } from './progress.js'
 
@@ -36,6 +39,7 @@ type Intent = { type: 'move'; path: Point[] }
 export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns' | 'morphRemainingMs'>, Motion {
   id: string
   name: string
+  poisonTickAt?: number
   slowedUntil?: number
   attackAt: number
   morphUntil: number
@@ -168,6 +172,7 @@ export class World {
       id, name, morphUntil: this.now + morphRemainingMs, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + REGEN_MS,
       skills: [...progress.skills], wards: {}, cooldowns: {},
     }
+    if (buffs.poison) player.poisonTickAt = this.now + ((buffs.poison % COMBAT.poisonInterval) || COMBAT.poisonInterval)
     for (const skill of player.skills) {
       if (wards[skill]) player.wards[skill] = this.now + wards[skill]!
       if (skillCooldowns[skill]) player.cooldowns[skill] = this.now + skillCooldowns[skill]!
@@ -292,17 +297,28 @@ export class World {
           if (!acceptsGear(slot, gear.item) || (worn && worn !== slot)) return notice('맞지 않는 장비 칸입니다.')
           if (slot === 'weapon' && player.morph && MORPHS[player.morph].naturalWeapon !== null
             && player.equipped.weapon !== gear.id) return notice('이 모습에서는 무기를 쓸 수 없습니다.')
+          const spec = gearSpec(gear.item)
+          if (!worn && spec.job && spec.job !== player.job) return notice('마법사 전용 장비입니다.')
           if (!worn && slot === 'shield') {
             const weapon = equippedGear(player, 'weapon')
-            if (weapon && isTwoHanded(weapon.item)) return notice('방패를 들려면 양손 대검을 먼저 해제하세요.')
-            if (gearSpec(gear.item).heavy && player.job !== 'keeper') return notice('무거운 방패는 기사 전용입니다.')
+            if (weapon && isTwoHanded(weapon.item)) return notice('방패를 들려면 양손 무기를 먼저 해제하세요.')
+            if (spec.heavy && player.job !== 'keeper') return notice('무거운 방패는 기사 전용입니다.')
           }
           const stowShield = !worn && isTwoHanded(gear.item) && player.equipped.shield !== null
-          if ((worn || stowShield) && bagSlots(player) >= BAG_SLOTS) return notice('가방이 가득 차서 해제할 수 없습니다.')
-          if (stowShield) player.equipped.shield = null
-          player.equipped[slot] = worn ? null : gear.id
+          const equipped = { ...player.equipped, [slot]: worn ? null : gear.id }
+          if (stowShield) equipped.shield = null
+          const after = { ...player, equipped }
+          const used = bagSlots(after), capacity = bagCapacity(after)
+          if (used > capacity && (used > bagSlots(player) || capacity < bagCapacity(player))) {
+            return notice(`가방이 가득 찹니다. 변경 후 ${capacity}칸에 ${used}칸이 필요합니다.`)
+          }
+          player.equipped = equipped
+          if (!worn && spec.poisonResist && deriveStats(player).poisonResist === 1) {
+            delete player.buffUntil.poison
+            player.poisonTickAt = undefined
+          }
           this.clampHealth(player)
-          if (stowShield) return notice('양손 대검을 장착하고 방패를 가방에 넣었습니다.')
+          if (stowShield) return notice('양손 무기를 장착하고 방패를 가방에 넣었습니다.')
         }
         break
       }
@@ -421,7 +437,8 @@ export class World {
       return
     }
     if (spec.kind === 'heal') {
-      const amount = Math.min(spec.heal, deriveStats(player, this.now).maxHp - player.hp)
+      const stats = deriveStats(player, this.now)
+      const amount = Math.min(Math.round(spec.heal * (1 + stats.potionBonus)), stats.maxHp - player.hp)
       if (!amount) return
       player.hp += amount
       this.emit(player, { kind: 'heal', target: player.id, at: player.tile, amount })
@@ -445,7 +462,7 @@ export class World {
       return notice('주문서나 대상 장비가 달라졌습니다.')
     }
     const nextLevel = level + 1
-    const chance = enhancementChance(ITEMS[scroll].slot, nextLevel)
+    const chance = enhancementChance(ITEMS[scroll].slot, nextLevel, gear.item)
     if (chance < 1 && !confirmRisk) return notice('안전선을 넘는 강화에는 확인이 필요합니다.')
     consume(player, scroll)
     const success = chance === 1 || this.random() < chance
@@ -531,7 +548,7 @@ export class World {
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).some(buff => Object.hasOwn(SPEED_BUFFS, buff)), casting: !!player.travel || !!player.cast,
-            shield: player.equipped.shield !== null,
+            shield: player.equipped.shield !== null, orb: equippedGear(player, 'shield')?.item === 'crystalOrb' || undefined,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
             helm: head?.slot === 'helm' ? head.icon : null,
             armored: !!armor && ITEMS[armor.item].icon !== 'robe',
@@ -540,7 +557,7 @@ export class World {
           }
         }),
         monsters: [...area.monsters.values()].filter(monster => monster.hp > 0).map((monster): MonsterView => ({
-          ...position(monster, now), id: monster.id, kind: monster.kind, size: monster.spec.size, direction: monster.direction,
+          ...position(monster, now), id: monster.id, kind: monster.kind, size: monster.spec.size, race: monster.spec.race, direction: monster.direction,
           warning: monster.boss?.cast?.warning, enraged: monster.boss?.enraged || undefined,
           stunned: monster.stunnedUntil > now, slowed: monster.slowedUntil > now, hp: monster.hp, maxHp: monster.spec.hp,
         })),
@@ -565,7 +582,7 @@ export class World {
         ...deriveStats(player, this.now), points: pointsLeft(player.level, player.allocated),
         allocated: { ...player.allocated }, creationPending: player.creationPending,
         resetCost: resetPrice(player.level, player.freeReset), freeReset: player.freeReset,
-        xp: player.xp, nextXp: xpNeeded(player.level), gold: player.gold, inventory, bagSlots: bagSlots(player),
+        xp: player.xp, nextXp: xpNeeded(player.level), gold: player.gold, inventory, bagSlots: bagSlots(player), bagCapacity: bagCapacity(player),
         gear: player.gear.map(gear => ({ ...gear })), equipped: { ...player.equipped }, quickbar: [...player.quickbar],
         morphRemainingMs: this.morphRemaining(player), lastMorph: player.lastMorph,
         buffs: activeTimes(player.buffUntil, this.now), cooldowns: activeTimes(player.cooldowns, this.now),
@@ -583,6 +600,16 @@ export class World {
   }
 
   private updatePlayer(player: Player) {
+    while (player.poisonTickAt !== undefined && player.poisonTickAt <= this.now) {
+      const damage = poisonDamage(deriveStats(player, this.now).maxHp)
+      player.poisonTickAt += COMBAT.poisonInterval
+      if (player.poisonTickAt > (player.buffUntil.poison ?? 0)) {
+        player.poisonTickAt = undefined
+        delete player.buffUntil.poison
+      }
+      this.emit(player, { kind: 'hit', attacker: 'poison', target: player.id, at: player.tile, damage, poison: true })
+      this.loseHp(player, damage)
+    }
     if (player.morph && player.morphUntil <= this.now) this.clearMorph(player)
     if (this.now >= player.regenAt) {
       const idle = !player.intent && !player.step && !player.cast && !player.auto && this.now >= player.attackAt
@@ -594,7 +621,7 @@ export class World {
     if (player.cast) {
       if (this.now >= player.cast.until) {
         const area = this.area(player.map)
-        finishCast(player, area, this.now, (mob, amount) => this.damageMonster(player, mob, area, amount))
+        finishCast(player, area, this.now, (mob, amount, stats) => this.damageMonster(player, mob, area, amount, player.job === 'keeper' ? 'melee' : 'magic', stats))
       }
       return
     }
@@ -686,8 +713,8 @@ export class World {
     // Quickbar slots refer to the same inventory stack used by the bag.
     const stats = deriveStats(player, this.now)
     const available = HEAL_ITEMS.filter(item => player.inventory[item])
-    const potion = available.find(item => ITEMS[item].heal >= stats.maxHp - player.hp) ?? available.at(-1)
-    const supplies = autoSupplies(settings, player.hp, stats.maxHp, !!potion, bagSlots(player))
+    const potion = available.find(item => Math.round(ITEMS[item].heal * (1 + stats.potionBonus)) >= stats.maxHp - player.hp) ?? available.at(-1)
+    const supplies = autoSupplies(settings, player.hp, stats.maxHp, !!potion, bagSlots(player), bagCapacity(player))
     if (supplies.stop) {
       this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: supplies.stop })
       if (!isSafe(player.tile, player.map)) this.use(player, 'homeSeal')
@@ -825,11 +852,17 @@ export class World {
     const power = ranged ? stats.attack : stats.attackBySize[monster.spec.size]
     const hit = rollDamage(power, this.random, 1 - stats.hit)
     const damage = hit ? Math.max(1, hit - monster.spec.defense) : 0
-    this.damageMonster(player, monster, area, damage)
+    const type = !ranged ? 'melee' : player.morph === 'archer' ? 'ranged' : 'magic'
+    this.damageMonster(player, monster, area, damage, type, stats)
   }
 
-  private damageMonster(player: Player, monster: Monster, area: Area, damage: number) {
-    this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage })
+  private damageMonster(player: Player, monster: Monster, area: Area, base: number, type: AttackType, stats: DerivedStats) {
+    const { damage, critical } = attackDamage(base, type, monster.spec.race, stats, this.random)
+    if (damage && type === 'melee' && stats.stun && !isBoss(monster.kind) && this.random() < COMBAT.stunChance) {
+      monster.stunnedUntil = Math.max(monster.stunnedUntil, this.now + COMBAT.stunMs)
+      monster.step = undefined
+    }
+    this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage, critical: critical || undefined })
     if (!damage) return
     monster.hp = Math.max(0, monster.hp - damage)
     if (monster.hp > 0) return
@@ -914,11 +947,13 @@ export class World {
     const candidates = monster.target && target ? [target] : nearby
     for (const player of candidates) {
       if (monster.boss && bossAction(monster, player, map, area, this.now,
-        (victim, power) => this.damagePlayer(monster, victim, power),
+        (victim, power, magic) => this.damagePlayer(monster, victim, power, magic ? 'magic' : 'pattern'),
         at => this.spawn(area, map, 'flintMoss', at, monster.id))) return
-      if (nextTo(monster.tile, player.tile, withinLeash)) {
+      const spell = spec.race === 'caster' && distance(monster.tile, player.tile) <= COMBAT.casterRange
+        && lineClear(monster.tile, player.tile, withinLeash)
+      if (spell || nextTo(monster.tile, player.tile, withinLeash)) {
         monster.target = player.id
-        this.hitPlayer(monster, player)
+        this.hitPlayer(monster, player, spell)
         return
       }
       const goals = neighbors(player.tile, withinLeash)
@@ -943,23 +978,37 @@ export class World {
     }
   }
 
-  private hitPlayer(monster: Monster, player: Player) {
+  private hitPlayer(monster: Monster, player: Player, spell: boolean) {
     if (this.now < monster.attackAt || isSafe(player.tile, player.map)) return
     monster.direction = facing(monster.tile, player.tile)
     const { spec } = monster
     monster.attackAt = this.now + spec.attackMs * (monster.boss?.enraged ? .91 : 1)
-    this.damagePlayer(monster, player, spec.attack, true)
+    if (spell) this.emit(player, { kind: 'skill', skill: 'darkBolt', caster: monster.id, target: player.id, from: monster.tile, at: player.tile })
+    this.damagePlayer(monster, player, spec.attack, spell ? 'magic' : 'melee')
   }
 
-  private damagePlayer(monster: Monster, player: Player, power: number, melee = false) {
+  private damagePlayer(monster: Monster, player: Player, power: number, type: 'melee' | 'magic' | 'pattern') {
     const stats = deriveStats(player, this.now)
     const hit = rollDamage(power, this.random, stats.evade)
-    const blocked = melee && hit > 0 && stats.block > 0 && this.random() < stats.block
-    const damage = hit && !blocked ? Math.max(1, hit - stats.defense) : 0
+    const blocked = type === 'melee' && hit > 0 && stats.block > 0 && this.random() < stats.block
+    const armor = type === 'magic' && monster.spec.race === 'caster' ? Math.floor(stats.defense * COMBAT.casterArmorFactor) : stats.defense
+    const base = hit && !blocked ? Math.max(1, hit - armor) : 0
+    const damage = type === 'magic' ? magicDamage(base, stats.mr) : base
     this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage, blocked: blocked || undefined })
-    if (damage && melee && monster.spec.slowMs) player.slowedUntil = this.now + monster.spec.slowMs
+    if (damage && type === 'melee' && monster.spec.slowMs) player.slowedUntil = this.now + monster.spec.slowMs
+    if (damage && type === 'melee' && monster.spec.race === 'poison' && !monster.boss
+      && player.poisonTickAt === undefined && this.random() < poisonChance(stats.poisonResist)) {
+      player.buffUntil.poison = this.now + COMBAT.poisonDuration
+      player.poisonTickAt = this.now + COMBAT.poisonInterval
+    }
+    this.loseHp(player, damage)
+  }
+
+  private loseHp(player: Player, damage: number) {
     player.hp -= damage
     if (player.hp <= 0) {
+      delete player.buffUntil.poison
+      player.poisonTickAt = undefined
       if (player.morph) this.clearMorph(player)
       this.cancelReturn(player)
       this.emit(player, { kind: 'death', target: player.id, at: player.tile })

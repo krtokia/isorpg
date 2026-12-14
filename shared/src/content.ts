@@ -1,3 +1,5 @@
+import { COMBAT } from './combat.js'
+import type { Race } from './combat.js'
 import type { MonsterSize } from './melee.js'
 import { dungeonFloor, FLOORS, floorTable } from './floors.js'
 import type { DungeonBoss, Floor } from './floors.js'
@@ -17,7 +19,7 @@ export const DROP_LIFETIME_MS = 45_000
 export const POTION_COOLDOWN_MS = 950
 export const RETURN_CAST_MS = 800
 export const QUICKBAR_SIZE = 10
-export const BAG_SLOTS = 24
+export const BAG_SLOTS = 40
 export const STACK_LIMIT = 99
 export const BUFF_WARNING_MS = 30_000
 
@@ -26,7 +28,7 @@ export const SPEED_BUFFS = {
   spark: { step: 1, attack: 1.33, duration: 300_000 },
   gleam: { step: 1.15, attack: 1.15, duration: 180_000 },
 } as const
-export const BUFFS = { ...SPEED_BUFFS, experience: { duration: 600_000 } } as const
+export const BUFFS = { ...SPEED_BUFFS, poison: { duration: COMBAT.poisonDuration }, experience: { duration: 600_000 } } as const
 export type BuffId = keyof typeof BUFFS
 export type BuffTimes = Partial<Record<BuffId, number>>
 
@@ -86,8 +88,10 @@ export function actionTimes(buffs: BuffTimes, now: number) {
 }
 
 export type MonsterShape = 'mossling' | 'thornback' | 'cinderKnight' | 'caveBat' | 'silkSpider' | 'stoneBear'
+  | 'skeletonSoldier' | 'skeletonKnight' | 'poisonToad' | 'darkCaster'
 
 interface MonsterSpec {
+  race: Race
   size: MonsterSize
   slowMs?: number
   name: string
@@ -119,19 +123,19 @@ const shallowGear = [...fieldAccessories, 'steelKnife', 'broadSword', 'quarryBla
 const deepGear = [...deepAccessories, 'obsidianKnife', 'huntSword', 'towerShield'] as const
 
 const mossling = {
-  name: '슬라임', size: 'small', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
+  name: '슬라임', race: 'slime', size: 'small', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
   leash: 7, stepMs: 510, respawnMs: 10_000, xp: 18, gold: 10, goldChance: 1,
   loot: [['emberTonic', .25], ['bronzeSplinter', .0833], ['pineVest', .0267, leatherDrops], ['homeSeal', .0233], ['manaStone', .012]],
 } as const satisfies MonsterSpec
 
 const thornback = {
-  name: '멧돼지', size: 'large', shape: 'thornback', tone: 'field', hp: 49, attack: 10, defense: 0, attackMs: 950, sight: 5,
+  name: '멧돼지', race: 'beast', size: 'large', shape: 'thornback', tone: 'field', hp: 49, attack: 10, defense: 0, attackMs: 950, sight: 5,
   leash: 9, stepMs: 380, respawnMs: 16_000, xp: 34, gold: 24, goldChance: 1,
   loot: [['emberTonic', .15], ['briarEdge', .1833, ['trailKnife', 'brushSword', 'woodShield']], ['briarCoat', .06, chainDrops], ['homeSeal', .0433], ['moonGleam', .0133], ['morphScroll', .004]],
 } as const satisfies MonsterSpec
 
 const cinderKnight = {
-  name: '흑기사', size: 'large', shape: 'cinderKnight', tone: 'field', hp: 148, attack: 22, defense: 0, attackMs: 840,
+  name: '흑기사', race: 'undead', size: 'large', shape: 'cinderKnight', tone: 'field', hp: 148, attack: 22, defense: 0, attackMs: 840,
   sight: 6, leash: 10, stepMs: 320, respawnMs: 40_000, xp: 110, gold: 90, goldChance: 1,
   loot: [['duskBrand', .3333], ['ashMail', .1833, fieldAccessories], ['homeSeal', .1167], ['moonGleam', .12],
     ['bladeScript', .04], ['coatScript', .04], ['mageStaff', .12]],
@@ -155,16 +159,25 @@ const commonMonsters = {
 const bossLoot = [['basaltBrand', .39, deepGear], ['basaltMantle', .245, plateDrops], ['homeSeal', .14], ['moonGleam', .17],
       ['bladeScript', .065], ['coatScript', .065], ['book_fault', .01], ['book_scatter', .01], ['royalTonic', .65], ['crystalStaff', .22]] as const satisfies MonsterSpec['loot']
 
+const bossRaces = {
+  poolCrown: 'slime', vaultKnight: 'undead', shaleGiant: 'construct', ribWarden: 'undead', veilSpinner: 'poison',
+  kilnHeart: 'construct', rimeWing: 'beast', ironStag: 'beast', prismMoth: 'beast', riftMaw: 'beast',
+} as const satisfies Record<DungeonBoss, Race>
+
 function bossSpec(f: Floor): MonsterSpec {
-  return { ...cinderKnight, name: f.name, tone: f.depth === 1 ? 'cave' : 'crypt',
+  return { ...cinderKnight, name: f.name, race: bossRaces[f.boss], tone: f.depth === 1 ? 'cave' : 'crypt',
     hp: f.hp / f.stats, attack: f.attack / f.stats, defense: f.defense / f.stats,
     stepMs: f.stepMs, respawnMs: (105 + (f.depth - 1) * 45) * 1000, gold: 100,
     loot: f.depth === 1 ? commonMonsters.shaleTusk.loot : bossLoot }
 }
-// The three species share the local slime/boar reward and health tier wherever they spawn.
+// Wildlife inherits the local slime or boar tier according to its size.
 const wildlife = {
-  caveBat: { ...mossling, name: '갈색 박쥐', shape: 'caveBat', stepMs: 260 },
-  silkSpider: { ...mossling, name: '실거미', shape: 'silkSpider', slowMs: 1200 },
+  skeletonSoldier: { ...mossling, name: '해골 병사', shape: 'skeletonSoldier', race: 'undead' },
+  skeletonKnight: { ...thornback, name: '해골 기사', shape: 'skeletonKnight', race: 'undead' },
+  poisonToad: { ...mossling, name: '독두꺼비', shape: 'poisonToad', race: 'poison' },
+  darkCaster: { ...mossling, name: '어둠 술사', shape: 'darkCaster', race: 'caster' },
+  caveBat: { ...mossling, name: '갈색 박쥐', race: 'beast', shape: 'caveBat', stepMs: 260 },
+  silkSpider: { ...mossling, name: '실거미', race: 'poison', shape: 'silkSpider', slowMs: 1200 },
   stoneBear: { ...thornback, name: '바위 곰', shape: 'stoneBear', stepMs: 540, defense: 3 },
 } as const satisfies Record<string, MonsterSpec>
 
@@ -210,13 +223,16 @@ function spawns(kind: MonsterKind, points: readonly [number, number][]): Spawn[]
 }
 
 function floorSpawns(f: Floor) {
+  const small: MonsterKind = f.depth === 2 ? 'poisonToad' : f.depth === 3 ? 'skeletonSoldier'
+    : f.depth === 4 || f.depth === 8 ? 'darkCaster' : 'flintMoss'
+  const large: MonsterKind = f.depth === 6 ? 'skeletonKnight' : 'basaltTusk'
   const mobs = f.depth === 1 ? [
     ...spawns('sootMoss', [[9, 8], [9, 16]]), ...spawns('silkSpider', [[19, 10]]), ...spawns('caveBat', [[17, 23]]),
     ...spawns('sootMoss', [[31, 15], [32, 30]]), ...spawns('shaleTusk', [[8, 26], [20, 18]]),
     ...spawns('stoneBear', [[21, 33]]), ...spawns('shaleTusk', [[31, 19], [37, 29]]),
   ] : [
-    ...spawns('flintMoss', [[8, 9], [15, 6]]), ...spawns('silkSpider', [[19, 12]]), ...spawns('caveBat', [[10, 21]]),
-    ...spawns('flintMoss', [[26, 19], [34, 17]]), ...spawns('basaltTusk', [[13, 12], [6, 22]]),
+    ...spawns('flintMoss', [[8, 9]]), ...spawns(small, [[15, 6]]), ...spawns('silkSpider', [[19, 12]]), ...spawns('caveBat', [[10, 21]]),
+    ...spawns(small, [[26, 19]]), ...spawns('flintMoss', [[34, 17]]), ...spawns('basaltTusk', [[13, 12]]), ...spawns(large, [[6, 22]]),
     ...spawns('stoneBear', [[19, 24]]), ...spawns('basaltTusk', [f.depth === 2 ? [28, 28] : [19, 29], [32, 12]]),
   ]
   mobs.push({ kind: f.boss, at: { x: 35, y: 33 } })
@@ -283,8 +299,12 @@ export function experiencePotionChance(kind: MonsterKind, map: MapId) {
   return isBoss(kind) ? .01 + .008 * depth : .0003 + .0003 * depth
 }
 
+const upperShallow = ['mithrilKnife', 'gladius', 'rapier', 'manaRobe', 'crystalOrb'] as const
+const upperDeep = ['damascus', 'zweihander', 'morningStar', 'silverAxe', 'abyssKnife'] as const
+
 export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = 'field'): Loot[] {
   const { gold, goldChance, loot: items } = monsterStats(kind, map)
+  const floor = dungeonFloor(map)
   const loot: Loot[] = []
   // A guaranteed reward skips the probability roll.
   if (goldChance === 1 || random() < goldChance) loot.push({ kind: 'gold', amount: gold })
@@ -292,11 +312,14 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
     const roll = random()
     if (roll < chance) {
       const fraction = roll / chance
-      const chosen = alternatives && fraction >= .5 ? alternatives[Math.floor((fraction * 2 - 1) * alternatives.length)] : item
+      let pool: readonly GearId[] | undefined = alternatives
+      if (floor && pool && (item === 'sootSaber' || item === 'basaltBrand')) {
+        pool = [...pool, ...(floor.depth <= 4 ? upperShallow : upperDeep)]
+      }
+      const chosen = pool && fraction >= .5 ? pool[Math.floor((fraction * 2 - 1) * pool.length)] : item
       loot.push({ kind: 'item', item: chosen, amount: 1 })
     }
   }
-  const floor = dungeonFloor(map)
   if (floor) {
     const boss = kind === floor.boss
     const next = FLOORS.at(floor.depth)

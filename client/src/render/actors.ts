@@ -19,7 +19,7 @@ export function itemIcon(item: ItemId): Icon {
 }
 export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(itemIcon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & { shield?: boolean; morph?: MorphId | null; helm?: PlayerView['helm'] }
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & { shield?: boolean; orb?: boolean; morph?: MorphId | null; helm?: PlayerView['helm'] }
 
 function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0, short = false) {
   const tip = large ? -36 : short ? -15 : -22
@@ -40,6 +40,94 @@ function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, gl
   line(pen, large ? '#ad6353' : '#ce9b55', [[-5, -3], [5, -3]], 2.4)
   oval(pen, '#ab7a50', 0, 5, 1.6, 1.7)
   pen.restore()
+}
+
+const blades = {
+  mithril: { tip: -18, width: 3, color: '#b9e2de', edge: '#f0fff5', guard: 4 },
+  abyss: { tip: -21, width: 3.8, color: '#58546f', edge: '#c496dc', guard: 4 },
+  gladius: { tip: -25, width: 3.8, color: '#c7c6ac', edge: '#fff0bc', guard: 5 },
+  damascus: { tip: -29, width: 3.6, color: '#9db3bd', edge: '#e5eef0', guard: 6 },
+  zweihander: { tip: -37, width: 4.2, color: '#879499', edge: '#d8e2dd', guard: 8 },
+} as const
+type Blade = keyof typeof blades
+function isBlade(icon: string): icon is Blade { return Object.hasOwn(blades, icon) }
+
+function forgedBlade(pen: Pen, kind: Blade, x: number, y: number, angle: number, glow: number) {
+  const { tip, width, color, edge, guard } = blades[kind]
+  pen.save()
+  pen.translate(x, y)
+  pen.rotate(angle)
+  if (glow) { pen.shadowColor = glow >= 2 ? '#ffb077' : '#91ebde'; pen.shadowBlur = 7 }
+  const bend = kind === 'abyss' ? 4 : 0
+  poly(pen, color, [[-width,-4],[-width,tip*.72],[bend,tip],[width+bend,tip*.75],[width,-4]], '#384344')
+  line(pen, edge, [[bend,tip+2],[0,tip*.68],[0,-5]])
+  if (kind === 'damascus') {
+    for (const y of [-8,-13,-18,-23]) line(pen, edge, [[-2.5,y],[0,y-1],[2.5,y-4]], .8)
+  }
+  if (kind === 'zweihander') line(pen, '#ccd8c9', [[-5,-13],[0,-10],[5,-13]], 2)
+  line(pen, '#77513a', [[0,-3],[0,6]], 3.6)
+  line(pen, '#cfac6c', [[-guard,-5],[0,-3],[guard,-5]], 2)
+  diamond(pen, edge, 0,6,2.4,2.4)
+  pen.restore()
+}
+
+function shadowCaster(pen: Pen, direction: number) {
+  const lean = directionVector(direction).x * 4
+  oval(pen, '#242031', 0,0,17,6)
+  poly(pen, '#403447', [[-7,-41],[8,-42],[13,-20],[17,-1],[4,-5],[-3,0],[-15,-2],[-9,-22]], '#272633')
+  poly(pen, '#716080', [[-7,-39],[2,-32],[8,-39],[6,-24],[1,-12],[-2,-25]], '#4f455b')
+  line(pen, '#97879d', [[-12,-4],[-4,-8],[2,-5],[8,-8],[14,-4]], 1.5)
+  poly(pen, '#5a4b62', [[lean-11,-42],[lean-9,-53],[lean-2,-63],[lean+7,-55],[lean+11,-44],[lean+2,-37]], '#302a39')
+  poly(pen, '#2e273a', [[lean-7,-47],[lean+3,-53],[lean+8,-44],[lean+1,-40]])
+  line(pen, '#eeceff', [[lean-4,-46],[lean-1,-45]], 1.6)
+  line(pen, '#eeceff', [[lean+2,-45],[lean+5,-47]], 1.6)
+  line(pen, '#8d7587', [[13,0],[17,-41],[14,-49]], 3)
+  diamond(pen, '#d3a8e8', 15,-49,4,7,'#514859')
+  line(pen, '#9a8299', [[6,-34],[11,-25],[16,-30]], 4)
+}
+
+function poleWeapon(pen: Pen, kind: 'mace' | 'axe' | 'rapier', x: number, y: number, angle: number, glow = 0) {
+  pen.save()
+  pen.translate(x, y)
+  pen.rotate(angle)
+  if (glow) { pen.shadowColor = glow === 2 ? '#ffb077' : '#91ebde'; pen.shadowBlur = 6 }
+  line(pen, '#50392f', [[0, 6], [0, -25]], 4)
+  line(pen, '#d0ad75', [[-1, 5], [-1, -23]], 1.5)
+  if (kind === 'axe') {
+    poly(pen, '#b9d1d2', [[-4,-28],[2,-26],[10,-31],[14,-24],[14,-16],[7,-18],[2,-22],[-4,-21]], '#465858')
+    line(pen, '#f3f5db', [[10,-30],[13,-24],[13,-18]], 2)
+  } else if (kind === 'mace') {
+    for (let i = 0; i < 8; i++) {
+      pen.save()
+      pen.translate(0, -24)
+      pen.rotate(i * Math.PI / 4)
+      poly(pen, '#ced2bf', [[-2,-5],[0,-12],[2,-5]], '#4f565a')
+      pen.restore()
+    }
+    oval(pen, '#707981', 0,-24,7,7)
+    oval(pen, '#cfcebd', -2,-27,2.5,2)
+  } else {
+    poly(pen, '#d1e2de', [[-1.6,-4],[0,-36],[1.6,-4]], '#5f797b')
+    line(pen, '#e5b86f', [[-5,-5],[5,-5],[6,-1],[2,3]], 2)
+  }
+  pen.restore()
+}
+
+function poisonToad(pen: Pen, direction: number) {
+  const face = directionVector(direction).x * 4
+  oval(pen, '#202a22', 0,0,20,7)
+  for (const side of [-1, 1]) {
+    oval(pen, '#72834c', side*13,-6,9,6)
+    line(pen, '#aabb66', [[side*12,-5],[side*19,-1],[side*23,0]], 3)
+  }
+  oval(pen, '#586e43', 0,-12,17,12)
+  oval(pen, '#a2aa59', face,-13,14,8)
+  for (const side of [-1, 1]) {
+    oval(pen, '#91a860', face+side*8,-22,5,5)
+    oval(pen, '#eac461', face+side*8,-22,3,3)
+    line(pen, '#242c25', [[face+side*8,-24],[face+side*8,-20]], 2)
+  }
+  line(pen, '#465034', [[face-10,-13],[face,-10],[face+10,-13]], 2)
 }
 
 function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchant', outfit?: Outfit) {
@@ -80,12 +168,17 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
   if (outfit?.shield) {
     pen.save()
     pen.translate(-13, -22)
-    shield(pen)
+    if (outfit.orb) drawIconBody(pen, 'orb')
+    else shield(pen)
     pen.restore()
   }
   if (outfit?.weapon === 'staff') {
     line(pen, '#967451', [[12, -4], [17, -43]], 3)
     diamond(pen, outfit?.glow ? '#ffe5a5' : '#9be9df', 17, -44, 4, 6)
+  } else if (outfit?.weapon && isBlade(outfit.weapon)) {
+    forgedBlade(pen, outfit.weapon, 13, -19, .86 + aim.x * .28, outfit.glow)
+  } else if (outfit?.weapon === 'mace' || outfit?.weapon === 'axe' || outfit?.weapon === 'rapier') {
+    poleWeapon(pen, outfit.weapon, 13, -19, .8 + aim.x * .28, outfit.glow)
   } else if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow, outfit.weapon === 'dagger')
   if (merchant) {
     poly(pen, '#784b32', [[10, -26], [20, -26], [22, -14], [18, -10], [10, -11]], '#372c22')
@@ -304,6 +397,16 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
       if (tone === 'crypt') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
       if (floor && floor.depth > 2) pen.filter = `saturate(.70) hue-rotate(${floor.depth * 24}deg) brightness(.82)`
       switch (shape) {
+        case 'poisonToad': poisonToad(pen, direction); break
+        case 'darkCaster': shadowCaster(pen, direction); break
+        case 'skeletonSoldier': skeleton(pen, direction); break
+        case 'skeletonKnight':
+          pen.scale(1.17, 1.17)
+          skeleton(pen, direction)
+          poly(pen, '#607482', [[-10,-40],[8,-40],[10,-30],[0,-24],[-10,-31]], '#35444d')
+          pen.translate(-13, -23)
+          shield(pen)
+          break
         case 'caveBat': bat(pen, direction); break
         case 'silkSpider': spider(pen, direction); break
         case 'stoneBear': bear(pen, direction); break
@@ -335,7 +438,19 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
 }
 
 function drawIconBody(pen: Pen, icon: Icon) {
-  if (icon.startsWith('waystone')) {
+  if (isBlade(icon)) {
+    const scale = icon === 'zweihander' ? .68 : icon === 'damascus' ? .82 : .93
+    pen.scale(scale, scale)
+    forgedBlade(pen, icon, -8, 8, .78, 0)
+  } else if (icon === 'mace' || icon === 'axe' || icon === 'rapier') {
+    pen.scale(.79, .79)
+    poleWeapon(pen, icon, -9, 10, .72)
+  } else if (icon === 'orb') {
+    oval(pen, '#443955', 0,8,10,4)
+    oval(pen, '#9e88c1', 0,-1,10,10)
+    oval(pen, '#dfdafa', -3,-5,4,3)
+    line(pen, '#e4c591', [[-9,7],[0,10],[9,7]], 2)
+  } else if (icon.startsWith('waystone')) {
     poly(pen, '#4a7e90', [[-11,6],[-9,-6],[-2,-13],[8,-10],[12,3],[6,12],[-5,13]], '#a7dbdc')
     line(pen, '#c7f4e4', [[-9,0],[-6,-7],[-2,-10]])
     pen.fillStyle = '#fff4c7'
@@ -433,14 +548,14 @@ function drawIconBody(pen: Pen, icon: Icon) {
   } else if (icon === 'necklace') {
     line(pen, '#e1b878', [[-11,-9],[-9,0],[-5,5],[0,8],[6,4],[10,-2],[11,-10]], 2)
     diamond(pen, '#8cd1c0', 0, 8, 4, 5, '#e5cd96')
-  } else if (icon === 'earring' || icon === 'ring') {
-    const earring = icon === 'earring'
+  } else if (icon === 'earring' || icon === 'ruby' || icon === 'ring') {
+    const earring = icon !== 'ring'
     pen.beginPath()
     pen.ellipse(0, earring ? -4 : 2, earring ? 5 : 8, earring ? 6 : 9, .35, 0, Math.PI * 2)
     pen.strokeStyle = '#e5bf73'
     pen.lineWidth = 2.5
     pen.stroke()
-    diamond(pen, earring ? '#95d0c4' : '#ce836c', earring ? -1 : 3, earring ? 7 : -6, 4.5, 5, '#f4d696')
+    diamond(pen, icon === 'ruby' ? '#e86055' : earring ? '#95d0c4' : '#ce836c', earring ? -1 : 3, earring ? 7 : -6, 4.5, 5, '#f4d696')
   } else if (icon === 'morphScroll' || icon === 'bladeScript' || icon === 'coatScript') {
     poly(pen, '#d7b77f', [[-9, -10], [8, -12], [11, -7], [8, -4], [8, 10], [-7, 12],
       [-10, 9], [-8, 5]], '#50422d')

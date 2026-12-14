@@ -1,9 +1,10 @@
+import type { Race } from './combat.js'
 import type { MonsterSize } from './melee.js'
 import type { Floor } from './floors.js'
 import type { MorphId } from './morph.js'
 import type { DerivedStats, Stat, Stats } from './stats.js'
 import type { Job, SkillId } from './skills.js'
-import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, GearSlot, Inventory, ItemId, Loot, MonsterKind, ScrollId } from './content.js'
+import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, GearSlot, Inventory, ItemId, ITEMS, WeaponId, Loot, MonsterKind, ScrollId } from './content.js'
 import type { MapId, Point } from './map.js'
 import type { AutoAction, AutoSettings } from './auto.js'
 
@@ -79,8 +80,9 @@ export interface PlayerView extends Point {
   ward: boolean
   hasted: boolean
   casting: boolean
+  orb?: boolean
   shield: boolean
-  weapon: 'dagger' | 'blade' | 'greatblade' | 'staff' | null
+  weapon: (typeof ITEMS)[WeaponId]['icon'] | null
   helm: 'helm' | 'hood' | null
   trophySlots?: { weapon: boolean; helm: boolean; armor: boolean }
   armored: boolean
@@ -96,6 +98,7 @@ export interface MonsterView extends Point {
   stunned: boolean
   slowed: boolean
   kind: MonsterKind
+  race: Race
   size: MonsterSize
   direction: number
   hp: number
@@ -119,6 +122,7 @@ export interface SelfView extends DerivedStats {
   gear: Gear[]
   equipped: Equipment
   bagSlots: number
+  bagCapacity: number
   mp: number
   skills: SkillId[]
   wards: Partial<Record<SkillId, number>>
@@ -131,9 +135,9 @@ export interface SelfView extends DerivedStats {
 }
 
 export type GameEvent =
-  | { kind: 'skill'; skill: SkillId | 'bolt' | 'arrow'; caster: string; target: string; from: Point; at: Point }
+  | { kind: 'skill'; skill: SkillId | 'bolt' | 'arrow' | 'darkBolt'; caster: string; target: string; from: Point; at: Point }
   | { kind: 'bossCast'; pattern: Floor['pattern']; target: string; from: Point; at: Point }
-  | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number; blocked?: boolean }
+  | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number; blocked?: boolean; critical?: boolean; poison?: boolean }
   | { kind: 'death'; target: string; at: Point }
   | { kind: 'respawn'; target: string; at: Point }
   | { kind: 'morph'; target: string; at: Point }

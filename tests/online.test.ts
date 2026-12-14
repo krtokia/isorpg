@@ -1,3 +1,5 @@
+import { addToBag, bagSlots } from '../server/src/bag.js'
+import { neighbors, lineClear } from '../shared/src/path.js'
 import { FLOORS } from '../shared/src/floors.js'
 import { GroundWalk } from '../client/src/ground-walk.js'
 import { emptyEquipment } from '../shared/src/gear.js'
@@ -11,9 +13,9 @@ import { startServer } from '../server/src/server.js'
 import type { Progress } from '../server/src/progress.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { DEFAULT_AUTO } from '../shared/src/auto.js'
-import { ITEMS, monsterStats } from '../shared/src/content.js'
+import { ITEMS, MAP_COMBAT, monsterStats } from '../shared/src/content.js'
 import { maxHp, levelGrowth } from '../shared/src/stats.js'
-import { distance, floorEntrance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
+import { distance, floorEntrance, isMonsterWalkable, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
@@ -115,6 +117,87 @@ describe('실제 WebSocket 서버', () => {
     await bot.close()
     new ProgressStore(dataDir).write({ name, owner: name.toLowerCase(), slot: 0 }, progress)
   }
+
+  it('실거미 중독과 틱, 해독 후 면역, 벨트 용량 거절과 재접속을 확인한다', async () => {
+    const name = '독사냥꾼'
+    const p = freshProgress()
+    p.level = 32
+    p.hp = maxHp(p.level)
+    p.tile = { x: 43, y: 30 }
+    addToBag(p, 'hideBelt')
+    addToBag(p, 'antidoteCharm')
+    p.equipped.belt = 1
+    while (bagSlots(p) < 43) addToBag(p, 'robe')
+    await seed(name, p)
+    const bot = await new Bot(server.port).join(name)
+    const poisoned = await bot.until(s => !!s.self.buffs.poison, '실거미 독 적중')
+    const spider = poisoned.monsters.find(m => m.kind === 'silkSpider')!
+    expect(bot.snapshots.some(s => s.events.some(e => e.kind === 'hit' && e.attacker === spider.id && e.target === bot.id))).toBe(true)
+    await bot.until(s => s.events.some(e => e.kind === 'hit' && e.poison && e.target === bot.id), '독 틱')
+    bot.send({ type: 'equip', gearId: 2 })
+    const cured = await bot.until(s => s.self.poisonResist === 1 && !s.self.buffs.poison, '해독 목걸이 착용')
+    await bot.until(s => s.events.some(e => e.kind === 'hit' && e.attacker === spider.id && e.damage > 0)
+      && s.tick > cured.tick && !s.self.buffs.poison, '면역 후 같은 독 공격')
+    bot.send({ type: 'equip', gearId: 1 })
+    await eventually(() => bot.messages.find(m => m.type === 'notice' && m.text.includes('가방이 가득')), '벨트 해제 거절')
+    await bot.close()
+    const back = await new Bot(server.port).join(name)
+    expect(back.state!.self).toMatchObject({ bagCapacity: 44, bagSlots: 42, equipped: { belt: 1, necklace: 2 }, poisonResist: 1 })
+    await back.close()
+  }, 15000)
+
+  it('6층 해골 기사에 대한 은도끼 추가 피해를 같은 공속·큰 몹 공격력의 흑철 대검과 대조한다', async () => {
+    const p = freshProgress()
+    p.level = 34
+    p.hp = maxHp(p.level)
+    p.map = 'grotto6'
+    const at = MAP_COMBAT[p.map].spawns.find(s => s.kind === 'skeletonKnight')!.at
+    p.tile = neighbors(at, t => isMonsterWalkable(t, p.map))[0]
+    addToBag(p, 'basaltBrand')
+    addToBag(p, 'silverAxe')
+    p.equipped.weapon = 1
+    await seed('은도끼검사', p)
+    const bot = await new Bot(server.port).join('은도끼검사')
+    const target = bot.state!.monsters.find(m => m.kind === 'skeletonKnight')!
+    const damage = (s: State) => s.events.flatMap(e => e.kind === 'hit' && e.attacker === bot.id && e.target === target.id ? [e.damage] : [])[0]
+    bot.send({ type: 'attack', id: target.id })
+    const base = await bot.until(s => !!damage(s), '대검 적중')
+    bot.send({ type: 'equip', gearId: 2 })
+    const silver = await bot.until(s => s.self.equipped.weapon === 2 && !!damage(s), '은도끼 적중')
+    expect(silver.self.attackBySize.large).toBe(base.self.attackBySize.large)
+    expect(damage(silver)).toBe(Math.round(damage(base) * 1.2))
+    await bot.close()
+  }, 10000)
+
+  it('4층 술사의 원거리 마법탄은 같은 방어에서 MR로 경감된다', async () => {
+    const p = freshProgress()
+    p.map = 'grotto4'
+    const at = MAP_COMBAT[p.map].spawns.find(s => s.kind === 'darkCaster')!.at
+    const walk = (t: typeof at) => isMonsterWalkable(t, p.map)
+    p.tile = [{ x: at.x - 3, y: at.y }, { x: at.x, y: at.y + 3 }, { x: at.x + 3, y: at.y }]
+      .find(t => walk(t) && lineClear(at, t, walk))!
+    p.level = 12
+    p.hp = maxHp(p.level)
+    addToBag(p, 'guardEarring')
+    addToBag(p, 'guardRing')
+    p.equipped.earring = 1
+    await seed('마법방어', p)
+    const bot = await new Bot(server.port).join('마법방어')
+    const bolt = (s: State) => s.events.find(e => e.kind === 'skill' && e.skill === 'darkBolt' && e.target === bot.id)
+    const damage = (s: State) => {
+      const cast = bolt(s)
+      return s.events.flatMap(e => cast?.kind === 'skill' && e.kind === 'hit' && e.attacker === cast.caster && e.target === bot.id ? [e.damage] : [])[0]
+    }
+    const base = await bot.until(s => !!damage(s), '원거리 마법탄')
+    const cast = bolt(base)!
+    expect(cast.kind === 'skill' && distance(cast.from, cast.at)).toBeGreaterThan(1)
+    bot.send({ type: 'equip', gearId: 1 })
+    bot.send({ type: 'equip', gearId: 2 })
+    const reduced = await bot.until(s => s.self.mr > 0 && !!damage(s), 'MR 적용 마법탄')
+    expect(reduced.self.defense).toBe(base.self.defense)
+    expect(damage(reduced)).toBe(Math.round(damage(base) * .85))
+    await bot.close()
+  }, 10000)
 
   it('기동 시 옛 저장을 격리하고 새 계정이 같은 이름으로 처음부터 시작한다', async () => {
     await server.close()
@@ -433,15 +516,16 @@ describe('실제 WebSocket 서버', () => {
     bot.send({ type: 'shopOpen' })
     await bot.until(s => s.self.shop, '상점 열기')
     const items = ['bronzeSplinter', 'leatherHelm', 'pineVest', 'leatherGloves', 'leatherGreaves', 'leatherBoots',
-      'hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing', 'buckler'] as const
+      'hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing', 'buckler', 'redEarring'] as const
+    await new Promise(resolve => setTimeout(resolve, 1050))
     for (const item of items) bot.send({ type: 'buy', item })
     bot.send({ type: 'buy', item: 'coatScript' })
-    const bought = await bot.until(s => s.self.gear.length === 12 && s.self.inventory.coatScript === 1, '장비와 주문서 구매')
+    const bought = await bot.until(s => s.self.gear.length === 13 && s.self.inventory.coatScript === 1, '장비와 주문서 구매')
     // Leave room in the rolling packet limit between the two batches.
     await new Promise(resolve => setTimeout(resolve, 1050))
     for (const piece of bought.self.gear) bot.send({ type: 'equip', gearId: piece.id })
     const worn = await bot.until(s => Object.values(s.self.equipped).every(id => id !== null), '전 부위 착용')
-    expect(new Set(Object.values(worn.self.equipped)).size).toBe(12)
+    expect(new Set(Object.values(worn.self.equipped)).size).toBe(13)
     expect(worn.self).toMatchObject({ defense: 7, stats: { strength: 8 }, attack: 17, maxHp: 59, maxMp: 32 })
     const helm = worn.self.equipped.helm!
     bot.send({ type: 'enhance', gearId: helm, scroll: 'coatScript', level: 0, confirmRisk: false })
