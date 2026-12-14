@@ -1,18 +1,25 @@
+import { BOSS_GEAR, isTrophy } from '../../../shared/src/boss-gear.js'
+import { dungeonFloor } from '../../../shared/src/floors.js'
+import type { MapId } from '../../../shared/src/map.js'
+import { drawBoss } from './bosses.js'
 import type { MorphId } from '../../../shared/src/morph.js'
 import { archer, fireMage, guardian, skeleton, wolf } from './forms.js'
 import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import type { SkillId } from '../../../shared/src/skills.js'
-import { ITEM_IDS, ITEMS, MONSTERS } from '../../../shared/src/content.js'
-import type { MonsterKind } from '../../../shared/src/content.js'
+import { ITEM_IDS, ITEMS, isDungeonBoss, MONSTERS } from '../../../shared/src/content.js'
+import type { ItemId, MonsterKind } from '../../../shared/src/content.js'
 import type { PlayerView } from '../../../shared/src/protocol.js'
 import { directionVector } from './geometry.js'
 import { canvas, diamond, line, oval, poly } from './terrain.js'
 
 type Pen = CanvasRenderingContext2D
-export type Icon = SkillId | 'gold' | (typeof ITEMS)[keyof typeof ITEMS]['icon']
-export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(item => ITEMS[item].icon)])
+export type Icon = keyof typeof BOSS_GEAR | SkillId | 'gold' | (typeof ITEMS)[keyof typeof ITEMS]['icon']
+export function itemIcon(item: ItemId): Icon {
+  return isTrophy(item) ? item : ITEMS[item].icon
+}
+export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(itemIcon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow'> & { morph?: MorphId | null; helm?: PlayerView['helm'] }
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & { morph?: MorphId | null; helm?: PlayerView['helm'] }
 
 function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0) {
   const tip = large ? -36 : -22
@@ -95,6 +102,20 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
     poly(pen, '#788481', [[lean - 11, -47], [lean - 9, -56], [lean - 2, -60], [lean + 6, -58],
       [lean + 11, -51], [lean + 9, -45], [lean + 4, -47], [lean - 9, -44]], '#35413d')
     line(pen, '#d0ba8c', [[lean - 10, -47], [lean, -50], [lean + 9, -50]], 2)
+  }
+  if (outfit?.trophySlots?.armor) {
+    line(pen, '#f7c967', [[-10,-34],[0,-28],[10,-34]], 2)
+    diamond(pen, '#fff2b3', 0,-25,3,4,'#966637')
+  }
+  if (outfit?.trophySlots?.weapon) {
+    pen.shadowColor = '#ffce65'
+    pen.shadowBlur = 8
+    if (outfit.weapon === 'staff') diamond(pen, '#ffe79b', 17,-44,5,7)
+    else sword(pen, 13,-19,.86 + aim.x * .28, outfit.weapon === 'greatblade', 2)
+    pen.shadowBlur = 0
+  }
+  if (outfit?.trophySlots?.helm) {
+    line(pen, '#f4c66c', [[lean-10,-51],[lean-8,-58],[lean-3,-54],[lean,-62],[lean+4,-55],[lean+9,-58],[lean+9,-52]],2)
   }
   if (merchant) {
     oval(pen, '#534331', lean, -49, 17, 4)
@@ -200,7 +221,7 @@ export function drawMorph(form: MorphId, direction: number) {
   return texture
 }
 
-export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', direction: number, outfit?: Outfit) {
+export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', direction: number, outfit?: Outfit, map: MapId = 'field') {
   if (outfit?.morph) return drawMorph(outfit.morph, direction)
   const texture = canvas(112, 94)
   const pen = texture.getContext('2d')!
@@ -212,10 +233,16 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
       traveler(pen, direction, kind, outfit)
       break
     default: {
+      if (isDungeonBoss(kind)) {
+        drawBoss(pen, kind, direction)
+        break
+      }
+      const floor = dungeonFloor(map)
       const { shape, tone } = MONSTERS[kind]
-      const dungeonEye = tone === 'cave' ? '#f5d98b' : tone === 'crypt' ? '#96e3df' : undefined
+      const dungeonEye = floor?.color ?? (tone === 'cave' ? '#f5d98b' : tone === 'crypt' ? '#96e3df' : undefined)
       if (tone === 'cave') pen.filter = 'saturate(.48) brightness(.83)'
       if (tone === 'crypt') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
+      if (floor && floor.depth > 2) pen.filter = `saturate(.70) hue-rotate(${floor.depth * 24}deg) brightness(.82)`
       switch (shape) {
         case 'mossling': mossling(pen, direction, dungeonEye ?? '#dcac62'); break
         case 'thornback': thornback(pen, direction, dungeonEye ?? '#e19d5b'); break
@@ -232,7 +259,27 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
   pen.save()
   pen.translate(target.width / 2, target.height / 2)
   pen.scale(target.width / 32, target.height / 32)
-  if (isSkill(icon)) {
+  if (isTrophy(icon)) {
+    pen.save()
+    drawIconBody(pen, BOSS_GEAR[icon].icon)
+    pen.restore()
+    pen.strokeStyle = '#edc06a'
+    pen.lineWidth = 1.5
+    pen.strokeRect(-14.5, -14.5, 29, 29)
+    diamond(pen, '#fff2ac', 11,-10,2,3)
+  } else drawIconBody(pen, icon)
+  pen.restore()
+}
+
+function drawIconBody(pen: Pen, icon: Icon) {
+  if (icon.startsWith('waystone')) {
+    poly(pen, '#4a7e90', [[-11,6],[-9,-6],[-2,-13],[8,-10],[12,3],[6,12],[-5,13]], '#a7dbdc')
+    line(pen, '#c7f4e4', [[-9,0],[-6,-7],[-2,-10]])
+    pen.fillStyle = '#fff4c7'
+    pen.font = 'bold 15px sans-serif'
+    pen.textAlign = 'center'
+    pen.fillText(icon.slice(8), 1, 7)
+  } else if (isSkill(icon)) {
     const { job, effect } = SKILLS[icon]
     const ink = job === 'keeper' ? '#ffbd77' : '#95e5da'
     const ground = job === 'keeper' ? '#6c4031' : '#314d59'
@@ -341,5 +388,4 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon) {
     pen.scale(large ? .72 : .93, large ? .72 : .93)
     sword(pen, large ? -9 : -7, large ? 10 : 7, .83, large)
   }
-  pen.restore()
 }

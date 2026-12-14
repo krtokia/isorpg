@@ -1,3 +1,4 @@
+import { FLOORS } from '../shared/src/floors.js'
 import { describe, expect, it } from 'vitest'
 import { addToBag, bagSlots } from '../server/src/bag.js'
 import { parseMessage } from '../server/src/messages.js'
@@ -135,9 +136,10 @@ describe('8판 장비', () => {
     expect(Math.abs(slots / 1000 - 4.1)).toBeLessThan(.15)
     const early = new Set<string>(), late = new Set<string>()
     for (const kind of Object.keys(MONSTERS) as MonsterKind[]) {
+      const map = FLOORS.find(f => f.boss === kind)?.map ?? 'field'
       const found = MONSTERS[kind].tone === 'crypt' ? late : early
       for (let i = 0; i < 10000; i++) {
-        for (const loot of rollLoot(kind, random)) if (loot.kind === 'item') found.add(loot.item)
+        for (const loot of rollLoot(kind, random, map)) if (loot.kind === 'item') found.add(loot.item)
       }
     }
     for (const item of Object.keys(GEAR_ITEMS) as GearId[]) {

@@ -1,11 +1,12 @@
+import { bossHeights } from './bosses.js'
 import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
 import { GroundWalk } from '../ground-walk.js'
-import { isBoss, ITEMS, MONSTERS } from '../../../shared/src/content.js'
+import { isBoss, isDungeonBoss, monsterName, MONSTERS } from '../../../shared/src/content.js'
 import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { MapId, Point } from '../../../shared/src/map.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
-import { ACTOR_ORIGIN, drawActor, drawIcon, ICONS } from './actors.js'
+import { ACTOR_ORIGIN, drawActor, drawIcon, itemIcon, ICONS } from './actors.js'
 import { directionVector, dropOffset, HALF_H, HALF_W, project, unproject } from './geometry.js'
 import { canvas, drawFeature, drawMinimapBase, drawTerrain, minimapPoint } from './terrain.js'
 
@@ -153,9 +154,11 @@ export class Renderer extends Phaser.Scene {
   }
 
   private drawMap(map: MapId) {
+    const previous = this.map
     this.map = map
     for (const object of this.scenery) object.destroy()
     this.scenery = []
+    if (previous !== map) this.textures.remove(`terrain/${previous}`)
     const { size, exits } = MAPS[map]
     const terrainKey = `terrain/${map}`
     const left = -size * HALF_W
@@ -183,7 +186,7 @@ export class Renderer extends Phaser.Scene {
       this.mapLabel(merchantPoint, 67, MERCHANT.name)
     }
     for (const exit of exits) {
-      this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : 39, exit.name)
+      this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : -19, exit.name)
     }
     this.miniBase = drawMinimapBase(this.minimap.width, this.minimap.height, map)
   }
@@ -281,16 +284,17 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}`
-    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit))
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit, this.map))
     return key
   }
 
   private newFigure(actor: Actor) {
     const kind = monsterView(actor) ? actor.kind : actor.id === this.ownId ? 'self' : 'other'
     const shape = monsterView(actor) ? MONSTERS[actor.kind].shape : actor.id === this.ownId ? 'self' : 'other'
-    const scale = kind === 'vaultKnight' ? 1.22 : 1
-    const height = actorHeights[shape] * scale
+    const boss = monsterView(actor) && isDungeonBoss(actor.kind) ? actor.kind : undefined
+    const scale = boss ? 1.24 : 1
+    const height = (boss ? bossHeights[boss] : actorHeights[shape]) * scale
     const pose = this.actorTexture(kind, actor)
     const sprite = this.add.image(0, 0, pose).setOrigin(ACTOR_ORIGIN.x, ACTOR_ORIGIN.y).setScale(scale)
     const label = this.add.text(0, -height - 11, '', {
@@ -298,11 +302,11 @@ export class Renderer extends Phaser.Scene {
       color: kind === 'self' ? '#f2d994' : kind === 'other' ? '#ddc2eb' : '#e7d5af',
       stroke: '#222821', strokeThickness: 3, resolution: 2, padding: { x: 2, y: 1 },
     }).setOrigin(.5, 1)
-    label.setText(monsterView(actor) ? MONSTERS[actor.kind].name : actor.name)
+    label.setText(monsterView(actor) ? monsterName(actor.kind, this.map) : actor.name)
     const marks = this.add.graphics()
     const object = this.add.container(0, 0, [marks, sprite, label])
     const figure: Figure = {
-      object, label, sprite, marks, height, width: actorWidths[shape] * scale, kind, pose, hitAt: -1000, swingAt: -1000,
+      object, label, sprite, marks, height, width: (boss ? 36 : actorWidths[shape]) * scale, kind, pose, hitAt: -1000, swingAt: -1000,
     }
     this.figures.set(actor.id, figure)
     return figure
@@ -366,6 +370,17 @@ export class Renderer extends Phaser.Scene {
         marks.lineStyle(1, 0xcce9bd, .75).strokeEllipse(0, -20 - pulse, 35, 12)
       }
     }
+    if (monsterView(actor) && actor.warning) {
+      const { at, radius, pattern } = actor.warning
+      const center = project(at)
+      const x = center.x - point.x, y = center.y - point.y
+      const w = radius * 2 * Math.SQRT2 * HALF_W, h = radius * 2 * Math.SQRT2 * HALF_H
+      const color = pattern === 'summon' || pattern === 'blink' ? 0xd59af5 : 0xff996b
+      marks.fillStyle(color, .16).fillEllipse(x, y, w, h)
+      marks.lineStyle(3, color, .9).strokeEllipse(x, y, w, h, 64)
+      marks.lineStyle(1, color, .75).strokeEllipse(x, y, w - 7, h - 4, 64)
+    }
+    if (monsterView(actor) && actor.enraged) marks.lineStyle(3, 0xff685b, .8).strokeEllipse(0, 1, 76, 24)
     if (monsterView(actor) && actor.stunned) {
       for (let i = 0; i < 3; i++) {
         const a = now / 230 + i * 2.09
@@ -405,7 +420,7 @@ export class Renderer extends Phaser.Scene {
       let icon = this.groundIcons.get(drop.id)
       if (!icon) {
         const shadow = this.add.ellipse(0, 1, 23, 8, 0x272219, .75).setStrokeStyle(1, 0xd6ad66, .6)
-        const image = this.add.image(0, -7, drop.kind === 'gold' ? 'gold' : ITEMS[drop.item].icon).setScale(.85)
+        const image = this.add.image(0, -7, drop.kind === 'gold' ? 'gold' : itemIcon(drop.item)).setScale(.85)
         const { x, y } = dropOffset(drop)
         const object = this.add.container(point.x + x, point.y + y, [shadow, image])
         object.setDepth(1200 + point.y / MAPS[this.map].size)
@@ -482,6 +497,15 @@ export class Renderer extends Phaser.Scene {
     if (event.kind === 'notice') return
     const figure = this.figures.get(event.target)
     const point = project(event.at)
+    if (event.kind === 'bossCast') {
+      if (event.pattern === 'volley' || event.pattern === 'blink') {
+        this.drawSkill({ ...event, kind: 'skill', skill: event.pattern === 'blink' ? 'hemStep' : 'bolt', caster: event.target })
+      }
+      const flash = this.add.ellipse(point.x, point.y, 85, 40, 0xffbb7a, .45).setDepth(1999)
+      this.effectArt.add(flash)
+      this.tweens.add({ targets: flash, scale: 1.8, alpha: 0, duration: 400, onComplete: () => this.finishEffect(flash) })
+      return
+    }
     if (event.kind === 'morph') {
       for (const [dx, dy] of [[-14, -12], [12, -17], [-5, -31], [4, -3]]) {
         const puff = this.add.ellipse(point.x + dx, point.y + dy, 23, 16, 0xc9efda, .72).setDepth(2000)

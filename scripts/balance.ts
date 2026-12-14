@@ -1,3 +1,6 @@
+import { FLOORS } from '../shared/src/floors.js'
+import type { Floor } from '../shared/src/floors.js'
+import { floorPoint } from '../shared/src/map.js'
 import { emptyEquipment, equipDestination } from '../shared/src/gear.js'
 // Run the production world at its normal 100 ms tick, without wall-clock waits.
 import type { GearId } from '../shared/src/gear.js'
@@ -16,26 +19,29 @@ const builds: Record<Job, Stat[]> = {
 }
 type Scenario = 'field' | 'hollow' | 'deep' | 'boss'
 
-function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
+function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, dungeon?: Floor) {
+  const approach = [[32,33], [34,32], [33,30], [32,35]][Math.floor(seed / 4) % 4]
   const world = new World(() => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   })
+  const floor = dungeon ?? FLOORS[1]
   const boss = scenario === 'boss'
   const data = freshProgress(job)
   const field = scenario === 'field'
-  data.level = field ? 5 : boss ? 25 : scenario === 'deep' ? 37 : 12
+  data.level = field ? 5 : boss ? floor.level : scenario === 'deep' ? 37 : 12
   data.skills = SKILL_IDS.filter(id => SKILLS[id].job === job && SKILLS[id].level <= data.level)
   const priority: SkillId[] = job === 'keeper' ? ['rattle', 'splitCoal', 'kilnRing'] : ['snag', 'spindle']
-  data.map = field ? 'field' : scenario === 'hollow' ? 'hollow' : 'vault'
-  data.tile = field ? { x: 41, y: 35 } : boss ? { x: 34, y: 29 } : scenario === 'deep' ? { x: 15, y: 8 } : { x: 18, y: 15 }
+  data.map = field ? 'field' : scenario === 'hollow' ? 'hollow' : boss ? floor.map : 'vault'
+  data.tile = field ? { x: 41, y: 35 } : scenario === 'deep' ? { x: 15, y: 8 } : { x: 18, y: 15 }
+  if (boss) data.tile = floor.depth < 3 ? floorPoint(floor, 34, 29) : floorPoint(floor, approach[0], approach[1])
   data.gear = field ? [
     { id: 1, item: job === 'keeper' ? 'bronzeSplinter' : 'woodStaff', level: 0 },
     { id: 2, item: job === 'keeper' ? 'pineVest' : 'robe', level: 0 },
   ] : [{ id: 1, item: job === 'keeper' ? 'sootSaber' : 'mageStaff', level: 6 }, { id: 2, item: 'shaleCoat', level: 4 }]
   data.equipped = { ...emptyEquipment(), weapon: 1, armor: 2 }
   data.nextGearId = 3
-  const early = field || scenario === 'hollow'
+  const early = field || scenario === 'hollow' || (boss && floor.depth === 1)
   const armor: GearId[] = field ? ['leatherHelm', 'leatherBoots'] : early ? ['leatherHelm', 'leatherGloves', 'leatherGreaves', 'leatherBoots']
     : [scenario === 'deep' ? 'plateHelm' : 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots']
   const accessories: GearId[] = field ? ['strengthRing'] : early ? ['hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing']
@@ -46,7 +52,24 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
     data.equipped[equipDestination(data.equipped, item)] = id
     data.gear.push({ id, item, level: armor.includes(item) && !early ? 2 : 0 })
   }
+  if (boss && floor.depth === 1) {
+    data.gear[0] = { id: 1, item: job === 'keeper' ? 'duskBrand' : 'mageStaff', level: 4 }
+    data.gear[1] = { id: 2, item: 'ashMail', level: 2 }
+    for (const piece of data.gear.slice(2)) piece.level = 0
+  } else if (boss && floor.depth >= 3) {
+    data.gear[0].item = job === 'keeper' ? 'basaltBrand' : 'crystalStaff'
+    data.gear[1].item = 'basaltMantle'
+    const accessories: GearId[] = ['recoveryBelt', 'springNecklace', 'sageEarring', 'agilityRing',
+      job === 'weaver' ? 'magicRing' : 'mightRing']
+    data.gear.slice(6).forEach((piece, index) => { piece.item = accessories[index] })
+    const plate: GearId[] = ['plateHelm', 'plateGloves', 'plateGreaves', 'plateBoots']
+    for (const [index, piece] of data.gear.slice(2, 6).entries()) {
+      piece.item = plate[index]
+      piece.level = floor.depth < 6 ? 1 : 3
+    }
+  }
   data.inventory = { fineTonic: 99 }
+  if (dungeon && job === 'weaver' && floor.depth >= 2) data.inventory.royalTonic = floor.depth === 2 ? 6 : floor.depth >= 9 ? 60 : 30
   if (boss) {
     data.inventory.pinewind = 1
     data.inventory[job === 'keeper' ? 'flintPulse' : 'manaStone'] = 1
@@ -89,7 +112,7 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
       if (event.kind === 'respawn' && event.target === id) died = true
       if (event.kind === 'skill' && isSkill(event.skill)) casts.add(event.skill)
     }
-    won = boss && state.map === 'vault' && !state.monsters.some(m => m.kind === 'vaultKnight')
+    won = boss && state.map === floor.map && !state.monsters.some(m => m.kind === floor.boss)
     world.clearEvents()
     if (died || won || (scenario === 'deep' && kills >= 3)) break
     const nextLevel = state.players.find(p => p.id === id)!.level
@@ -99,7 +122,21 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId) {
     potions: 99 - (world.progress(id)!.inventory.fineTonic ?? 0) }
 }
 
-for (const job of ['keeper', 'weaver'] as const) {
+if (process.argv.includes('--floors')) {
+  const seeds = [17, 37, 71, 97, 131, 163, 193, 229, 269, 307, 347, 383, 419, 463, 503, 547, 587, 631, 677, 719]
+  for (const floor of FLOORS) {
+    for (const job of ['keeper', 'weaver'] as const) {
+      const runs = seeds.map(seed => simulate(job, 'boss', seed, undefined, floor))
+      const wins = runs.filter(r => r.won)
+      const seconds = wins.map(w => w.seconds)
+      const mean = seconds.reduce((sum, t) => sum + t, 0) / wins.length
+      console.log(JSON.stringify({ floor: floor.depth, job, wins: wins.length, trials: seeds.length,
+        mean: +mean.toFixed(1), min: Math.min(...seconds), max: Math.max(...seconds),
+        deaths: runs.filter(r => r.died).length, timeouts: runs.filter(r => !r.won && !r.died).length }))
+      if (wins.length < seeds.length / 2 || mean < 60 || mean > 120) process.exitCode = 1
+    }
+  }
+} else for (const job of ['keeper', 'weaver'] as const) {
   const seeds = [17, 37, 71, 97, 131]
   const hunts = seeds.map(seed => simulate(job, 'hollow', seed))
   const field = seeds.map(seed => simulate(job, 'field', seed))

@@ -1,3 +1,6 @@
+import { FLOORS, floorTable } from './floors.js'
+import type { DungeonMap, Floor } from './floors.js'
+
 export interface Point { x: number; y: number }
 export type Ground = 'grass' | 'path' | 'stone' | 'water' | 'mire' | 'cave' | 'crypt'
 export type Feature = 'cedar' | 'wall' | 'house' | 'hall' | 'rock' | 'lantern' | 'marker' | 'shrine' | 'torch' | 'gate' | 'stairsUp' | 'stairsDown'
@@ -78,7 +81,7 @@ for (let y = 0; y < MAP_SIZE; y++) {
 }
 
 export const FIELD_MAP = 'field'
-export type MapId = 'field' | 'hollow' | 'vault'
+export type MapId = 'field' | DungeonMap
 
 interface Exit {
   at: Point
@@ -113,32 +116,62 @@ function dungeon(ground: 'cave' | 'crypt', walls: readonly [number, number, numb
   return floor
 }
 
+// Mirrored layouts use the same transform for walls, stairs, arrivals and spawns.
+export function floorPoint(floor: Floor, x: number, y: number): Point {
+  const variant = floor.depth <= 2 ? 0 : (floor.depth - 2) % 4
+  return { x: variant & 1 ? DUNGEON_SIZE - 1 - x : x, y: variant & 2 ? DUNGEON_SIZE - 1 - y : y }
+}
+
+export function floorEntrance(floor: Floor) {
+  return floorPoint(floor, 5, floor.depth === 1 ? 7 : 6)
+}
+
+const hollowLayout = dungeon('cave', [
+  [12, 1, 13, 6], [12, 11, 13, 23], [12, 29, 13, 38],
+  [24, 1, 25, 13], [24, 19, 25, 32], [24, 37, 25, 38],
+  [2, 18, 7, 19], [16, 29, 20, 30], [32, 9, 38, 10], [28, 24, 33, 25],
+], [[5, 5], [10, 8], [15, 9], [20, 16], [27, 17], [33, 15], [31, 28], [35, 32], [23, 34], [8, 25]])
+const vaultLayout = dungeon('crypt', [
+  [10, 1, 10, 4], [10, 9, 10, 15], [1, 15, 6, 15], [15, 8, 26, 8], [31, 8, 38, 8],
+  [14, 15, 14, 27], [19, 15, 23, 15], [23, 16, 23, 25], [18, 30, 27, 30],
+  [29, 12, 29, 25], [29, 31, 29, 38], [33, 21, 38, 21], [4, 29, 8, 33],
+], [[4, 4], [8, 7], [12, 6], [17, 12], [25, 12], [26, 24], [27, 28], [31, 27], [36, 26], [33, 36], [11, 24]])
+
+function descent(floor: Floor, approach = false) {
+  const x = floor.depth === 1 ? 35 : 37
+  return floorPoint(floor, approach ? x - 1 : x, floor.depth === 1 ? 34 : 37)
+}
+
+function floorMap(floor: Floor): MapSpec {
+  const { depth } = floor
+  const template = depth === 1 ? hollowLayout : vaultLayout
+  const ground = template.map((row, y) => row.map((_, x) => {
+    const p = floorPoint(floor, x, y)
+    return { ...template[p.y][p.x] }
+  }))
+  // Frame the boss chamber with a broken wall and paired braziers.
+  const chamber = depth === 2 ? [] : depth === 1 ? [33, 36] : [30, 31, 33, 36, 37, 38]
+  for (const x of chamber) {
+    const p = floorPoint(floor, x, 31)
+    ground[p.y][p.x].feature = x === 33 || x === 36 ? 'torch' : 'wall'
+  }
+  const previous = FLOORS[depth - 2], next = FLOORS.at(depth)
+  const exits: Exit[] = [{
+    at: floorPoint(floor, 4, depth === 1 ? 7 : 6), to: previous?.map ?? FIELD_MAP,
+    arrival: previous ? descent(previous, true) : { x: 56, y: 25 },
+    name: previous ? `${depth - 1}층 계단` : '마을 앞 숲으로', feature: 'stairsUp',
+  }]
+  if (next) exits.push({ at: descent(floor), to: next.map, arrival: floorEntrance(next),
+    name: `${depth + 1}층 계단`, feature: 'stairsDown' })
+  return { name: `바위 동굴 ${depth}층`, size: DUNGEON_SIZE, ground, exits }
+}
+
 export const MAPS: Record<MapId, MapSpec> = {
   field: {
     name: WORLD_NAME, size: MAP_SIZE, ground: tiles,
-    exits: [{ at: { x: 57, y: 25 }, to: 'hollow', arrival: { x: 5, y: 7 }, name: '바위 동굴 입구', feature: 'gate' }],
+    exits: [{ at: { x: 57, y: 25 }, to: 'hollow', arrival: floorEntrance(FLOORS[0]), name: '바위 동굴 입구', feature: 'gate' }],
   },
-  hollow: {
-    name: '바위 동굴 1층', size: DUNGEON_SIZE,
-    ground: dungeon('cave', [
-      [12, 1, 13, 6], [12, 11, 13, 23], [12, 29, 13, 38],
-      [24, 1, 25, 13], [24, 19, 25, 32], [24, 37, 25, 38],
-      [2, 18, 7, 19], [16, 29, 20, 30], [32, 9, 38, 10], [28, 24, 33, 25],
-    ], [[5, 5], [10, 8], [15, 9], [20, 16], [27, 17], [33, 15], [31, 28], [35, 32], [23, 34], [8, 25]]),
-    exits: [
-      { at: { x: 4, y: 7 }, to: 'field', arrival: { x: 56, y: 25 }, name: '마을 앞 숲으로', feature: 'gate' },
-      { at: { x: 35, y: 34 }, to: 'vault', arrival: { x: 5, y: 6 }, name: '2층 계단', feature: 'stairsDown' },
-    ],
-  },
-  vault: {
-    name: '바위 동굴 2층', size: DUNGEON_SIZE,
-    ground: dungeon('crypt', [
-      [10, 1, 10, 4], [10, 9, 10, 15], [1, 15, 6, 15], [15, 8, 26, 8], [31, 8, 38, 8],
-      [14, 15, 14, 27], [19, 15, 23, 15], [23, 16, 23, 25], [18, 30, 27, 30],
-      [29, 12, 29, 25], [29, 31, 29, 38], [33, 21, 38, 21], [4, 29, 8, 33],
-    ], [[4, 4], [8, 7], [12, 6], [17, 12], [25, 12], [26, 24], [27, 28], [31, 27], [36, 26], [33, 36], [11, 24]]),
-    exits: [{ at: { x: 4, y: 6 }, to: 'hollow', arrival: { x: 34, y: 34 }, name: '1층 계단', feature: 'stairsUp' }],
-  },
+  ...floorTable(FLOORS.map(f => [f.map, floorMap(f)] as const)),
 }
 
 export const MAP_IDS = Object.keys(MAPS) as MapId[]

@@ -1,3 +1,4 @@
+import { dungeonFloor, FLOORS } from '../shared/src/floors.js'
 import { equipDestination } from '../shared/src/gear.js'
 import type { GearId } from '../shared/src/gear.js'
 import { fork } from 'node:child_process'
@@ -6,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
 import { deriveStats } from '../shared/src/stats.js'
-import { isWalkable, MAPS } from '../shared/src/map.js'
+import { floorEntrance, floorPoint, isWalkable, MAPS } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
 import type { Progress } from '../server/src/progress.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
@@ -16,15 +17,13 @@ import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
 const botCount = 20
 const duration = 60_000
-const spawns: Record<MapId, Point[]> = {
-  field: [{ x: 39, y: 32 }, { x: 46, y: 32 }, { x: 45, y: 40 }, { x: 50, y: 40 }],
-  hollow: [{ x: 8, y: 7 }, { x: 18, y: 10 }, { x: 27, y: 17 }, { x: 33, y: 31 }],
-  vault: [{ x: 8, y: 7 }, { x: 17, y: 11 }, { x: 26, y: 24 }, { x: 32, y: 30 }],
-}
+const fieldSpawns: Point[] = [{ x: 39, y: 32 }, { x: 46, y: 32 }]
 
 function scenario(index: number) {
-  const map: MapId = index < 12 ? 'field' : index < 16 ? 'hollow' : 'vault'
-  return { map, tile: spawns[map][index % 4], auto: index % 2 === 0, name: `부하${index + 1}` }
+  const floor = index < 2 ? undefined : FLOORS[(index - 2) % FLOORS.length]
+  const map: MapId = floor?.map ?? 'field'
+  const tile = floor ? (index % 2 === 0 ? floorPoint(floor, 8, 7) : floorEntrance(floor)) : fieldSpawns[index]
+  return { map, tile, auto: index % 2 === 0, name: `부하${index + 1}` }
 }
 
 function mapForm(index: number) {
@@ -74,7 +73,7 @@ async function runBots() {
   const fixtures = new Map<string, Progress>()
   for (let index = 0; index < botCount; index++) {
     const { name, map, tile } = scenario(index)
-    const level = map === 'vault' ? 45 : map === 'hollow' ? 25 : 9
+    const level = Math.max(30, dungeonFloor(map)?.level ?? 30)
     const job = index % 4 < 2 ? 'keeper' : 'weaver'
     const attack = job === 'keeper' ? 'splitCoal' : 'spindle'
     const data = freshProgress(job)
@@ -93,7 +92,7 @@ async function runBots() {
     fixtures.set(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
       lastMorph: form, hp: maxHp, mp: maxMp,
       autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold', maintainMorph: !!form },
-      inventory: { emberTonic: 40, pinewind: 2, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
+      inventory: { royalTonic: 99, pinewind: 2, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
     })
   }
   const worker = fork(import.meta.filename, ['--server', data], { execArgv: ['--import', 'tsx'] })
@@ -154,7 +153,7 @@ async function runBots() {
         const player = state?.players.find(candidate => candidate.id === id)
         if (auto || !player || !state) return
         turns++
-        if (player.hp < player.maxHp * .45) send({ type: 'use', item: 'emberTonic' })
+        if (player.hp < player.maxHp * .75) send({ type: 'use', item: 'royalTonic' })
         if (turns % 6 === 0) {
           const target = { x: tile.x + (index + turns) % 5 - 2, y: tile.y + turns % 3 - 1 }
           if (isWalkable(target, state.map) && !MAPS[state.map].exits.some(exit => exit.at.x === target.x && exit.at.y === target.y)) {
@@ -180,9 +179,9 @@ async function runBots() {
     const [metrics] = await once(worker, 'message')
     const connected = sockets.filter(socket => socket.readyState === WebSocket.OPEN).length
     if (connected !== botCount) throw new Error(`부하 중 연결 종료: ${connected}/${botCount}`)
-    const maps = { field: 0, hollow: 0, vault: 0 }
-    for (const map of observedMaps.values()) maps[map]++
-    if (!maps.hollow || !maps.vault || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
+    const maps: Partial<Record<MapId, number>> = {}
+    for (const map of observedMaps.values()) maps[map] = (maps[map] ?? 0) + 1
+    if (Object.keys(maps).length !== 11 || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
     if (!casts.spindle || !casts.splitCoal) throw new Error('직업별 스킬 시전 누락')
     if (morphed.size !== 7) throw new Error('변신 봇 수 불일치')
     console.log(JSON.stringify({ morphed: morphed.size, bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))

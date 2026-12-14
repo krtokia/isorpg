@@ -1,9 +1,10 @@
+import { PATTERN_NAMES } from '../../shared/src/floors.js'
 import { StatsUi } from './stats-ui.js'
 import { SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { EntryUi } from './entry-ui.js'
 import Phaser from 'phaser'
-import { isBoss, MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
+import { isBoss, LEVEL_CAP, monsterName, QUICKBAR_KEYS } from '../../shared/src/content.js'
 import { areaName, FIELD_MAP, TOWN_NAME } from '../../shared/src/map.js'
 import type { MapId } from '../../shared/src/map.js'
 import type { ClientMessage, LobbyMessage, ServerMessage } from '../../shared/src/protocol.js'
@@ -168,15 +169,18 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   meter('hp-meter', player.hp, player.maxHp)
   element('hud-mp').textContent = `MP ${self.mp}/${self.maxMp}`
   meter('mp-meter', self.mp, self.maxMp)
-  meter('xp-meter', self.xp, self.nextXp)
+  meter('xp-meter', player.level === LEVEL_CAP ? self.nextXp : self.xp, self.nextXp)
+  if (player.level === LEVEL_CAP) element('xp-meter').title = '최고 레벨'
   items.update(self, player)
   stats.update(self, player)
 
   const target = state.monsters.find(monster => monster.id === (self.auto.action ? self.auto.target : targetId))
   element('target').hidden = !target
   if (target) {
-    element('target-name').textContent = MONSTERS[target.kind].name
-    element('target-kind').textContent = isBoss(target.kind) ? '우두머리' : '몬스터'
+    element('target').classList.toggle('boss-target', isBoss(target.kind))
+    element('target-name').textContent = monsterName(target.kind, map)
+    element('target-kind').textContent = target.warning ? PATTERN_NAMES[target.warning.pattern] + ' 예고'
+      : target.enraged ? '광폭화' : isBoss(target.kind) ? '우두머리' : '몬스터'
     meter('target-hp', target.hp, target.maxHp)
   }
 
@@ -186,7 +190,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
     if (event.target !== ownId) continue
     if (event.kind === 'level') line(`레벨 ${player.level}에 도달했습니다. 상태창에서 능력치를 배분하세요.`)
     if (event.kind === 'respawn') line(`${TOWN_NAME}에서 부활했습니다.`)
-    if (event.kind === 'return') line(`${TOWN_NAME}으로 귀환했습니다.`)
+    if (event.kind === 'return') line(map === 'field' ? `${TOWN_NAME}으로 귀환했습니다.` : `${areaName(map, player)} 입구에 도착했습니다.`)
     if (event.kind === 'notice') line(event.text)
   }
 }

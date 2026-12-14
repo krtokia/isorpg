@@ -1,3 +1,7 @@
+import { dungeonFloor, FLOOR_BY_MAP } from '../../shared/src/floors.js'
+import type { Waystone } from '../../shared/src/floors.js'
+import { isTrophy } from '../../shared/src/boss-gear.js'
+import { bossAction, resetBoss } from './boss.js'
 import { isMorph, MORPH_DURATION_MS, MORPHS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
 import { basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
@@ -6,18 +10,18 @@ import type { Aim } from './magic.js'
 import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   acceptsGear, BAG_SLOTS, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
-  isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
+  isDungeonBoss, isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
 import {
-  distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
+  floorEntrance, distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
 } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 import { canStep, findPath, findPathToAny, lineClear, neighbors } from '../../shared/src/path.js'
 import type { Walkable } from '../../shared/src/path.js'
-import type { GameMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../shared/src/protocol.js'
+import type { BossWarning, GameMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../shared/src/protocol.js'
 import { arrive, position, stepTo } from './motion.js'
 import type { Motion } from './motion.js'
 import { autoDrops, autoSupplies, autoTargets, autoWalkable } from './auto.js'
@@ -38,7 +42,7 @@ export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns' | 'mor
   regenAt: number
   cast?: Aim & { until: number }
   cooldowns: Partial<Record<Binding, number>>
-  returnAt?: number
+  travel?: { item: Waystone | 'homeSeal'; until: number }
   shop: boolean
   intent?: Intent
   auto?: { center: Point; action: AutoAction; roamAt: number; stoneHintUntil?: number }
@@ -56,6 +60,8 @@ export interface Monster extends Motion {
   target?: string
   stunnedUntil: number
   slowedUntil: number
+  boss?: { readyAt: number; enraged: boolean; cast?: { warning: BossWarning; until: number } }
+  summoner?: string
   returning: boolean
 }
 
@@ -96,27 +102,33 @@ export interface Area {
 export class World {
   private players = new Map<string, Player>()
   private areas = new Map<MapId, Area>()
-  private announcements: { map: MapId; text: string }[] = []
+  private announcements: { map?: MapId; text: string }[] = []
   private number = 0
   private tickNumber = 0
   private now = 0
 
-  constructor(private random: () => number = Math.random) {
+  constructor(private random: () => number = Math.random, private lootRandom = random) {
     for (const map of MAP_IDS) {
       const area: Area = {
         players: new Map(), monsters: new Map(), drops: new Map(), events: [],
         view: { players: [], monsters: [], drops: [] },
       }
       for (const { kind, at } of MAP_COMBAT[map].spawns) {
-        const id = this.id('m')
-        const spec = monsterStats(kind, map)
-        area.monsters.set(id, {
-          id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
-          attackAt: 0, respawnAt: 0, roamAt: this.roamDelay(),
-        })
+        this.spawn(area, map, kind, at)
       }
       this.areas.set(map, area)
     }
+  }
+
+  private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string) {
+    const id = this.id('m')
+    const spec = monsterStats(kind, map)
+    if (summoner) spec.hp = Math.round(spec.hp * .18)
+    area.monsters.set(id, {
+      id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
+      boss: isDungeonBoss(kind) ? { readyAt: 0, enraged: false } : undefined, summoner,
+      attackAt: 0, respawnAt: 0, roamAt: this.now + this.roamDelay(),
+    })
   }
 
   private area(map: MapId): Area {
@@ -236,7 +248,7 @@ export class World {
       }
       case 'autoToggle':
         if (player.auto) this.stopAuto(player)
-        else if (player.returnAt === undefined) {
+        else if (!player.travel) {
           player.shop = false
           player.intent = undefined
           if (player.step && exitAt(player.step.to, player.map)) player.step = undefined
@@ -352,9 +364,9 @@ export class World {
   }
 
   private useManually(player: Player, item: ConsumableId) {
-    const wasCasting = player.returnAt !== undefined
+    const wasCasting = !!player.travel
     const reply = this.use(player, item)
-    if (!wasCasting && player.returnAt !== undefined) this.stopAuto(player)
+    if (!wasCasting && player.travel) this.stopAuto(player)
     return reply
   }
 
@@ -365,9 +377,10 @@ export class World {
   }
 
   private cancelReturn(player: Player) {
-    if (player.returnAt === undefined) return
-    player.returnAt = undefined
-    this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: '귀환이 취소됐습니다.' })
+    if (!player.travel) return
+    const home = player.travel.item === 'homeSeal'
+    player.travel = undefined
+    this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: home ? '귀환이 취소됐습니다.' : '이동 시전이 취소됐습니다.' })
   }
 
   private use(player: Player, item: ConsumableId): Reply | undefined {
@@ -384,12 +397,14 @@ export class World {
       player.skills.push(spec.skill)
       return notice(`${SKILLS[spec.skill].name} 스킬을 익혔습니다.`)
     }
-    if (spec.kind === 'return') {
-      if (isSafe(player.tile, player.map)) return notice('이미 변방 마을에 있습니다.')
-      if (player.returnAt !== undefined) return
+    if (spec.kind === 'return' || spec.kind === 'waystone') {
+      if (spec.kind === 'waystone' && spec.destination === player.map) return notice('이미 그 층에 있습니다.')
+      if (spec.kind === 'waystone' && player.step) return notice('멈춘 뒤 이동석을 사용하세요.')
+      if (spec.kind === 'return' && isSafe(player.tile, player.map)) return notice('이미 변방 마을에 있습니다.')
+      if (player.travel) return
       player.intent = undefined
       player.cast = undefined
-      player.returnAt = this.now + RETURN_CAST_MS
+      player.travel = { item: spec.kind === 'return' ? 'homeSeal' : spec.icon, until: this.now + RETURN_CAST_MS }
       return
     }
     if (spec.kind === 'heal') {
@@ -477,34 +492,42 @@ export class World {
     this.tickNumber++
     for (const area of this.areas.values()) {
       for (const [id, drop] of area.drops) if (drop.expiresAt <= now) area.drops.delete(id)
+      if (!area.players.size) continue
       for (const monster of area.monsters.values()) if (monster.hp) arrive(monster, now)
     }
     for (const player of this.players.values()) arrive(player, now)
     for (const player of this.players.values()) this.updatePlayer(player)
     for (const [map, area] of this.areas) {
+      if (!area.players.size) continue
       for (const monster of area.monsters.values()) this.updateMonster(monster, map, area)
     }
     for (const area of this.areas.values()) {
+      if (!area.players.size) continue
       area.view = {
         players: [...area.players.values()].map((player): PlayerView => {
           const weapon = player.morph && MORPHS[player.morph].naturalWeapon !== null ? null : equippedGear(player, 'weapon')
           const spec = weapon && ITEMS[weapon.item]
           const helm = equippedGear(player, 'helm')
           const head = helm && ITEMS[helm.item]
+          const armor = equippedGear(player, 'armor')
+          const trophySlots = { weapon: !!weapon && isTrophy(weapon.item), helm: !!helm && isTrophy(helm.item),
+            armor: !!armor && isTrophy(armor.item) }
           const glow = weapon?.level ?? 0
           return {
             ...position(player, now), id: player.id, name: player.name, job: player.job, morph: player.morph, level: player.level, direction: player.direction,
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
-            hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: player.returnAt !== undefined || !!player.cast,
+            hasted: Object.keys(activeTimes(player.buffUntil, now)).length > 0, casting: !!player.travel || !!player.cast,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
             helm: head?.slot === 'helm' ? head.icon : null,
-            armored: player.equipped.armor !== null && equippedGear(player, 'armor')?.item !== 'robe',
+            armored: !!armor && ITEMS[armor.item].icon !== 'robe',
+            trophySlots: trophySlots.weapon || trophySlots.helm || trophySlots.armor ? trophySlots : undefined,
             glow: glow >= 9 ? 2 : glow >= 7 ? 1 : 0,
           }
         }),
         monsters: [...area.monsters.values()].filter(monster => monster.hp > 0).map((monster): MonsterView => ({
           ...position(monster, now), id: monster.id, kind: monster.kind, direction: monster.direction,
+          warning: monster.boss?.cast?.warning, enraged: monster.boss?.enraged || undefined,
           stunned: monster.stunnedUntil > now, slowed: monster.slowedUntil > now, hp: monster.hp, maxHp: monster.spec.hp,
         })),
         drops: [...area.drops.values()].map(drop => drop.view),
@@ -560,17 +583,19 @@ export class World {
       }
       return
     }
-    if (player.returnAt !== undefined) {
-      if (isSafe(player.tile, player.map)) {
+    if (player.travel) {
+      const { item, until } = player.travel
+      if (item === 'homeSeal' && isSafe(player.tile, player.map)) {
         this.stopAuto(player)
         player.cast = undefined
         this.cancelReturn(player)
-      } else if (this.now >= player.returnAt) {
-        player.returnAt = undefined
-        if (consume(player, 'homeSeal')) {
-          this.changeMap(player, FIELD_MAP, SPAWN)
-          player.cooldowns.homeSeal = this.now + POTION_COOLDOWN_MS
-          this.emit(player, { kind: 'return', target: player.id, at: SPAWN })
+      } else if (this.now >= until) {
+        player.travel = undefined
+        if (consume(player, item)) {
+          const floor = item === 'homeSeal' ? undefined : FLOOR_BY_MAP[ITEMS[item].destination]
+          this.changeMap(player, floor?.map ?? FIELD_MAP, floor ? floorEntrance(floor) : SPAWN)
+          player.cooldowns[item] = this.now + POTION_COOLDOWN_MS
+          this.emit(player, { kind: 'return', target: player.id, at: player.tile })
         }
       }
       return
@@ -651,7 +676,7 @@ export class World {
     if (supplies.stop) {
       this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: supplies.stop })
       if (!isSafe(player.tile, player.map)) this.use(player, 'homeSeal')
-      if (player.returnAt !== undefined) auto.action = 'return'
+      if (player.travel) auto.action = 'return'
       else {
         this.stopAuto(player)
         this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: '자동사냥을 멈췄습니다.' })
@@ -737,6 +762,20 @@ export class World {
       }
       return closest
     }
+    const warning = target.boss?.cast?.warning
+    if (player.job === 'weaver' && warning && (warning.pattern === 'slam' || warning.pattern === 'volley')) {
+      const gapFromWarning = (p: Point) => Math.hypot(p.x - warning.at.x, p.y - warning.at.y)
+      const current = gapFromWarning(player.tile)
+      if (current <= warning.radius) {
+        const next = neighbors(player.tile, retreat).filter(p => gapFromWarning(p) > current)
+          .sort((a, b) => gapFromWarning(b) - gapFromWarning(a) || safety(b) - safety(a))[0]
+        if (next) {
+          stepTo(player, next, this.now, movementMs(player, this.now))
+          if (player.intent?.type === 'attack') player.intent.target = undefined
+          return
+        }
+      }
+    }
     if (ready && settings.blink && player.skills.includes('hemStep') && gap <= 2 && (player.cooldowns.hemStep ?? 0) <= this.now) {
       const choices = neighbors(player.tile, retreat).map(offset => ({
         x: player.tile.x + (offset.x - player.tile.x) * 3, y: player.tile.y + (offset.y - player.tile.y) * 3,
@@ -778,6 +817,14 @@ export class World {
     if (monster.hp > 0) return
     monster.respawnAt = this.now + monster.spec.respawnMs
     this.emit(player, { kind: 'death', target: monster.id, at: monster.tile })
+    if (monster.summoner) {
+      area.monsters.delete(monster.id)
+      return
+    }
+    if (monster.boss) {
+      this.announcements.push({ text: `${player.name} 님이 바위 동굴 ${dungeonFloor(player.map)!.depth}층의 ${monster.spec.name} 처치에 성공했습니다.` })
+      resetBoss(monster, area)
+    }
     const progress = gainXp(player.level, player.xp, monster.spec.xp)
     if (player.level !== progress.level) {
       player.level = progress.level
@@ -787,7 +834,7 @@ export class World {
       this.emit(player, { kind: 'level', target: player.id, at: player.tile })
     }
     Object.assign(player, progress)
-    for (const [pileIndex, loot] of rollLoot(monster.kind, this.random, player.map).entries()) {
+    for (const [pileIndex, loot] of rollLoot(monster.kind, this.lootRandom, player.map).entries()) {
       const id = this.id('d')
       area.drops.set(id, { view: { ...monster.tile, ...loot, id, pileIndex }, expiresAt: this.now + DROP_LIFETIME_MS })
     }
@@ -830,8 +877,10 @@ export class World {
       monster.returning = true
     }
     if (monster.returning) {
+      if (monster.boss) monster.boss.cast = undefined
       if (samePoint(monster.tile, monster.home)) {
         monster.returning = false
+        resetBoss(monster, area)
         monster.hp = spec.hp
         monster.roamAt = this.now + this.roamDelay()
       } else {
@@ -846,6 +895,9 @@ export class World {
       .sort((a, b) => distance(monster.tile, a.tile) - distance(monster.tile, b.tile))
     const candidates = monster.target && target ? [target] : nearby
     for (const player of candidates) {
+      if (monster.boss && bossAction(monster, player, map, area, this.now,
+        (victim, power) => this.damagePlayer(monster, victim, power),
+        at => this.spawn(area, map, 'flintMoss', at, monster.id))) return
       if (nextTo(monster.tile, player.tile, withinLeash)) {
         monster.target = player.id
         this.hitPlayer(monster, player)
@@ -877,9 +929,13 @@ export class World {
     if (this.now < monster.attackAt || isSafe(player.tile, player.map)) return
     monster.direction = facing(monster.tile, player.tile)
     const { spec } = monster
-    monster.attackAt = this.now + spec.attackMs
+    monster.attackAt = this.now + spec.attackMs * (monster.boss?.enraged ? .91 : 1)
+    this.damagePlayer(monster, player, spec.attack)
+  }
+
+  private damagePlayer(monster: Monster, player: Player, power: number) {
     const stats = deriveStats(player, this.now)
-    const hit = rollDamage(spec.attack, this.random, stats.evade)
+    const hit = rollDamage(power, this.random, stats.evade)
     const damage = hit ? Math.max(1, hit - stats.defense) : 0
     this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage })
     player.hp -= damage

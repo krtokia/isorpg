@@ -1,3 +1,4 @@
+import { isTrophy } from '../../shared/src/boss-gear.js'
 import { MORPHS, MORPH_IDS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
 import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
@@ -11,7 +12,7 @@ import { STAT_NAMES } from '../../shared/src/stats.js'
 import type { Binding, ConsumableId, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
 import { MERCHANT } from '../../shared/src/map.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
-import { drawActor, drawIcon, drawMorph } from './render/actors.js'
+import { drawActor, drawIcon, drawMorph, itemIcon } from './render/actors.js'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T
@@ -22,7 +23,7 @@ function icon(item: ItemId | SkillId, size = 32) {
   picture.width = size
   picture.height = size
   picture.setAttribute('aria-hidden', 'true')
-  drawIcon(picture, isSkill(item) ? item : ITEMS[item].icon)
+  drawIcon(picture, isSkill(item) ? item : itemIcon(item))
   return picture
 }
 
@@ -50,6 +51,7 @@ function description(item: ConsumableId): string {
     case 'morph': return '모습을 골라 30분간 변신'
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
+    case 'waystone': return `바위 동굴 ${spec.name.split(' ')[0]} 입구 · 시전 0.8초`
     case 'return': return '변방 마을로 귀환'
     case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '방어구 5종 강화'
     case 'speed': {
@@ -62,7 +64,7 @@ function description(item: ConsumableId): string {
 
 function itemRow(item: ItemId | SkillId, title: string, detail: string, ...actions: HTMLButtonElement[]) {
   const row = document.createElement('li')
-  row.className = 'item'
+  row.className = isTrophy(item) ? 'item trophy' : 'item'
   const text = document.createElement('div')
   const name = document.createElement('strong')
   name.textContent = title
@@ -233,7 +235,7 @@ export class ItemsUi {
       const cooldown = item ? self.cooldowns[item] ?? 0 : 0
       if (item !== view.item) {
         view.item = item
-        if (item) drawIcon(view.picture, isSkill(item) ? item : ITEMS[item].icon)
+        if (item) drawIcon(view.picture, isSkill(item) ? item : itemIcon(item))
         else view.picture.getContext('2d')!.clearRect(0, 0, view.picture.width, view.picture.height)
         const label = item ? `${QUICKBAR_KEYS[slot]}번 · ${bindingName(item)}` : `${QUICKBAR_KEYS[slot]}번 · 빈 칸`
         view.control.title = label
@@ -433,6 +435,7 @@ export class ItemsUi {
       text.append(label)
       if (gear) {
         const item = document.createElement('strong')
+        if (isTrophy(gear.item)) item.className = 'trophy-name'
         item.textContent = slot === 'weapon' && naturalWeapon !== null ? '보관 중' : gearName(gear)
         text.append(item)
         control.title = gearName(gear)

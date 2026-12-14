@@ -1,3 +1,4 @@
+import { FLOORS } from '../shared/src/floors.js'
 import { GroundWalk } from '../client/src/ground-walk.js'
 import { emptyEquipment } from '../shared/src/gear.js'
 import { createHash } from 'node:crypto'
@@ -12,7 +13,7 @@ import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { DEFAULT_AUTO } from '../shared/src/auto.js'
 import { ITEMS, monsterStats } from '../shared/src/content.js'
 import { maxHp } from '../shared/src/stats.js'
-import { distance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
+import { distance, floorEntrance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 
@@ -621,6 +622,60 @@ describe('실제 WebSocket 서버', () => {
     expect(returned.players.some(player => player.id === witness.id)).toBe(true)
     expect(returned.self.inventory.homeSeal).toBeUndefined()
   }, 35_000)
+
+  it('이동석 구매부터 계단·4층 이동·보스 전리품·전체 알림·재접속까지 이어진다', async () => {
+    await server.close()
+    let lootSeed = 270
+    server = await startServer({ port: 0, dataDir, random: () => .5,
+      lootRandom: () => ((lootSeed = (Math.imul(lootSeed, 1664525) + 1013904223) >>> 0) / 2**32) })
+    const name = '돌길여행자'
+    const data = freshProgress()
+    await seed(name, { ...data, level: 59, gold: 8, tile: { x: MERCHANT.x-1, y: MERCHANT.y },
+      hp: maxHp(59), buffs: { wind: 120000, gleam: 120000 },
+      gear: [{ id: 1, item: 'duskBrand', level: 8000 }, { id: 2, item: 'ashMail', level: 500 }],
+      nextGearId: 3, equipped: { ...data.equipped, weapon: 1, armor: 2 } })
+    const bot = await new Bot(server.port).join(name)
+    const witness = await new Bot(server.port).join('마을목격자')
+    bot.send({ type: 'shopOpen' })
+    await bot.until(s => s.self.shop, '상점 열림')
+    bot.send({ type: 'buy', item: 'waystone1' })
+    await bot.until(s => s.self.gold === 0 && s.self.inventory.waystone1 === 1, '8금화 결제')
+    bot.send({ type: 'use', item: 'waystone1' })
+    const first = await bot.until(s => s.map === 'hollow', '1층 이동석')
+    expect(bot.player(first)).toMatchObject(floorEntrance(FLOORS[0]))
+    expect(first.self.inventory.waystone1).toBeUndefined()
+    for (const f of FLOORS.slice(0,2)) {
+      const down = MAPS[f.map].exits[1]
+      bot.send({ type: 'move', ...down.at })
+      await bot.until(s => s.map === down.to, down.name, 20000)
+    }
+    const moss = bot.state!.monsters.find(m => m.kind === 'flintMoss')!
+    bot.send({ type: 'attack', id: moss.id })
+    const third = await bot.until(s => s.drops.some(d => d.kind === 'item' && d.item === 'waystone4'), '시드 270 이동석 드랍')
+    const stone = third.drops.find(d => d.kind === 'item' && d.item === 'waystone4')!
+    bot.send({ type: 'pickup', id: stone.id })
+    await bot.until(s => s.self.inventory.waystone4 === 1, '4층 이동석 줍기')
+    bot.send({ type: 'quickBind', slot: 2, item: 'waystone4' })
+    bot.send({ type: 'quickUse', slot: 2 })
+    const fourth = await bot.until(s => s.map === 'grotto4', '4층 퀵바 이동')
+    expect(bot.player(fourth)).toMatchObject(floorEntrance(FLOORS[3]))
+    bot.send({ type: 'attack', id: fourth.monsters.find(m => m.kind === 'ribWarden')!.id })
+    const end = await bot.until(s => s.drops.some(d => d.kind === 'item' && d.item === 'ribWand'), '시드 270 전용 지팡이', 22000)
+    const trophy = end.drops.find(d => d.kind === 'item' && d.item === 'ribWand')!
+    bot.send({ type: 'pickup', id: trophy.id })
+    const saved = await bot.until(s => s.self.inventory.ribWand === 1, '전리품 획득')
+    const announcement = (s: State) => s.announcements.filter(t => t.includes(name) && t.includes('갈비뼈 파수꾼'))
+    expect(bot.snapshots.flatMap(announcement)).toHaveLength(1)
+    expect(witness.snapshots.flatMap(announcement)).toHaveLength(1)
+    expect(witness.snapshots.filter(s => s.tick >= first.tick).every(s =>
+      s.players.every(p => p.id !== bot.id) && s.drops.length === 0 && s.events.every(e => e.target !== bot.id))).toBe(true)
+    await bot.close()
+    const rejoined = await new Bot(server.port).join(name)
+    expect(rejoined.state!.map).toBe('grotto4')
+    expect(rejoined.state!.self.gear).toEqual(saved.self.gear)
+    expect(rejoined.state!.self.quickbar[2]).toBe('waystone4')
+    expect(rejoined.state!.self.inventory.waystone4).toBeUndefined()
+  }, 90000)
 
   it.each(['keeper', 'weaver'] as const)('%s 신규 봇이 사냥으로 성장해 배분·재접속·구매·무료 재분배한다', async job => {
     const name = job === 'keeper' ? '기사수련생' : '마법수련생'

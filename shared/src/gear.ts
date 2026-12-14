@@ -1,3 +1,4 @@
+import { BOSS_GEAR } from './boss-gear.js'
 import type { Stat } from './stats.js'
 
 export const GEAR_TYPES = {
@@ -33,7 +34,7 @@ export const ENHANCEMENT = {
 
 type BonusKey = Stat | 'maxHp' | 'maxMp' | 'hpRegen' | 'mpRegen'
 type GearBonuses = Partial<Record<BonusKey, number>>
-interface GearSpec extends GearBonuses {
+export interface GearSpec extends GearBonuses {
   kind: 'gear'
   slot: keyof typeof GEAR_TYPES
   name: string
@@ -44,6 +45,7 @@ interface GearSpec extends GearBonuses {
 }
 
 export const GEAR_ITEMS = {
+  ...BOSS_GEAR,
   woodStaff: { kind: 'gear', slot: 'weapon', name: '나무 지팡이', icon: 'staff', power: 1, magic: 2, buy: 24, sell: 8 },
   mageStaff: { kind: 'gear', slot: 'weapon', name: '마법 지팡이', icon: 'staff', power: 4, magic: 5, buy: null, sell: 34 },
   crystalStaff: { kind: 'gear', slot: 'weapon', name: '수정 지팡이', icon: 'staff', power: 8, magic: 9, buy: null, sell: 84 },

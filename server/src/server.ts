@@ -28,6 +28,7 @@ interface ServerOptions {
   dataDir: string
   development?: boolean
   onTick?: (metrics: TickMetrics) => void
+  lootRandom?: () => number
   random?: () => number
 }
 
@@ -37,7 +38,7 @@ export async function startServer(options: ServerOptions) {
   const accounts = new Accounts(options.dataDir)
   accounts.prune()
   const loginLimit = new LoginLimit()
-  const world = new World(options.random)
+  const world = new World(options.random, options.lootRandom)
   const http = createServer()
   const clientDir = resolve('client')
   const clientDist = resolve(clientDir, 'dist')

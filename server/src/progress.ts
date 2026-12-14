@@ -7,7 +7,7 @@ import { CHARACTER_LIMIT, cleanName } from '../../shared/src/protocol.js'
 import type { CharacterSummary } from '../../shared/src/protocol.js'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { acceptsGear, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
+import { acceptsGear, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, LEVEL_CAP, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
 import type { Stats } from '../../shared/src/stats.js'
 import { deriveStats, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '../../shared/src/stats.js'
 import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
@@ -205,7 +205,8 @@ export class ProgressStore {
     const data: Omit<Partial<Progress>, 'equipped'> & SavedBag & { owner?: string; name?: string } = JSON.parse(readFileSync(this.file(name), 'utf8'))
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid progress file')
     if (owner !== undefined && (data.owner !== owner || data.name !== name)) throw new AccountError('캐릭터 소유 정보를 확인할 수 없습니다.')
-    const level = count(data.level) || 1
+    const savedLevel = count(data.level) || 1
+    const level = Math.min(savedLevel, LEVEL_CAP)
     const job = isJob(data.job) ? data.job : 'keeper'
     const skills = Array.isArray(data.skills) ? [...new Set(data.skills.filter(id => isSkill(id)
       && SKILLS[id].job === job && SKILLS[id].level <= level))] : []
@@ -230,12 +231,13 @@ export class ProgressStore {
       if (ms) buffs[buff] = ms
     }
     const savedMap = isMapId(data.map) ? data.map : FIELD_MAP
-    const tile = data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y)
+    const tile = (data.map === undefined || isMapId(data.map)) && data.tile && Number.isInteger(data.tile.x) && Number.isInteger(data.tile.y)
       && isWalkable(data.tile, savedMap) ? data.tile : undefined
     const legacy = data.allocated === undefined
     const allocated = noAllocation()
     if (!legacy) {
       for (const key of STAT_KEYS) allocated[key] = count(data.allocated?.[key])
+      if (savedLevel > LEVEL_CAP && pointsLeft(level, allocated) < 0) Object.assign(allocated, noAllocation())
       if (pointsLeft(level, allocated) < 0) throw new Error('Invalid stat allocation')
     }
     const eligible = (id: unknown) => isMorph(id) && MORPHS[id].level <= level ? id : null
@@ -248,7 +250,7 @@ export class ProgressStore {
       allocated, freeReset: legacy || data.freeReset === true, statNoticePending: legacy || data.statNoticePending === true,
       level, job, skills, wards, skillCooldowns,
       mp: Math.min(data.mp === undefined ? limits.maxMp : count(data.mp), limits.maxMp),
-      xp: Math.min(count(data.xp), xpNeeded(level) - 1),
+      xp: level === LEVEL_CAP ? 0 : Math.min(count(data.xp), xpNeeded(level) - 1),
       gold: count(data.gold),
       ...bag,
       quickbar,

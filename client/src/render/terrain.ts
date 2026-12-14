@@ -1,3 +1,4 @@
+import { dungeonFloor } from '../../../shared/src/floors.js'
 import { FIELD_MAP, getTile, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { Feature, MapId, Point } from '../../../shared/src/map.js'
 import { HALF_H, HALF_W, project } from './geometry.js'
@@ -96,6 +97,8 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
     if (getTile({ x: x - 1, y }, map)?.ground !== 'water') line(pen, '#64887b', [[-32, 0], [0, -15.5]], 2)
     if (getTile({ x, y: y - 1 }, map)?.ground !== 'water') line(pen, '#64887b', [[0, -15.5], [32, 0]], 2)
   } else if (tile.ground === 'crypt') {
+    const floor = dungeonFloor(map)
+    if (floor && floor.depth > 2) diamond(pen, floor.color + '11', 0, 0, HALF_W, HALF_H)
     line(pen, '#1c2629af', [[-32, 0], [0, 16], [32, 0]], 1.35)
     line(pen, '#78848744', [[-29, 0], [0, -14.5], [29, 0]])
     if (tone > .45) line(pen, '#20282b90', [[-15, -7.5], [-4, -2], [-4, 2], [12, 10]])
@@ -255,7 +258,7 @@ function shrine(pen: Pen, wild: boolean) {
 }
 
 function dungeonWall(pen: Pen, map: MapId, variant: number) {
-  const crypt = map === 'vault'
+  const crypt = map !== 'hollow'
   if (crypt) {
     prism(pen, 0, 0, 30, 15, 24, ['#515c5d', '#3a4547', '#2e383c'])
     prism(pen, 0, -24, 31, 15, 5, ['#687373', '#536264', '#414d51'])

@@ -1,3 +1,4 @@
+import type { Floor } from './floors.js'
 import type { MorphId } from './morph.js'
 import type { DerivedStats, Stat } from './stats.js'
 import type { Job, SkillId } from './skills.js'
@@ -79,12 +80,17 @@ export interface PlayerView extends Point {
   casting: boolean
   weapon: 'blade' | 'greatblade' | 'staff' | null
   helm: 'helm' | 'hood' | null
+  trophySlots?: { weapon: boolean; helm: boolean; armor: boolean }
   armored: boolean
   glow: number
 }
 
+export interface BossWarning { pattern: Floor['pattern']; at: Point; radius: number }
+
 export interface MonsterView extends Point {
   id: string
+  warning?: BossWarning
+  enraged?: boolean
   stunned: boolean
   slowed: boolean
   kind: MonsterKind
@@ -121,6 +127,7 @@ export interface SelfView extends DerivedStats {
 
 export type GameEvent =
   | { kind: 'skill'; skill: SkillId | 'bolt' | 'arrow'; caster: string; target: string; from: Point; at: Point }
+  | { kind: 'bossCast'; pattern: Floor['pattern']; target: string; from: Point; at: Point }
   | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number }
   | { kind: 'death'; target: string; at: Point }
   | { kind: 'respawn'; target: string; at: Point }

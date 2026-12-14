@@ -34,7 +34,7 @@ export function castError(player: Player, aim: Aim, area: Area, now: number) {
   if (!player.skills.includes(aim.skill) || spec.job !== player.job || spec.level > player.level) return '익히지 않은 스킬입니다.'
   if (player.morph && !MORPHS[player.morph].skills) return '이 모습에서는 스킬을 쓸 수 없습니다.'
   if (spec.effect.kind === 'haste' && !player.inventory.manaStone) return '가속에 필요한 마력석이 없습니다.'
-  if (player.returnAt !== undefined || player.step) return '멈춘 뒤 사용할 수 있습니다.'
+  if (player.travel || player.step) return '멈춘 뒤 사용할 수 있습니다.'
   if ((player.cooldowns[aim.skill] ?? 0) > now) return '스킬을 다시 준비하고 있습니다.'
   if (player.mp < spec.mp) return 'MP가 부족합니다.'
   if (spec.target === 'mob') {

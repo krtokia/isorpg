@@ -1,3 +1,4 @@
+import { isTrophy } from '../shared/src/boss-gear.js'
 import { describe, expect, it } from 'vitest'
 import { AUTO_LIMITS, DEFAULT_AUTO } from '../shared/src/auto.js'
 import { BAG_SLOTS, MAP_COMBAT, MONSTERS, monsterStats, rollLoot } from '../shared/src/content.js'
@@ -43,7 +44,8 @@ describe('3판 드랍과 가방', () => {
             expect(entry.amount).toBe(coins)
             goldCount++
           } else {
-            itemCount++
+            // Track the original loot pool independently of floor stones and boss trophies.
+            if (!entry.item.startsWith('waystone') && !isTrophy(entry.item)) itemCount++
             if (entry.item === 'moonGleam' || entry.item === 'bladeScript' || entry.item === 'coatScript') rare++
           }
         }
@@ -213,9 +215,11 @@ describe('맵과 몹 배율', () => {
 
   it('2층 보스 처치에 배율 경험치와 확정 금화를 주고 긴 리스폰을 적용한다', () => {
     const world = new World(() => .18) // 흑철 대검 몫(19.5%)
-    const level = 200
+    const level = 50
     const player = world.addPlayer('보스토벌객', { ...freshProgress(), map: 'vault',
-      tile: { x: 34, y: 33 }, level, hp: maxHp(level) })
+      tile: { x: 34, y: 33 }, level, hp: maxHp(level),
+      gear: [{ id: 1, item: 'basaltBrand', level: 75 }, { id: 2, item: 'basaltMantle', level: 120 }],
+      equipped: { ...freshProgress().equipped, weapon: 1, armor: 2 } })
     world.tick(100)
     const boss = world.state(player)!.monsters.find(monster => monster.kind === 'vaultKnight')!
     world.input(player, { type: 'attack', id: boss.id })
