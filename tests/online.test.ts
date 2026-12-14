@@ -249,10 +249,12 @@ describe('실제 WebSocket 서버', () => {
     const cast = () => mage.send({ type: 'quickUse', slot: 9, id: mob.id })
     cast()
     await mage.until(s => !!s.self.cooldowns.spindle, '첫 발 명중')
-    await mage.until(s => !s.self.cooldowns.spindle, '재사용 준비')
-    cast()
-    const won = await mage.until(s => s.events.some(e => e.kind === 'death' && e.target === mob.id), '스킬로 처치')
-    expect(won.events).toContainEqual(expect.objectContaining({ kind: 'skill', skill: 'spindle', caster: mage.id, target: mob.id }))
+    // 기본 지급 지팡이 덕에 첫 발로 쓰러질 수도 있으니 처치는 지금까지 받은 모든 스냅샷에서 찾는다.
+    const killed = () => mage.snapshots.some(s => s.events.some(e => e.kind === 'death' && e.target === mob.id))
+    await mage.until(s => killed() || !s.self.cooldowns.spindle, '재사용 준비')
+    if (!killed()) cast()
+    const won = await mage.until(() => killed(), '스킬로 처치')
+    expect(mage.snapshots.flatMap(s => s.events)).toContainEqual(expect.objectContaining({ kind: 'skill', skill: 'spindle', caster: mage.id, target: mob.id }))
     expect(won.self.xp).toBeGreaterThan(0)
     const seen = observer.snapshots.flatMap(s => s.events)
     expect(seen).toContainEqual(expect.objectContaining({ kind: 'skill', skill: 'spindle', caster: mage.id }))
@@ -563,6 +565,7 @@ describe('실제 WebSocket 서버', () => {
     const stat = job === 'keeper' ? 'strength' : 'magic'
     const bot = await new Bot(server.port).join(name, job)
     const base = bot.state!.self.stats[stat]
+    const staffs = bot.state!.self.inventory.woodStaff ?? 0
     bot.send({ type: 'move', x: 40, y: 32 })
     await bot.until(s => bot.player(s).x === 40 && bot.player(s).y === 32, '숲 도착')
     bot.send({ type: 'autoSettings', settings: { ...DEFAULT_AUTO, pickup: 'gold', healHp: 80, radius: 6 } })
@@ -575,7 +578,7 @@ describe('실제 WebSocket 서버', () => {
     bot.send({ type: 'allocate', stat })
     bot.send({ type: 'buy', item: 'fineTonic' })
     bot.send({ type: 'buy', item: 'woodStaff' })
-    const spent = await bot.until(s => s.self.stats[stat] === base + 1 && s.self.inventory.woodStaff === 1, '배분과 구매')
+    const spent = await bot.until(s => s.self.stats[stat] === base + 1 && s.self.inventory.woodStaff === staffs + 1, '배분과 구매')
     expect(spent.self.inventory.fineTonic).toBe(1)
     await bot.close()
     const back = await new Bot(server.port).join(name)

@@ -55,6 +55,21 @@ export function freshProgress(job: Job = 'keeper'): Progress {
   }
 }
 
+// 새 캐릭터 기본 장비: 직업별로 상점에서 파는 가장 낮은 무기·방어구를 입힌 채 시작한다.
+export const STARTER_GEAR = {
+  keeper: { weapon: 'bronzeSplinter', armor: 'pineVest' },
+  weaver: { weapon: 'woodStaff', armor: 'robe' },
+} as const satisfies Record<Job, Record<'weapon' | 'armor', keyof typeof ITEMS>>
+
+export function starterProgress(job: Job): Progress {
+  const progress = freshProgress(job)
+  const kit = STARTER_GEAR[job]
+  progress.gear = [{ id: 1, item: kit.weapon, level: 0 }, { id: 2, item: kit.armor, level: 0 }]
+  progress.equipped = { weapon: 1, armor: 2 }
+  progress.nextGearId = 3
+  return progress
+}
+
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
 }
@@ -166,7 +181,7 @@ export class ProgressStore {
     if (!name) throw new AccountError('이름은 한글·영문·숫자 2~12자로 입력하세요.')
     if (existsSync(this.file(name))) throw new AccountError('이미 사용 중인 캐릭터 이름입니다.')
     const character = { name, owner, slot: this.freeSlot(owner, slot) }
-    this.write(character, freshProgress(job))
+    this.write(character, starterProgress(job))
     this.index(character)
   }
 

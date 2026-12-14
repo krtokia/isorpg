@@ -111,3 +111,16 @@ it('계정 관리 명령이 캐릭터 수·마지막 접속을 표시하고 비�
   expect(accounts.use(token)).toBeUndefined()
   expect((await accounts.login('관리시험', '1234')).owner).toBe('관리시험')
 })
+
+it("새 캐릭터는 직업별 가장 낮은 무기·방어구를 입고 시작한다", () => {
+  const store = new ProgressStore(dir)
+  store.create("주인", "새기사", "keeper")
+  store.create("주인", "새법사", "weaver")
+  const worn = (name: string) => {
+    const p = store.read(name, "주인")
+    return [p.equipped.weapon, p.equipped.armor].map(id => p.gear.find(g => g.id === id)?.item)
+  }
+  expect(worn("새기사")).toEqual(["bronzeSplinter", "pineVest"])
+  expect(worn("새법사")).toEqual(["woodStaff", "robe"])
+  expect(store.read("새기사", "주인").nextGearId).toBe(3)
+})
