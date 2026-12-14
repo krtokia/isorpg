@@ -64,10 +64,22 @@ it('BOM·CRLF·쉼표·따옴표·셀 안의 줄바꿈을 읽고 다음 행의 �
   expect(() => parseCSV('id,name\r\n1,"미완성','표.csv')).toThrow(/표.csv:2.*따옴표/)
 })
 
-it('dev·build·test가 수정한 CSV를 먼저 검사하고 새 TS를 생성한다', () => {
+const doc = 'design/현황.md'
+function prepareProject(command) {
   cpSync('scripts/data',join(root,'scripts/data'),{ recursive: true })
   cpSync('shared/src',join(root,'shared/src'),{ recursive: true, filter: path => !path.endsWith('/generated') })
   const { scripts } = JSON.parse(readFileSync('package.json','utf8'))
+  for (const name of ['dev', 'build', 'test']) scripts[name] = command
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module', scripts }))
+  const options = { cwd: root, encoding: 'utf8' }
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid',
+    '-c', 'commit.gpgsign=false', ...args], options)
+  git('init', '--quiet')
+  return { options, git }
+}
+
+it('dev·build·test가 수정한 CSV를 먼저 검사하고 새 TS를 생성한다', () => {
+  const { options, git } = prepareProject('node --import tsx verify.mjs')
   const generated = 'shared/src/generated/tables.ts'
   // Exercise the real game API after each hook without starting a watcher or nested test suite.
   writeFileSync(join(root,'verify.mjs'), `
@@ -79,14 +91,15 @@ it('dev·build·test가 수정한 CSV를 먼저 검사하고 새 TS를 생성한
     assert.equal(monsterStats('skeletonSoldier', 'field').hp, 31)
     assert.equal(SKILLS.splitCoal.effect.power, 2.1)
   `)
-  for (const name of ['dev','build','test']) scripts[name] = 'node --import tsx verify.mjs'
-  writeFileSync(join(root,'package.json'),JSON.stringify({ private: true, type: 'module', scripts }))
-  const options = { cwd: root, encoding: 'utf8' }
   edit('shop','waystone1,8','waystone1,19')
   edit('items','finePotion,3,,60','finePotion,3,,65')
   edit('monsters',',field,25,4,0,',',field,31,4,0,')
   edit('skills','strike,1.9','strike,2.1')
   for (const name of ['dev','build','test']) {
+    if (name === 'test') {
+      git('add', doc)
+      git('commit', '-qm', '현황')
+    }
     rmSync(join(root,generated),{ force: true })
     execFileSync('npm',['run',name],options)
   }
@@ -94,4 +107,40 @@ it('dev·build·test가 수정한 CSV를 먼저 검사하고 새 TS를 생성한
   const failed = spawnSync('npm',['run','build'],options)
   expect(failed.status).not.toBe(0)
   expect(failed.stderr).toMatch(/shop.csv:2.*범위/)
+}, 30000)
+
+it('현황을 결정적으로 생성하고 빌드 후에도 작업 사본 및 커밋 불일치를 검출한다', () => {
+  const { options, git } = prepareProject('node --version')
+  const statusPath = join(root, doc)
+  edit('shop','waystone1,8','waystone1,19')
+  edit('items','finePotion,3,,60','finePotion,3,,65')
+  edit('bosses','물웅덩이 여왕','"늪의|여왕"')
+  git('add', 'design/data')
+  git('commit', '-qm', 'CSV')
+  execFileSync('npm', ['run', 'build'], options)
+  const expectStale = () => {
+    const run = spawnSync('npm', ['test'], options)
+    expect(run.status).not.toBe(0)
+    expect(run.stderr).toContain('현황.md 를 다시 생성해 커밋하라')
+  }
+  const first = readFileSync(statusPath, 'utf8')
+  expect(first).toContain('| 1층 이동석 (waystone1) | 19 |')
+  expect(first).toContain('| 고급 물약 (fineTonic) | HP 65 회복 |')
+  expect(first).toContain('늪의\\|여왕 (poolCrown)')
+  expect(first).toMatch(/미스릴 단검 .*1~4층 드랍/)
+  expect(first).toMatch(/은도끼 .*5~10층 드랍/)
+  rmSync(statusPath)
+  execFileSync('npm', ['run', 'status'], options)
+  expect(readFileSync(statusPath, 'utf8')).toBe(first)
+  expectStale()
+  git('add', doc)
+  git('commit', '-qm', '현황')
+  execFileSync('npm', ['test'], options)
+  writeFileSync(statusPath, '수동 수정')
+  expectStale()
+  expect(readFileSync(statusPath, 'utf8')).toBe('수동 수정')
+  edit('shop','waystone1,19','waystone1,20')
+  execFileSync('npm', ['run', 'data'], options)
+  expect(readFileSync(statusPath, 'utf8')).toContain('| 1층 이동석 (waystone1) | 20 |')
+  expectStale()
 }, 30000)
