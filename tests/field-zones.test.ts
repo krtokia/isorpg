@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isFieldBossGear, isRareGear } from '../shared/src/boss-gear.js'
 import { applyFrontReduction, isFrontAttack, reflectedDamage } from '../shared/src/combat.js'
-import { ITEMS, MAP_COMBAT, MONSTERS, isFieldBoss, rollLoot } from '../shared/src/content.js'
+import { ITEMS, MAP_COMBAT, MONSTERS, isFieldBoss, monsterStats, rollLoot } from '../shared/src/content.js'
 import { RULES } from '../shared/src/generated/tables.js'
 import { FLOORS } from '../shared/src/floors.js'
 import { emptyEquipment, equipDestination } from '../shared/src/gear.js'
@@ -93,6 +93,106 @@ describe('14판 지상 4구역 · 구역 보스 4 · 재방문 보상', () => {
       world.clearEvents()
     }
     expect(sawNotice).toBe(true)
+  })
+
+  it('지상 해골 병사와 바위 곰의 조정이 동굴 행동 수치에 적용되지 않는다', () => {
+    expect(monsterStats('skeletonSoldier', 'grotto3')).toMatchObject({
+      attackMs: 1100, stepMs: 510, respawnMs: 10000, sight: 4, leash: 7,
+    })
+    expect(monsterStats('stoneBear', 'hollow')).toMatchObject({ attackMs: 950, stepMs: 540, respawnMs: 16000 })
+  })
+
+  it.each([false, true])('이동 중 기절이 풀리면 줍기 경로를 현재 칸에서 다시 계산한다 (자동사냥 %s)', auto => {
+    const world = new World(() => .5)
+    const id = world.addPlayer('경로검사', freshProgress('keeper'))
+    const player = world['players'].get(id)!
+    if (auto) world.input(id, { type: 'autoToggle' })
+    const area = world['area']('field')
+    const drop = { x: SPAWN.x + 3, y: SPAWN.y, id: 'drop', kind: 'gold' as const, amount: 1, pileIndex: 0 }
+    area.drops.set(drop.id, { view: drop, expiresAt: 10000 })
+    if (!auto) world.input(id, { type: 'pickup', id: drop.id })
+    world.tick(100)
+    const next = player.step!.to
+    world['stunPlayer'](player, RULES.knight_bash_stun_ms)
+    world.tick(200)
+    expect(player.step).toBeUndefined()
+    world.tick(100 + RULES.knight_bash_stun_ms)
+    expect(player.step?.to).toEqual(next)
+    expect(!!player.auto).toBe(auto)
+  })
+
+  it('주먹밥 만료와 중독 틱이 겹치면 기본 최대 HP에서 독 피해를 차감한다', () => {
+    const world = new World(() => .5)
+    const p = freshProgress('keeper')
+    const maxHp = deriveStats(p).maxHp
+    p.hp = maxHp + RULES.food_hp_bonus
+    p.buffs = { food_hp: 100, poison: 100 }
+    const id = world.addPlayer('만료검사', p)
+    world.tick(100)
+    const hit = world.state(id)!.events.find(event => event.kind === 'hit' && event.poison)
+    expect(hit?.kind).toBe('hit')
+    expect(world.progress(id)!.hp).toBe(maxHp - (hit?.kind === 'hit' ? hit.damage : 0))
+  })
+
+  it('중독과 같은 틱의 치명타에는 부활의 돌을 한 번만 쓴다', () => {
+    const world = new World(() => .5)
+    const spawn = MAP_COMBAT.field.spawns.find(s => s.kind === 'cinderKnight')!.at
+    const p = freshProgress('keeper')
+    p.tile = { x: spawn.x - 1, y: spawn.y }
+    p.hp = 1
+    p.buffs = { poison: 100 }
+    p.inventory = { revive_stone: 2, fineTonic: 1 }
+    const id = world.addPlayer('독피해검사', p)
+    world.input(id, { type: 'autoToggle' })
+    world.tick(100)
+    const events = world.state(id)!.events
+    expect(events.map(event => event.kind)).toEqual(expect.arrayContaining(['revive', 'death', 'respawn']))
+    expect(events.filter(event => event.kind === 'revive')).toHaveLength(1)
+    expect(world.progress(id)!.inventory.revive_stone).toBe(1)
+  })
+
+  it('강령술사가 리쉬로 복귀하면 기존 부하를 정리하고 귀환한 자리에서 한 쌍만 재생성한다', () => {
+    const world = new World(() => .5)
+    const area = world['area']('field')
+    const boss = [...area.monsters.values()].find(mob => mob.kind === 'necromancer')!
+    const retinue = () => [...area.monsters.values()].filter(mob => mob.summoner === boss.id)
+    const originalIds = retinue().map(mob => mob.id)
+    boss.tile = { x: boss.home.x + 2, y: boss.home.y }
+    const id = world.addPlayer('리쉬검사', { ...freshProgress(), tile: boss.tile })
+    boss.target = id
+    world.removePlayer(id)
+    world.tick(100)
+    expect(boss.returning).toBe(true)
+    expect(retinue()).toHaveLength(0)
+    for (let t = 200; t <= 4000; t += 100) world.tick(t)
+    expect(boss.tile).toEqual(boss.home)
+    expect(retinue().map(mob => mob.kind).sort()).toEqual(['skeletonSoldier', 'skeleton_archer'])
+    expect(originalIds.some(id => area.monsters.has(id))).toBe(false)
+  })
+
+  it('반사 막기로 처치해도 진행 중인 이동 경로와 처치 보상이 유지된다', () => {
+    let blocking = false
+    let rolls = 0
+    const world = new World(() => blocking && ++rolls === 3 ? 0 : .5, () => .99)
+    const p = freshProgress('keeper')
+    p.tile = { x: 43, y: 32 }
+    p.gear.push({ id: p.nextGearId++, item: 'reflect_shield', level: 0 })
+    p.equipped.shield = p.nextGearId - 1
+    const id = world.addPlayer('반사검사', p)
+    const player = world['players'].get(id)!
+    const area = world['area']('field')
+    area.monsters.clear()
+    const monsterId = world['spawn'](area, 'field', 'thornback', { x: 42, y: 32 })
+    const monster = area.monsters.get(monsterId)!
+    monster.hp = 1
+    world.input(id, { type: 'move', x: 46, y: 32 })
+    // Force the block roll while keeping a normal landed attack.
+    blocking = true
+    world.tick(100)
+    expect(world.state(id)!.events).toContainEqual(expect.objectContaining({ kind: 'death', target: monsterId }))
+    expect(world.state(id)!.drops).toContainEqual(expect.objectContaining({ kind: 'gold' }))
+    expect(world.progress(id)!.xp).toBeGreaterThan(0)
+    expect(player.intent?.type).toBe('move')
   })
 
   it('허수아비는 이동하지 않고 인접 시 제자리에서 공격한다', () => {

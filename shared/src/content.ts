@@ -95,6 +95,11 @@ interface MonsterSpec {
   loot: readonly (readonly [ItemId, number, (readonly GearId[])?])[]
   zone?: FieldZoneId
   localDefense?: number
+  localAttackMs?: number
+  localStepMs?: number
+  localRespawnMs?: number
+  localSight?: number
+  localLeash?: number
   range?: number
   attackKind?: AttackType
   projectile?: 'stone' | 'arrow'
@@ -148,10 +153,16 @@ export function monsterStats(kind: MonsterKind, map: MapId) {
   const zone = !floor && spec.zone ? ZONE_BY_ID[spec.zone] : undefined
   const stats = floor ? MAP_COMBAT[map].stats : (zone && !isFieldBoss(kind) ? zone.stats : 1)
   const rewards = floor ? MAP_COMBAT[map].rewards : (zone && !isFieldBoss(kind) ? zone.rewards : 1)
-  const extraDefense = habitat !== spec ? (spec.localDefense ?? spec.defense) : 0
+  const local = habitat !== spec
+  const extraDefense = local ? (spec.localDefense ?? spec.defense) : 0
   return {
     ...spec,
     loot: habitat.loot,
+    attackMs: local ? spec.localAttackMs ?? spec.attackMs : spec.attackMs,
+    stepMs: local ? spec.localStepMs ?? spec.stepMs : spec.stepMs,
+    respawnMs: local ? spec.localRespawnMs ?? spec.respawnMs : spec.respawnMs,
+    sight: local ? spec.localSight ?? spec.sight : spec.sight,
+    leash: local ? spec.localLeash ?? spec.leash : spec.leash,
     hp: Math.round(habitat.hp * stats),
     attack: Math.round(habitat.attack * stats),
     defense: Math.round((habitat.defense + extraDefense) * stats),

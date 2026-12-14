@@ -97,6 +97,8 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | monsters | `attackMs`, `sight`, `leash` | 평타 간격(ms), 인식 거리·출현점 기준 추격 한도(칸) | 양의 정수, 두 거리는 정수≥0 |
 | monsters | `xp`, `goldChance`, `slowMs` | 기본 EXP, 금화 드랍 확률, 거미 둔화 지속(ms) | 정수≥0, 확률, 정수≥0. slowMs는 빈 칸이면 효과 없음 |
 | monsters | `localTier`, `localDefense` | 동굴에서 현지 소형·대형 몹의 HP·공격·보상·드랍 적용 여부와 현지 방어 가산값 | true/false, 정수≥0. 비우면 기존 `defense` 가산 |
+| monsters | `localAttackMs`, `localStepMs`, `localRespawnMs` | 현지형 동굴 몹의 평타 간격·칸당 이동 시간·재출현 시간 | 양의 정수(ms). 비우면 기본 열 사용 |
+| monsters | `localSight`, `localLeash` | 현지형 동굴 몹의 인식 거리와 추격 한도 | 0 이상의 정수(칸). 비우면 기본 열 사용 |
 | monsters | `zone`, `range`, `attackKind`, `projectile` | 지상 소속 구역, 공격 사거리(칸), 공격 판정, 원거리 투사체 키 | zones 참조, 양의 정수, melee/ranged/magic, stone/arrow/darkBolt (선택) |
 | monsters | `immobile`, `packRadius`, `frontReduction` | 이동 불가(고정형), 무리 동시 어그로 반경(칸), 정면 3방향 피격 경감 비율 | true/false, 정수≥0, 확률 (선택) |
 | monsters · bosses | `lootGroup` | 사용할 기본 드랍 목록의 주인 | drops.monster 참조. 같은 목록을 여러 몹이 공유 가능 |

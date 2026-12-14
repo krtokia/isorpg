@@ -15,7 +15,7 @@ import type { Aim } from './magic.js'
 import { isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   acceptsGear, gearSpec, isTwoHanded, isBoss, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
-  isDungeonBoss, isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
+  isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   BUFFS, SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import type { AutoAction } from '../../shared/src/auto.js'
@@ -169,7 +169,8 @@ export class World {
     player.step = undefined
     player.cast = undefined
     this.cancelReturn(player)
-    if (!player.auto && player.intent?.type === 'move') player.intent = undefined
+    if (player.intent?.type === 'move') player.intent = undefined
+    else if (player.intent) player.intent.target = undefined
   }
 
   private area(map: MapId): Area {
@@ -572,8 +573,14 @@ export class World {
     for (const player of this.players.values()) arrive(player, now)
     for (const player of this.players.values()) this.updatePlayer(player)
     for (const [map, area] of this.areas) {
-      if (!area.players.size) continue
-      for (const monster of area.monsters.values()) this.updateMonster(monster, map, area)
+      if (!area.players.size && map !== FIELD_MAP) continue
+      for (const monster of area.monsters.values()) {
+        if (!area.players.size) {
+          if (monster.kind !== 'necromancer' || (!monster.target && !monster.returning)) continue
+          arrive(monster, now)
+        }
+        this.updateMonster(monster, map, area)
+      }
     }
     for (const area of this.areas.values()) {
       if (!area.players.size) continue
@@ -649,6 +656,7 @@ export class World {
   }
 
   private updatePlayer(player: Player) {
+    this.clampHealth(player)
     while (player.poisonTickAt !== undefined && player.poisonTickAt <= this.now) {
       const damage = poisonDamage(deriveStats(player, this.now).maxHp)
       player.poisonTickAt += COMBAT.poisonInterval
@@ -660,7 +668,6 @@ export class World {
       this.loseHp(player, damage)
     }
     if (player.morph && player.morphUntil <= this.now) this.clearMorph(player)
-    this.clampHealth(player)
     if (this.now >= player.regenAt) {
       const idle = !player.intent && !player.step && !player.cast && !player.auto && this.now >= player.attackAt
       const stats = deriveStats(player, this.now)
@@ -928,7 +935,8 @@ export class World {
     if (!damage) return
     monster.hp = Math.max(0, monster.hp - damage)
     if (monster.hp > 0) {
-      if (!monster.target && !monster.spec.immobile && isMonsterWalkable(player.tile, player.map)
+      if (player.map === FIELD_MAP && !monster.target && !monster.spec.immobile
+        && !(monster.kind === 'necromancer' && monster.returning) && isMonsterWalkable(player.tile, player.map)
         && distance(player.tile, monster.home) <= monster.spec.leash) {
         monster.target = player.id
         monster.returning = false
@@ -939,7 +947,7 @@ export class World {
     this.killMonster(player, monster, area)
   }
 
-  private killMonster(player: Player, monster: Monster, area: Area) {
+  private killMonster(player: Player, monster: Monster, area: Area, reflected = false) {
     monster.respawnAt = this.now + monster.spec.respawnMs
     this.emit(player, { kind: 'death', target: monster.id, at: monster.tile })
     if (monster.summoner) {
@@ -965,7 +973,7 @@ export class World {
       const id = this.id('d')
       area.drops.set(id, { view: { ...monster.tile, ...loot, id, pileIndex }, expiresAt: this.now + DROP_LIFETIME_MS })
     }
-    player.intent = undefined
+    if (!reflected || (player.intent?.type === 'attack' && player.intent.id === monster.id)) player.intent = undefined
   }
 
   private alertPack(monster: Monster, player: Player, map: MapId, area: Area) {
@@ -1042,6 +1050,7 @@ export class World {
     if (monster.target && (!target || !withinLeash(target.tile) || distance(monster.tile, target.tile) > spec.sight + 2)) {
       monster.target = undefined
       monster.returning = true
+      if (monster.kind === 'necromancer') resetBoss(monster, area)
     }
     if (monster.returning) {
       if (monster.boss) monster.boss.cast = undefined
@@ -1137,7 +1146,7 @@ export class World {
         const area = this.area(player.map)
         this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage: reflected, reflect: true })
         monster.hp = Math.max(0, monster.hp - reflected)
-        if (monster.hp <= 0) this.killMonster(player, monster, area)
+        if (monster.hp <= 0) this.killMonster(player, monster, area, true)
       }
     }
     if (damage && type === 'melee' && monster.spec.slowMs) player.slowedUntil = this.now + monster.spec.slowMs
