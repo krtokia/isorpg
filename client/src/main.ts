@@ -1,13 +1,12 @@
 import { StatsUi } from './stats-ui.js'
-import { isJob, JOBS, SKILLS } from '../../shared/src/skills.js'
+import { JOBS, SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
-import { drawActor } from './render/actors.js'
+import { EntryUi } from './entry-ui.js'
 import Phaser from 'phaser'
 import { isBoss, MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
-import { BOSS_NAME, FIELD_MAP, MAPS, TOWN_NAME, WILD_NAME } from '../../shared/src/map.js'
+import { areaName, FIELD_MAP, TOWN_NAME } from '../../shared/src/map.js'
 import type { MapId } from '../../shared/src/map.js'
-import { cleanName } from '../../shared/src/protocol.js'
-import type { ClientMessage, ServerMessage } from '../../shared/src/protocol.js'
+import type { ClientMessage, LobbyMessage, ServerMessage } from '../../shared/src/protocol.js'
 import { AutoUi } from './auto-ui.js'
 import { ItemsUi } from './items-ui.js'
 import { Renderer } from './render/renderer.js'
@@ -19,8 +18,6 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
 
 const entry = element('entry')
 const gameInterface = element('interface')
-const nameInput = element<HTMLInputElement>('name-input')
-const joinButton = element<HTMLButtonElement>('join-button')
 const chatInput = element<HTMLInputElement>('chat-input')
 const chatLines = element('chat-lines')
 let socket: WebSocket | undefined
@@ -114,10 +111,8 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   renderer.receive(state)
   auto.update(self.auto, self.skills, self.lastMorph)
   const area = element('area-name')
-  const areaName = map !== FIELD_MAP ? MAPS[map].name
-    : self.safe ? TOWN_NAME : player.x >= 50 && player.y < 31 ? BOSS_NAME : WILD_NAME
-  area.textContent = areaName
-  element('map-name').textContent = areaName
+  area.textContent = areaName(map, player, self.safe)
+  element('map-name').textContent = area.textContent
   area.closest('.place')?.toggleAttribute('data-wild', !self.safe)
   element('area-type').textContent = self.safe ? '안전지대' : '사냥터'
   element('coordinates').textContent = `${Math.round(player.x)} · ${Math.round(player.y)}`
@@ -151,48 +146,48 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   }
 }
 
-const jobChoice = element('job-choice')
-const joinForm = element<HTMLFormElement>('join-form')
-for (const button of jobChoice.querySelectorAll<HTMLButtonElement>('[data-job]')) {
-  const job = button.dataset.job
-  if (!isJob(job)) continue
-  const portrait = drawActor('self', 0, { job, weapon: job === 'weaver' ? 'staff' : 'blade', armored: job === 'keeper', glow: 0 })
-  button.querySelector('canvas')!.getContext('2d')!.drawImage(portrait, 10, 19, 64, 64, 0, 0, 64, 64)
-  button.onclick = () => send({ type: 'join', name: nameInput.value, job })
-}
-element('back-name').onclick = () => socket?.close(1000)
+const storageKey = 'isorpg.session'
+let currentToken = localStorage.getItem(storageKey)
+const lobby = new EntryUi(connect)
 
-joinForm.addEventListener('submit', event => {
-  event.preventDefault()
-  const name = cleanName(nameInput.value)
-  const error = element('entry-error')
-  if (!name) {
-    error.textContent = '이름은 한글·영문·숫자 2~12자로 입력하세요.'
-    return
-  }
-  if (socket?.readyState === WebSocket.CONNECTING || socket?.readyState === WebSocket.OPEN) return
-  joinButton.disabled = true
-  error.textContent = '접속하는 중입니다.'
+function leaveWorld() {
+  if (ownId) renderer.identify()
+  ownId = targetId = undefined
+  cancelAim()
+  stats.dialog.close()
+  items.reset()
+  auto.reset()
+  chatInput.value = ''
+  element('target').hidden = true
+  gameInterface.hidden = true
+  entry.hidden = false
+}
+
+function connect(first: LobbyMessage) {
+  if (socket?.readyState === WebSocket.OPEN) { send(first); return }
   const connection = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`)
   socket = connection
-  connection.addEventListener('open', () => send({ type: 'join', name, chooseJob: true }))
-  connection.addEventListener('message', event => {
+  connection.onopen = () => send(first)
+  connection.onmessage = event => {
     const message = JSON.parse(event.data) as ServerMessage
     switch (message.type) {
-      case 'chooseJob':
-        element('entry-caption').textContent = name + ' 님이 걸어갈 길을 고르세요.'
-        joinForm.hidden = true
-        jobChoice.hidden = false
-        error.textContent = ''
-        jobChoice.querySelector('button')?.focus()
+      case 'roster':
+        if (message.token) {
+          currentToken = message.token
+          localStorage.setItem(storageKey, currentToken)
+        }
+        leaveWorld()
+        lobby.roster(message)
+        break
+      case 'signedOut':
+        if (localStorage.getItem(storageKey) === currentToken) localStorage.removeItem(storageKey)
+        currentToken = null
+        leaveWorld()
+        lobby.auth(false, message.text)
         break
       case 'welcome':
-        cancelAim()
+        lobby.ready()
         ownId = message.id
-        targetId = undefined
-        stats.dialog.close()
-        items.reset()
-        auto.reset()
         renderer.identify(ownId)
         chatLines.replaceChildren()
         line('변방 채널에 입장했습니다.')
@@ -216,30 +211,24 @@ joinForm.addEventListener('submit', event => {
         items.chooseEnhancement(message.scroll)
         break
       case 'error':
-        error.textContent = message.text
-        connection.close(1000, 'join failed')
+        lobby.error(message.text)
+        if (ownId) { stats.dialog.close(); line(message.text) }
         break
     }
-  })
-  connection.addEventListener('close', event => {
+  }
+  connection.onclose = event => {
+    if (connection !== socket) return
     socket = undefined
-    ownId = undefined
-    stats.dialog.close()
-    renderer.identify()
-    items.reset()
-    auto.reset()
-    element('target').hidden = true
-    gameInterface.hidden = true
-    entry.hidden = false
-    joinButton.disabled = false
-    element('entry-caption').textContent = '변방 마을에서 여정을 시작하세요.'
-    jobChoice.hidden = true
-    joinForm.hidden = false
-    cancelAim()
-    if (event.code === 4001) error.textContent = '같은 이름의 여행자가 새로 접속했습니다.'
-    else if (event.code !== 1000) error.textContent = '연결이 끊겼습니다. 다시 접속하세요.'
-  })
-})
+    leaveWorld()
+    lobby.auth(false, event.code === 4001 ? '다른 곳에서 접속했습니다.' : '연결이 끊겼습니다. 다시 로그인하세요.')
+  }
+}
+
+if (currentToken) {
+  element('auth-form').hidden = true
+  element('entry-heading').textContent = '자동 로그인 중'
+  lobby.request({ type: 'resume', token: currentToken })
+}
 
 element<HTMLFormElement>('chat-form').addEventListener('submit', event => {
   event.preventDefault()

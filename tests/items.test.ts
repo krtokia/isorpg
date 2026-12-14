@@ -273,7 +273,7 @@ describe('상점·저장 호환', () => {
       })
       expect(progress.inventory.bronzeSplinter).toBeUndefined()
       expect(progress.quickbar).toEqual(freshProgress().quickbar)
-      store.write(name, progress)
+      store.write({ name, owner: name.toLowerCase(), slot: 0 }, progress)
       expect(store.read(name)).toEqual(progress)
     } finally {
       await rm(folder, { force: true, recursive: true })

@@ -106,6 +106,7 @@
           <div><dt>전투 중 HP / MP 회복 (2초)</dt><dd></dd></div><div><dt>스킬 추가 회복량</dt><dd></dd></div>
         </dl>
         <footer><small id="stat-rule"></small><button type="button" id="stat-reset"></button></footer>
+        <div class="account-actions"><button id="leave-game" type="button">캐릭터 선택</button><button id="logout-game" type="button">로그아웃</button></div>
       </dialog>
       <dialog id="skill-dialog" class="panel" aria-labelledby="skill-title">
         <div class="inventory-header"><div><span class="eyebrow" id="skill-job"></span><h2 id="skill-title">익힌 스킬</h2></div>
@@ -152,18 +153,40 @@
         <span class="crest large" aria-hidden="true"><i></i></span>
         <span class="eyebrow">EMBER MARCH</span>
         <h1 id="entry-title">잔불의 변방</h1>
-        <p id="entry-caption">변방 마을에서 여정을 시작하세요.</p>
-        <form id="join-form">
-          <label for="name-input">여행자 이름</label>
-          <input id="name-input" name="name" placeholder="한글·영문·숫자 2~12자" minlength="2" maxlength="12" autocomplete="off" required>
-          <button id="join-button" type="submit">변방에 들어가기 <span aria-hidden="true">→</span></button>
+        <h2 id="entry-heading">로그인</h2>
+        <form id="auth-form" method="post" novalidate>
+          <label for="account-id">아이디</label>
+          <input id="account-id" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <label for="password">비밀번호</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <label id="confirm-label" for="password-confirm" hidden>비밀번호 확인</label>
+          <input id="password-confirm" type="password" autocomplete="new-password" hidden>
+          <button id="auth-submit" type="submit">로그인</button>
+          <button id="auth-switch" class="secondary" type="button">계정 만들기</button>
         </form>
+        <div id="roster" hidden>
+          <div class="roster-heading"><strong id="roster-account"></strong><span id="roster-count"></span></div>
+          <div id="character-slots" aria-label="캐릭터 목록"></div>
+          <button id="start-character" class="primary" type="button">시작</button>
+          <div class="roster-actions"><button id="delete-character" class="secondary" type="button">지우기</button><button id="logout" class="secondary" type="button">로그아웃</button></div>
+        </div>
         <div id="job-choice" hidden>
-          <h2>직업 선택</h2>
+          <label for="name-input">여행자 이름</label>
+          <input id="name-input" placeholder="한글·영문·숫자 2~12자" autocomplete="off">
+          <h3>직업 선택</h3>
           <button type="button" data-job="keeper"><canvas width="64" height="64"></canvas><span><strong>기사</strong><small>근접 · 높은 생명력<br>검과 갑옷을 갖추고 앞줄을 지킵니다.</small></span></button>
           <button type="button" data-job="weaver"><canvas width="64" height="64"></canvas><span><strong>마법사</strong><small>원거리 · 높은 마력<br>마법으로 적을 늦추고 멀리서 공격합니다.</small></span></button>
-          <button type="button" id="back-name">이름 다시 입력</button>
+          <button type="button" id="back-name">캐릭터 선택으로</button>
         </div>
+        <dialog id="delete-dialog" class="panel" aria-labelledby="delete-title">
+          <h2 id="delete-title">캐릭터 지우기</h2>
+          <form id="delete-form" novalidate>
+            <label id="delete-label" for="delete-name"></label>
+            <input id="delete-name" autocomplete="off" required>
+            <div class="roster-actions"><button type="button" id="delete-cancel" class="secondary">취소</button><button type="submit">지우기</button></div>
+          </form>
+          <p id="delete-error" class="entry-error" role="status"></p>
+        </dialog>
         <p class="entry-error" id="entry-error" role="status"></p>
       </section>
     </div>

@@ -325,3 +325,41 @@ button.morph-buff { padding: 4px 6px; border-color: #77a991; color: #c4ebd8; }
 @media (max-width: 720px) and (orientation: portrait) {
   .interface:has(.morph-buff:not([hidden])) .chat { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 240px); }
 }
+
+.entry-card { width: min(378px, 100%); padding: 23px 26px 13px; }
+.entry-card:has(#roster:not([hidden])) { width: min(548px, 100%); }
+#entry-heading { display: flex; align-items: center; gap: 12px; margin: 17px 0 16px; color: var(--gold); font-size: 16px; }
+#entry-heading::before, #entry-heading::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.entry-card input { min-height: 42px; font-size: 16px; }
+#auth-form label:not(:first-child) { margin-top: 5px; }
+#auth-submit, #start-character { margin-top: 10px; min-height: 43px; justify-content: center; }
+.entry-card .secondary, .account-actions button {
+  justify-content: center; color: #d9cbb2; background: #292c24; border: 1px solid #615a46; min-height: 38px;
+}
+.entry-card .secondary:hover, .account-actions button:hover { background: #37372a; }
+.roster-heading, .roster-actions, .account-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.roster-heading { margin-bottom: 9px; color: var(--quiet); font-size: 12px; }
+.roster-heading strong { color: #ddcca7; }
+#character-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#character-slots button {
+  justify-content: start; gap: 8px; padding: 9px 6px; min-width: 0; min-height: 86px; touch-action: manipulation;
+  text-align: left; color: var(--paper); background: #272c24; border: 1px solid #625d48;
+}
+#character-slots button[aria-pressed=true] { background: #3d3828; border-color: #d3aa6d; box-shadow: inset 3px 0 #c49856; }
+#character-slots canvas { width: 50px; height: 50px; flex: none; }
+#character-slots strong, #character-slots small { display: block; overflow-wrap: anywhere; }
+#character-slots small { color: #babaa5; font-weight: 400; margin-top: 2px; font-size: 11px; }
+#character-slots .empty-slot { justify-content: center; border-style: dashed; color: var(--quiet); background: #1b211b; font-size: 12px; }
+#start-character { width: 100%; }
+.roster-actions, .account-actions { margin-top: 8px; }
+.roster-actions button, .account-actions button { flex: 1; justify-content: center; }
+#job-choice { text-align: left; }
+#job-choice input { margin-top: 6px; }
+#job-choice h3 { font-size: 13px; margin: 14px 0 5px; }
+#delete-dialog { width: min(340px, calc(100% - 28px)); color: var(--paper); padding: 18px; }
+#delete-dialog::backdrop { background: #101610ba; }
+#delete-title { margin: 0 0 14px; font-size: 19px; }
+@media (max-width: 500px) {
+  .entry-card { padding: 18px 16px 12px; }
+  #character-slots button { flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-align: center; }
+}

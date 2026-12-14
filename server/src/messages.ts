@@ -6,7 +6,7 @@ import { isGear, isScroll, ITEMS, QUICKBAR_SIZE } from '../../shared/src/content
 import type { ItemId } from '../../shared/src/content.js'
 import { parseAutoSettings } from '../../shared/src/auto.js'
 import { MAX_MAP_SIZE } from '../../shared/src/map.js'
-import { CHAT_MAX_LENGTH, cleanName } from '../../shared/src/protocol.js'
+import { CHAT_MAX_LENGTH } from '../../shared/src/protocol.js'
 import type { ClientMessage } from '../../shared/src/protocol.js'
 
 function isCoordinate(value: unknown): value is number {
@@ -35,12 +35,27 @@ export function parseMessage(text: string): ClientMessage | undefined {
   if (!value || typeof value !== 'object') return
   const { type, name, x, y, id, item, slot, gearId, scroll, level, confirmRisk } = value
   switch (type) {
-    case 'join':
-      if (typeof name === 'string' && (value.job === undefined || isJob(value.job))) {
-        return { type, name: cleanName(name) ?? '', ...(value.job && { job: value.job }),
-          ...(value.chooseJob === true && { chooseJob: true }) }
+    case 'register':
+    case 'login':
+      if (typeof id === 'string' && typeof value.password === 'string') return { type, id, password: value.password }
+      break
+    case 'resume':
+      if (typeof value.token === 'string') return { type, token: value.token }
+      break
+    case 'enter':
+      if (typeof name === 'string') return { type, name }
+      break
+    case 'createCharacter':
+      if (typeof name === 'string' && isJob(value.job) && (slot === undefined || isInteger(slot))) {
+        return { type, name, job: value.job, slot }
       }
       break
+    case 'deleteCharacter':
+      if (typeof name === 'string' && typeof value.confirmation === 'string') return { type, name, confirmation: value.confirmation }
+      break
+    case 'leave':
+    case 'logout':
+      return { type }
     case 'move':
       if (isCoordinate(x) && isCoordinate(y)) return { type, x, y }
       break

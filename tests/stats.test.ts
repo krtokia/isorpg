@@ -111,7 +111,7 @@ it('4판 마법사의 스킬·장비·버프·자동 설정을 보존하고 5판
     const id = world.addPlayer('저장손님', restored)
     expect(world.progress(id)).toEqual(restored)
     world.input(id, { type: 'allocate', stat: 'mana' })
-    store.write('저장손님', world.progress(id)!)
+    store.write({ name: '저장손님', owner: '저장손님', slot: 0 }, world.progress(id)!)
     expect(store.read('저장손님')).toEqual(world.progress(id))
   })
 })
@@ -138,7 +138,7 @@ if (backupDir) it('실제 저장 사본 두 개의 소지품·착용·강화·�
     }
     if (old.weapon) expect(saved.gear.find(g => g.id === saved.equipped.weapon)?.item).toBe(old.weapon)
     expect(self).toMatchObject({ points: old.level - 1, stats: BASE_STATS.keeper, freeReset: true })
-    store.write('저장손님', saved)
+    store.write({ name: '저장손님', owner: '저장손님', slot: 0 }, saved)
     expect(store.read('저장손님')).toEqual(saved)
     levels.push(saved.level)
     console.log(JSON.stringify({ level: saved.level, xp: saved.xp, gold: saved.gold, hp: saved.hp, mp: saved.mp,

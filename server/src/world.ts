@@ -17,7 +17,7 @@ import {
 import type { MapId, Point } from '../../shared/src/map.js'
 import { canStep, findPath, findPathToAny, lineClear, neighbors } from '../../shared/src/path.js'
 import type { Walkable } from '../../shared/src/path.js'
-import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../shared/src/protocol.js'
+import type { GameMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../shared/src/protocol.js'
 import { arrive, position, stepTo } from './motion.js'
 import type { Motion } from './motion.js'
 import { autoDrops, autoSupplies, autoTargets, autoWalkable } from './auto.js'
@@ -65,7 +65,7 @@ interface Drop {
 }
 
 type State = Extract<ServerMessage, { type: 'state' }>
-type GameplayMessage = Exclude<ClientMessage, { type: 'join' | 'chat' }>
+type GameplayMessage = Exclude<GameMessage, { type: 'chat' }>
 type Reply = Extract<ServerMessage, { type: 'notice' | 'chooseEnhancement' | 'chooseMorph' }>
 
 function notice(text: string): Reply {
@@ -408,7 +408,7 @@ export class World {
     player.cooldowns[item] = this.now + POTION_COOLDOWN_MS
   }
 
-  private enhance(player: Player, { scroll, gearId, level, confirmRisk }: Extract<ClientMessage, { type: 'enhance' }>) {
+  private enhance(player: Player, { scroll, gearId, level, confirmRisk }: Extract<GameMessage, { type: 'enhance' }>) {
     const gear = player.gear.find(entry => entry.id === gearId)
     if (!player.inventory[scroll] || !gear || ITEMS[gear.item].slot !== ITEMS[scroll].slot || gear.level !== level) {
       return notice('주문서나 대상 장비가 달라졌습니다.')
@@ -453,7 +453,7 @@ export class World {
     return notice(`${spec.name} 구매 · ${spec.buy} 금화`)
   }
 
-  private sell(player: Player, message: Extract<ClientMessage, { type: 'sell' }>) {
+  private sell(player: Player, message: Extract<GameMessage, { type: 'sell' }>) {
     if (!this.canTrade(player)) return notice('상인에게 다가가 상점을 여세요.')
     if ('gearId' in message) {
       const gear = player.gear.find(entry => entry.id === message.gearId)

@@ -6,6 +6,7 @@ import WebSocket from 'ws'
 import { deriveStats } from '../shared/src/stats.js'
 import { isWalkable, MAPS } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
+import type { Progress } from '../server/src/progress.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
 import type { TickMetrics } from '../server/src/server.js'
@@ -68,6 +69,7 @@ async function runBots() {
   mkdirSync('.scratch', { recursive: true })
   const data = mkdtempSync(resolve('.scratch/load-'))
   const store = new ProgressStore(data)
+  const fixtures = new Map<string, Progress>()
   for (let index = 0; index < botCount; index++) {
     const { name, map, tile } = scenario(index)
     const level = map === 'vault' ? 45 : map === 'hollow' ? 25 : 9
@@ -79,7 +81,7 @@ async function runBots() {
     data.allocated[job === 'keeper' ? 'vitality' : 'mana'] = level - 1 - primary
     const { maxHp, maxMp } = deriveStats({ ...data, level })
     const form = index % 3 === 0 ? mapForm(index) : null
-    store.write(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
+    fixtures.set(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
       lastMorph: form, hp: maxHp, mp: maxMp,
       gear: [{ id: 1, item: 'basaltMantle', level: 35 }, { id: 2, item: 'sootSaber', level: 1 }],
       equipped: { armor: 1, weapon: 2 }, nextGearId: 3,
@@ -90,6 +92,7 @@ async function runBots() {
   const worker = fork(import.meta.filename, ['--server', data], { execArgv: ['--import', 'tsx'] })
   const sockets: WebSocket[] = []
   const timers: NodeJS.Timeout[] = []
+  let measuring = false
   let states = 0
   const morphed = new Set<string>()
   let autoStates = 0
@@ -110,16 +113,27 @@ async function runBots() {
       const send = (message: ClientMessage) => {
         if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
       }
-      socket.once('open', () => send({ type: 'join', name }))
+      socket.once('open', () => send({ type: 'register', id: name, password: '1' }))
       socket.on('error', reject)
       socket.on('message', data => {
         const message: ServerMessage = JSON.parse(data.toString())
+        if (message.type === 'error' || message.type === 'signedOut') { reject(new Error(message.text)); return }
+        if (message.type === 'roster') {
+          const fixture = fixtures.get(name)!
+          if (message.characters.length === 0) send({ type: 'createCharacter', name, job: fixture.job })
+          else {
+            store.write({ name, owner: name.toLowerCase(), slot: 0 }, fixture)
+            send({ type: 'enter', name })
+          }
+        }
         if (message.type === 'welcome') {
           id = message.id
           if (!auto && index % 3 === 0) send({ type: 'morph', form: mapForm(index) })
           if (auto) send({ type: 'autoToggle' })
           joined()
         } else if (message.type === 'state') {
+          state = message
+          if (!measuring) return
           states++
           for (const player of message.players) if (player.morph) morphed.add(player.id)
           for (const e of message.events) {
@@ -127,7 +141,6 @@ async function runBots() {
           }
           if (message.self.auto.action) autoStates++
           observedMaps.set(index, message.map)
-          state = message
         }
       })
       const act = () => {
@@ -152,8 +165,10 @@ async function runBots() {
         timers.push(setInterval(act, 1000 + index * 13))
       }, index * 23))
     })))
+    measuring = true
     worker.send('begin')
     await new Promise<void>(ready => setTimeout(ready, duration))
+    measuring = false
     worker.send('end')
     const [metrics] = await once(worker, 'message')
     const connected = sockets.filter(socket => socket.readyState === WebSocket.OPEN).length

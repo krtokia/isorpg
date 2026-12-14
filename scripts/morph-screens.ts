@@ -1,8 +1,10 @@
+import { enterBrowserFixture } from './browser-entry.js'
 // Exercise the edition 6 controls with two rendered clients on the same live map.
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
+import type { Progress } from '../server/src/progress.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
 import { maxHp, maxMp } from '../shared/src/stats.js'
@@ -12,12 +14,13 @@ await mkdir('.scratch', { recursive: true })
 await mkdir('docs/screens', { recursive: true })
 const dataDir = await mkdtemp(resolve('.scratch/morph-screens-'))
 const store = new ProgressStore(dataDir)
+const fixtures = new Map<string, Progress>()
 for (const [job, name, level, tile] of [
   ['weaver', '단풍불꽃', 35, { x: 14, y: 8 }],
   ['keeper', '새벽발자국', 25, { x: 13, y: 9 }],
 ] as const) {
   const data = freshProgress(job)
-  store.write(name, { ...data, level, map: 'vault', tile, hp: maxHp(level, job), mp: maxMp(level, job),
+  fixtures.set(name, { ...data, level, map: 'vault', tile, hp: maxHp(level, job), mp: maxMp(level, job),
     gear: [{ id: 1, item: 'basaltMantle', level: 12 }], equipped: { weapon: null, armor: 1 }, nextGearId: 2,
     skills: job === 'weaver' ? ['haste', 'spindle', 'ashLens'] : ['splitCoal'],
     inventory: { morphScroll: 4, manaStone: 2, fineTonic: 40, pinewind: 2 },
@@ -41,10 +44,8 @@ try {
       if (message.type === 'state' && message.players.some(p => p.morph === 'wolf') && message.players.some(p => p.morph === 'fireMage')
         && message.events.some(e => e.kind === 'hit' && e.attacker.startsWith('p'))) hunters = true
     }))
-    await page.goto(`http://127.0.0.1:${server.port}`)
-    await page.getByLabel('여행자 이름').fill(name)
-    await page.locator('#join-button').click()
-    await page.locator('#hud-name').filter({ hasText: name }).waitFor()
+    await enterBrowserFixture(page, `http://127.0.0.1:${server.port}`, name, store, fixtures.get(name))
+
   }
   await Promise.all([join(pc, '단풍불꽃'), join(phone, '새벽발자국')])
   for (const [page, form, mode] of [[pc, '화염 술사', 'desktop'], [phone, '늑대', 'phone']] as const) {

@@ -2,8 +2,10 @@ import { isMorph, MORPHS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
 import { isJob, isSkill, SKILLS } from '../../shared/src/skills.js'
 import type { Job, SkillId } from '../../shared/src/skills.js'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { AccountError, archive, digest, writeJson } from './files.js'
+import { CHARACTER_LIMIT, cleanName } from '../../shared/src/protocol.js'
+import type { CharacterSummary } from '../../shared/src/protocol.js'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isGear, ITEM_IDS, ITEMS, QUICKBAR_SIZE, SPEED_BUFFS, xpNeeded } from '../../shared/src/content.js'
 import type { Stats } from '../../shared/src/stats.js'
@@ -11,7 +13,7 @@ import { deriveStats, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '
 import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
 import { DEFAULT_AUTO, parseAutoSettings } from '../../shared/src/auto.js'
 import type { AutoSettings } from '../../shared/src/auto.js'
-import { FIELD_MAP, isMapId, isWalkable, SPAWN } from '../../shared/src/map.js'
+import { areaName, FIELD_MAP, isMapId, isWalkable, SPAWN } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 
 export interface Progress {
@@ -87,29 +89,98 @@ export function restoreBag(data: Partial<Progress> & { weapon?: WeaponId | null 
   return { inventory, gear, equipped, nextGearId }
 }
 
+export interface OwnedCharacter {
+  name: string
+  owner: string
+  slot: number
+}
+
 export class ProgressStore {
   constructor(private folder: string) {
     mkdirSync(folder, { recursive: true })
   }
 
   private file(name: string) {
-    const key = createHash('sha256').update(name.toLowerCase()).digest('hex')
+    const key = digest(name.toLowerCase())
     return join(this.folder, key + '.json')
   }
 
-  exists(name: string) {
-    return existsSync(this.file(name))
+  private byOwner = new Map<string, OwnedCharacter[]>()
+
+  loadCharacters(quarantine = false) {
+    this.byOwner.clear()
+    for (const filename of readdirSync(this.folder)) {
+      if (!/^[a-f0-9]{64}\.json$/.test(filename)) continue
+      const file = join(this.folder, filename)
+      const { name, owner, slot } = JSON.parse(readFileSync(file, 'utf8'))
+      if (!owner) {
+        if (quarantine) {
+          archive(file, join(this.folder, 'legacy'))
+          console.info('주인 없는 옛 저장을 legacy/로 옮겼습니다.', filename)
+        }
+        continue
+      }
+      if (typeof name !== 'string' || cleanName(name) !== name || this.file(name) !== file || typeof owner !== 'string') {
+        throw new Error('캐릭터 저장의 이름 또는 소유 계정이 잘못되었습니다.')
+      }
+      this.index({ name, owner, slot: this.freeSlot(owner, slot) })
+    }
   }
 
-  read(name: string, newJob: Job = 'keeper'): Progress {
-    let data: (Partial<Progress> & { weapon?: WeaponId | null }) | null
-    try {
-      data = JSON.parse(readFileSync(this.file(name), 'utf8'))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return freshProgress(newJob)
-      throw error
+  owned(owner: string, name: string) {
+    const character = this.characters(owner).find(c => c.name.toLowerCase() === name.toLowerCase())
+    if (!character) throw new AccountError('이 계정의 캐릭터가 아닙니다.')
+    return character
+  }
+
+  private index(character: OwnedCharacter) {
+    const list = [...this.characters(character.owner), character].sort((a, b) => a.slot - b.slot)
+    this.byOwner.set(character.owner, list)
+  }
+
+  characters(owner: string): readonly OwnedCharacter[] {
+    return this.byOwner.get(owner) ?? []
+  }
+
+  roster(owner: string): CharacterSummary[] {
+    return this.characters(owner).map(({ name, slot }) => {
+      const { level, job, map, tile } = this.read(name, owner)
+      return { name, slot, level, job, location: areaName(map, tile) }
+    })
+  }
+
+  private freeSlot(owner: string, requested?: number) {
+    const used = new Set(this.characters(owner).map(c => c.slot))
+    if (used.size >= CHARACTER_LIMIT) throw new AccountError('캐릭터 네 칸이 가득 찼습니다.')
+    let slot = 0
+    while (used.has(slot)) slot++
+    if (requested === undefined) return slot
+    if (!Number.isInteger(requested) || requested < 0 || requested >= CHARACTER_LIMIT || used.has(requested)) {
+      throw new AccountError('빈 캐릭터 칸을 선택하세요.')
     }
+    return requested
+  }
+
+  create(owner: string, input: string, job: Job, slot?: number) {
+    const name = cleanName(input)
+    if (!name) throw new AccountError('이름은 한글·영문·숫자 2~12자로 입력하세요.')
+    if (existsSync(this.file(name))) throw new AccountError('이미 사용 중인 캐릭터 이름입니다.')
+    const character = { name, owner, slot: this.freeSlot(owner, slot) }
+    this.write(character, freshProgress(job))
+    this.index(character)
+  }
+
+  remove(owner: string, input: string, confirmation: string) {
+    const { name } = this.owned(owner, input)
+    if (confirmation !== name) throw new AccountError('캐릭터 이름을 그대로 입력하세요.')
+    archive(this.file(name), join(this.folder, 'deleted'))
+    this.byOwner.set(owner, this.characters(owner).filter(c => c.name !== name))
+  }
+
+  read(name: string, owner?: string): Progress {
+    const data: Partial<Progress> & { weapon?: WeaponId | null; owner?: string; name?: string } = JSON.parse(readFileSync(this.file(name), 'utf8'))
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid progress file')
+    if (owner !== undefined && (data.owner !== owner || data.name !== name)) throw new AccountError('캐릭터 소유 정보를 확인할 수 없습니다.')
     const level = count(data.level) || 1
     const job = isJob(data.job) ? data.job : 'keeper'
     const skills = Array.isArray(data.skills) ? [...new Set(data.skills.filter(id => isSkill(id)
@@ -165,10 +236,7 @@ export class ProgressStore {
     }
   }
 
-  write(name: string, progress: Progress) {
-    const file = this.file(name)
-    const temp = file + '.tmp'
-    writeFileSync(temp, JSON.stringify(progress) + '\n', { mode: 0o600 })
-    renameSync(temp, file)
+  write({ name, owner, slot }: OwnedCharacter, progress: Progress) {
+    writeJson(this.file(name), { ...progress, name, owner, slot })
   }
 }

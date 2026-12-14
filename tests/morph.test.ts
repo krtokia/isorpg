@@ -188,7 +188,7 @@ it('5판 JSON의 기존 가방·퀵바·버프를 유지하고 잘못된 변신 
     const store = new ProgressStore(dir)
     const data = { ...freshProgress('weaver'), level: 10, inventory: { flintPulse: 2 }, buffs: { spark: 700 },
       quickbar: ['flintPulse' as const, ...Array(9).fill(null)] }
-    store.write('이전시험', data)
+    store.write({ name: '이전시험', owner: '이전시험', slot: 0 }, data)
     const { morph, morphRemainingMs, lastMorph, autoSettings, ...old } = data
     const { maintainMorph, ...oldSettings } = autoSettings
     const file = join(dir, (await readdir(dir))[0])
@@ -198,7 +198,7 @@ it('5판 JSON의 기존 가방·퀵바·버프를 유지하고 잘못된 변신 
       await writeFile(file, JSON.stringify({ ...data, morph: form, lastMorph: form, morphRemainingMs: 60000 }))
       expect(store.read('이전시험')).toEqual(data)
     }
-    store.write('이전시험', { ...data, morph: 'boar', lastMorph: 'boar', morphRemainingMs: MORPH_DURATION_MS + 10 })
+    store.write({ name: '이전시험', owner: '이전시험', slot: 0 }, { ...data, morph: 'boar', lastMorph: 'boar', morphRemainingMs: MORPH_DURATION_MS + 10 })
     expect(store.read('이전시험').morphRemainingMs).toBe(MORPH_DURATION_MS)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

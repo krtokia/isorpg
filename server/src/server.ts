@@ -5,14 +5,16 @@ import WebSocket, { WebSocketServer } from 'ws'
 import { TICK_MS } from '../../shared/src/content.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../../shared/src/protocol.js'
 import type { ServerMessage } from '../../shared/src/protocol.js'
+import { Accounts, LoginLimit } from './accounts.js'
+import { AccountError } from './files.js'
 import { serveClient } from './http.js'
 import { parseMessage } from './messages.js'
+import type { OwnedCharacter } from './progress.js'
 import { ProgressStore } from './progress.js'
 import { World } from './world.js'
 
-interface Session {
+interface Session extends OwnedCharacter {
   id: string
-  name: string
   socket: WebSocket
 }
 
@@ -31,6 +33,10 @@ interface ServerOptions {
 
 export async function startServer(options: ServerOptions) {
   const store = new ProgressStore(options.dataDir)
+  store.loadCharacters(true)
+  const accounts = new Accounts(options.dataDir)
+  accounts.prune()
+  const loginLimit = new LoginLimit()
   const world = new World(options.random)
   const http = createServer()
   const clientDir = resolve('client')
@@ -38,7 +44,8 @@ export async function startServer(options: ServerOptions) {
   const vite = options.development
     ? await (await import('vite')).createServer({
         root: clientDir,
-        server: { middlewareMode: true, hmr: { server: http } },
+        server: { middlewareMode: true, hmr: { server: http },
+          fs: { allow: [clientDir, resolve('shared/src'), resolve('node_modules')] } },
       })
     : undefined
   http.on('request', (request, response) => {
@@ -49,12 +56,13 @@ export async function startServer(options: ServerOptions) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES, perMessageDeflate: false })
   http.on('upgrade', (request, socket, head) => {
     if (request.url === '/ws') {
-      sockets.handleUpgrade(request, socket, head, ws => sockets.emit('connection', ws))
+      sockets.handleUpgrade(request, socket, head, ws => sockets.emit('connection', ws, request.socket.remoteAddress ?? 'unknown'))
     } else if (!vite) {
       socket.destroy()
     }
   })
   const sessions = new Map<string, Session>()
+  const clients = new Map<WebSocket, { owner: string; token: string; player?: Session }>()
   const liveSockets = new Set<WebSocket>()
 
   function send(socket: WebSocket, message: ServerMessage) {
@@ -66,7 +74,7 @@ export async function startServer(options: ServerOptions) {
   function save(session: Session) {
     const data = world.progress(session.id)
     if (!data) return
-    store.write(session.name, data)
+    store.write(session, data)
   }
 
   function saveSafely(session: Session) {
@@ -77,29 +85,68 @@ export async function startServer(options: ServerOptions) {
     }
   }
 
-  function disconnect(session: Session) {
+  function removePlayer(session: Session) {
     const key = session.name.toLowerCase()
     if (sessions.get(key) !== session) return
-    saveSafely(session)
     world.removePlayer(session.id)
     sessions.delete(key)
+    const client = clients.get(session.socket)
+    if (client) client.player = undefined
   }
 
-  sockets.on('connection', (socket: WebSocket) => {
-    let session: Session | undefined
+  function disconnect(socket: WebSocket) {
+    const player = clients.get(socket)?.player
+    if (player) {
+      saveSafely(player)
+      removePlayer(player)
+    }
+    clients.delete(socket)
+  }
+
+  function signedOut(socket: WebSocket, text?: string) {
+    disconnect(socket)
+    send(socket, { type: 'signedOut', text })
+  }
+
+  function roster(socket: WebSocket, account: string, token?: string) {
+    send(socket, { type: 'roster', account, characters: store.roster(account), token })
+  }
+
+  function enter(socket: WebSocket, character: OwnedCharacter): Session {
+    const { name, owner } = character
+    const key = name.toLowerCase()
+    const old = sessions.get(key)
+    if (old) save(old)
+    const progress = store.read(name, owner)
+    const showNotice = progress.statNoticePending
+    if (showNotice) {
+      progress.statNoticePending = false
+      store.write(character, progress)
+    }
+    if (old) {
+      removePlayer(old)
+      old.socket.close(4001, '다른 곳에서 접속했습니다.')
+    }
+    const next = { ...character, socket, id: world.addPlayer(name, progress) }
+    sessions.set(key, next)
+    send(socket, { type: 'welcome', id: next.id })
+    if (showNotice) send(socket, { type: 'notice', text: '능력치가 생겼습니다. 상태창에서 포인트를 배분하세요. 첫 재분배는 무료입니다.' })
+    return next
+  }
+
+  sockets.on('connection', (socket: WebSocket, ip: string) => {
     const recent: number[] = []
-    let joinTimeout = setTimeout(() => socket.close(1008, 'name required'), 15_000)
+    let checking = false
     liveSockets.add(socket)
     socket.on('pong', () => liveSockets.add(socket))
     socket.on('error', () => {
       if (socket.readyState === WebSocket.OPEN) socket.terminate()
     })
     socket.on('close', () => {
-      clearTimeout(joinTimeout)
       liveSockets.delete(socket)
-      if (session) disconnect(session)
+      disconnect(socket)
     })
-    socket.on('message', (data, binary) => {
+    socket.on('message', async (data, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return
       const now = performance.now()
       while (recent.length && recent[0] <= now - 1000) recent.shift()
@@ -108,52 +155,73 @@ export async function startServer(options: ServerOptions) {
         return
       }
       recent.push(now)
-      if (binary) return
+      if (binary || checking) return
       const message = parseMessage(data.toString())
       if (!message) return
-      if (!session && message.type === 'join') {
-        if (!message.name) {
-          send(socket, { type: 'error', text: '이름은 한글·영문·숫자 2~12자로 입력하세요.' })
+      try {
+        const client = clients.get(socket)
+        if (message.type === 'login' || message.type === 'register') {
+          if (client) throw new AccountError('이미 로그인했습니다.')
+          checking = true
+          try {
+            const grant = message.type === 'register'
+              ? await accounts.register(message.id, message.password)
+              : await loginLimit.run(ip, () => accounts.login(message.id, message.password))
+            if (socket.readyState !== WebSocket.OPEN) { accounts.revoke(grant.token); return }
+            clients.set(socket, grant)
+            roster(socket, grant.owner, grant.token)
+          } finally { checking = false }
           return
         }
-        const key = message.name.toLowerCase()
-        const old = sessions.get(key)
-        let showStatNotice = false
-        try {
-          if (message.chooseJob && !message.job && !old && !store.exists(message.name)) {
-            send(socket, { type: 'chooseJob' })
-            clearTimeout(joinTimeout)
-            joinTimeout = setTimeout(() => socket.close(1008, 'job required'), 180_000)
+        if (message.type === 'resume') {
+          if (client) throw new AccountError('이미 로그인했습니다.')
+          const owner = accounts.use(message.token, true)
+          if (!owner) { signedOut(socket, '로그인이 만료되었습니다. 다시 로그인하세요.'); return }
+          clients.set(socket, { owner, token: message.token })
+          roster(socket, owner)
+          return
+        }
+        if (!client) { signedOut(socket, '먼저 로그인하세요.'); return }
+        const { owner, token, player } = client
+        switch (message.type) {
+          case 'logout':
+            accounts.revoke(token)
+            for (const [peer, grant] of clients) if (grant.token === token) signedOut(peer)
+            return
+          case 'leave':
+          case 'createCharacter':
+          case 'deleteCharacter':
+          case 'enter': {
+            if (accounts.use(token) !== owner) { signedOut(socket, '다시 로그인하세요.'); return }
+            if (message.type === 'leave') {
+              if (player) { save(player); removePlayer(player) }
+            } else {
+              if (player) throw new AccountError('먼저 캐릭터 선택으로 돌아가세요.')
+              if (message.type === 'createCharacter') store.create(owner, message.name, message.job, message.slot)
+              if (message.type === 'deleteCharacter') {
+                const { name } = store.owned(owner, message.name)
+                if (sessions.has(name.toLowerCase())) throw new AccountError('접속 중인 캐릭터입니다.')
+                store.remove(owner, name, message.confirmation)
+              }
+              if (message.type === 'enter') {
+                client.player = enter(socket, store.owned(owner, message.name))
+                return
+              }
+            }
+            roster(socket, owner)
             return
           }
-          if (old) save(old)
-          const progress = store.read(message.name, message.job)
-          if (progress.statNoticePending) {
-            showStatNotice = true
-            progress.statNoticePending = false
-            store.write(message.name, progress)
-          }
-          if (old) {
-            world.removePlayer(old.id)
-            old.socket.close(4001, 'name replaced')
-          }
-          session = { socket, id: world.addPlayer(message.name, progress), name: message.name }
-        } catch {
-          send(socket, { type: 'error', text: '진행 파일을 열 수 없습니다.' })
-          return
+          default:
+            if (!player) return
+            if (message.type === 'chat') {
+              for (const other of sessions.values()) send(other.socket, { ...message, name: player.name })
+            } else {
+              const reply = world.input(player.id, message)
+              if (reply) send(socket, reply)
+            }
         }
-        sessions.set(key, session)
-        clearTimeout(joinTimeout)
-        send(socket, { type: 'welcome', id: session.id })
-        if (showStatNotice) send(socket, { type: 'notice', text: '능력치가 생겼습니다. 상태창에서 포인트를 배분하세요. 첫 재분배는 무료입니다.' })
-        return
-      }
-      if (!session || sessions.get(session.name.toLowerCase()) !== session || message.type === 'join') return
-      if (message.type === 'chat') {
-        for (const other of sessions.values()) send(other.socket, { ...message, name: session.name })
-      } else {
-        const reply = world.input(session.id, message)
-        if (reply) send(socket, reply)
+      } catch (error) {
+        send(socket, { type: 'error', text: error instanceof AccountError ? error.message : '저장 파일을 처리하지 못했습니다.' })
       }
     })
   })
@@ -182,7 +250,7 @@ export async function startServer(options: ServerOptions) {
       return
     }
     for (const session of sessions.values()) {
-      if (session.socket.readyState !== WebSocket.OPEN) disconnect(session)
+      if (session.socket.readyState !== WebSocket.OPEN) disconnect(session.socket)
     }
     world.tick(started - epoch)
     for (const session of sessions.values()) {
@@ -207,14 +275,32 @@ export async function startServer(options: ServerOptions) {
     }
   }, 15_000)
 
+  const renew = setInterval(() => {
+    loginLimit.prune()
+    for (const [socket, client] of clients) {
+      if (!client.player) continue
+      try {
+        if (!accounts.use(client.token)) signedOut(socket, '다시 로그인하세요.')
+      } catch {
+        signedOut(socket, '세션 파일을 확인하지 못했습니다. 다시 로그인하세요.')
+      }
+    }
+  }, 60_000)
+  const prune = setInterval(() => {
+    try { accounts.prune() } catch { console.error('만료 세션 파일을 정리하지 못했습니다.') }
+  }, 24 * 60 * 60 * 1000)
+
   let shutdown: Promise<void> | undefined
   function close() {
     shutdown ??= (async () => {
       clearTimeout(timer)
       clearInterval(autosave)
       clearInterval(heartbeat)
+      clearInterval(renew)
+      clearInterval(prune)
       for (const session of sessions.values()) saveSafely(session)
       sessions.clear()
+      clients.clear()
       for (const socket of sockets.clients) socket.terminate()
       const wsClosed = new Promise<void>(ready => sockets.close(() => ready()))
       const httpClosed = new Promise<void>((ready, reject) => http.close(error => error ? reject(error) : ready()))

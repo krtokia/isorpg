@@ -1,8 +1,10 @@
+import { enterBrowserFixture } from './browser-entry.js'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { dropOffset } from '../client/src/render/geometry.js'
+import type { Progress } from '../server/src/progress.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
 import { SKILLS, SKILL_IDS } from '../shared/src/skills.js'
@@ -33,7 +35,7 @@ class Traveler {
 
   constructor(readonly page: Page, private touch = false) {
     page.on('websocket', socket => {
-      socket.on('framesent', frame => { this.outbound = frame.payload.toString() })
+      socket.on('framesent', frame => { this.outbound = JSON.parse(frame.payload.toString()).type })
       socket.on('framereceived', frame => {
         const message = JSON.parse(frame.payload.toString()) as ServerMessage
         if (message.type === 'welcome') this.id = message.id
@@ -49,17 +51,7 @@ class Traveler {
   async join(url: string, name: string, choose?: { job: 'keeper' | 'weaver'; capture?: string }) {
     this.samples = []
     this.state = undefined
-    await this.page.goto(url)
-    await this.page.locator('#game canvas').waitFor()
-    await this.page.getByLabel('여행자 이름').fill(name)
-    await this.page.getByRole('button', { name: '변방에 들어가기' }).click()
-    if (choose) {
-      await this.page.locator('#job-choice').waitFor()
-      if (choose.capture) await this.page.screenshot({ path: choose.capture })
-      const pick = this.page.locator(`[data-job="${choose.job}"]`)
-      if (this.touch) await pick.tap()
-      else await pick.click()
-    }
+    await enterBrowserFixture(this.page, url, name, store, fixtures.get(name), choose?.job, choose?.capture)
     await this.page.locator('#interface').waitFor()
     await this.wait(state => state.players.some(player => player.id === this.id), '브라우저 접속')
     await this.page.waitForTimeout(320)
@@ -169,7 +161,8 @@ const dataDir = await mkdtemp(resolve('.scratch/screens-'))
 const desktopName = '솔빛검객'
 const phoneName = '달솔여행자'
 const store = new ProgressStore(dataDir)
-for (const name of [desktopName, phoneName]) store.write(name, {
+const fixtures = new Map<string, Progress>()
+for (const name of [desktopName, phoneName]) fixtures.set(name, {
   ...freshProgress(), gold: 460, gear: [{ id: 1, item: 'bronzeSplinter', level: 6 }], nextGearId: 2,
 })
 const expeditions = [
@@ -183,9 +176,9 @@ for (const { names } of expeditions) {
     equipped: { weapon: 1, armor: 2 }, inventory: { emberTonic: 8, pinewind: 2, homeSeal: 1 },
   }
   const progress = { ...template, gear: [...template.gear] }
-  store.write(names[0], { ...progress, tile: MAPS.hollow.exits[0].arrival })
-  store.write(names[1], { ...progress, map: 'hollow', tile: MAPS.vault.exits[0].arrival })
-  store.write(names[2], { ...progress, map: 'vault', tile: { x: 31, y: 32 } })
+  fixtures.set(names[0], { ...progress, tile: MAPS.hollow.exits[0].arrival })
+  fixtures.set(names[1], { ...progress, map: 'hollow', tile: MAPS.vault.exits[0].arrival })
+  fixtures.set(names[2], { ...progress, map: 'vault', tile: { x: 31, y: 32 } })
 }
 
 const server = await startServer({ port: 0, dataDir, random: () => .2 })
@@ -330,7 +323,7 @@ try {
     await capture(base + 2, 'hollow')
     const toggle = page.getByRole('button', { name: '자동사냥', exact: true })
     if (mode === 'desktop') {
-      await page.locator('#join-button').evaluate(button => button.blur())
+      await page.locator('#start-character').evaluate(button => button.blur())
       await page.keyboard.press('a')
     } else await act(toggle)
     await traveler.wait(state => state.self.auto.action === 'attack' && !!state.self.buffs.wind, '던전 자동 공격 시작')
@@ -380,7 +373,7 @@ try {
     const data = freshProgress(job)
     const start = job === 'keeper' ? { map: 'hollow' as const, tile: { x: 18, y: 16 } }
       : { map: 'vault' as const, tile: { x: 5, y: 9 } }
-    store.write(name, { ...data, level: 24, ...start,
+    fixtures.set(name, { ...data, level: 24, ...start,
       hp: maxHp(24, job), mp: maxMp(24, job), skills: SKILL_IDS.filter(id => SKILLS[id].job === job),
       inventory: { emberTonic: 30, dewInk: 8, fineTonic: 8, royalTonic: 2 }, gear: [{ id: 1, item: 'shaleCoat', level: 4 }],
       equipped: { armor: 1, weapon: null }, nextGearId: 2,

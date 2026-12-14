@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startServer } from '../server/src/server.js'
+import type { Progress } from '../server/src/progress.js'
 import { freshProgress, ProgressStore } from '../server/src/progress.js'
 import { DEFAULT_AUTO } from '../shared/src/auto.js'
 import { ITEMS, monsterStats } from '../shared/src/content.js'
@@ -12,6 +13,8 @@ import { maxHp } from '../shared/src/stats.js'
 import { distance, MAPS, MERCHANT, SPAWN } from '../shared/src/map.js'
 import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
+
+const tokens = new Map<string, string>()
 
 type State = Extract<ServerMessage, { type: 'state' }>
 
@@ -45,13 +48,24 @@ class Bot {
     })
   }
 
-  async join(name: string, job?: 'keeper' | 'weaver') {
+  async request(message: ClientMessage) {
+    const offset = this.messages.length
+    this.send(message)
+    return eventually(() => this.messages.slice(offset).find(m => ['roster', 'error', 'signedOut', 'welcome'].includes(m.type)), message.type)
+  }
+
+  async join(name: string, job: 'keeper' | 'weaver' = 'keeper') {
     await once(this.socket, 'open')
-    if (job) {
-      this.send({ type: 'join', name, chooseJob: true })
-      await eventually(() => this.messages.find(m => m.type === 'chooseJob'), '새 직업 선택 요청')
+    const id = name.toLowerCase()
+    const token = tokens.get(id)
+    const roster = await this.request(token ? { type: 'resume', token } : { type: 'register', id, password: '1' })
+    if (roster.type !== 'roster') throw new Error('봇 로그인 실패')
+    if (roster.token) tokens.set(id, roster.token)
+    if (!roster.characters.some(c => c.name.toLowerCase() === id)) {
+      const created = await this.request({ type: 'createCharacter', name, job })
+      if (created.type !== 'roster') throw new Error('봇 캐릭터 생성 실패')
     }
-    this.send({ type: 'join', name, job })
+    this.send({ type: 'enter', name })
     await this.until(state => state.players.some(player => player.id === this.id), '첫 스냅샷')
     return this
   }
@@ -81,6 +95,7 @@ describe('실제 WebSocket 서버', () => {
   let server: Awaited<ReturnType<typeof startServer>>
 
   beforeEach(async () => {
+    tokens.clear()
     await mkdir('.scratch', { recursive: true })
     dataDir = await mkdtemp(resolve('.scratch/integration-'))
     server = await startServer({ port: 0, dataDir, random: () => .2 })
@@ -89,6 +104,75 @@ describe('실제 WebSocket 서버', () => {
   afterEach(async () => {
     await server?.close()
     if (dataDir) await rm(dataDir, { force: true, recursive: true })
+  })
+
+  async function seed(name: string, progress: Progress) {
+    const bot = await new Bot(server.port).join(name, progress.job)
+    await bot.close()
+    new ProgressStore(dataDir).write({ name, owner: name.toLowerCase(), slot: 0 }, progress)
+  }
+
+  it('기동 시 옛 저장을 격리하고 새 계정이 같은 이름으로 처음부터 시작한다', async () => {
+    await server.close()
+    const name = '옛저장'
+    const file = createHash('sha256').update(name).digest('hex') + '.json'
+    const old = JSON.stringify({ ...freshProgress(), level: 37, gold: 750 })
+    await writeFile(resolve(dataDir, file), old)
+    server = await startServer({ port: 0, dataDir })
+    expect(await readFile(resolve(dataDir, 'legacy', file), 'utf8')).toBe(old)
+    const bot = await new Bot(server.port).join(name)
+    expect(bot.player().level).toBe(1)
+    expect(bot.state!.self.gold).toBe(0)
+    expect(JSON.parse(await readFile(resolve(dataDir, file), 'utf8'))).toMatchObject({ name, owner: name })
+  })
+
+  it('한 계정 두 캐릭터의 사냥·교체·토큰 재접속과 소유권·로그아웃을 서버가 판정한다', async () => {
+    const guest = new Bot(server.port)
+    await once(guest.socket, 'open')
+    guest.socket.send(JSON.stringify({ type: 'join', name: '첫여행자' }))
+    expect((await guest.request({ type: 'enter', name: '첫여행자' })).type).toBe('signedOut')
+    expect(guest.id).toBe('')
+    const first = await new Bot(server.port).join('첫여행자')
+    first.send({ type: 'attack', id: first.state!.monsters.find(m => m.kind === 'mossling')!.id })
+    const won = await first.until(s => s.self.xp > 0, '첫 캐릭터 사냥', 15000)
+    first.send({ type: 'autoToggle' })
+    await first.until(s => !!s.self.auto.action, '자동사냥 켜기')
+    expect((await first.request({ type: 'leave' })).type).toBe('roster')
+    const roster = await first.request({ type: 'createCharacter', name: '둘째여행자', job: 'weaver' })
+    if (roster.type !== 'roster') throw new Error('둘째 캐릭터 생성 실패')
+    expect(roster.characters.map(c => c.name)).toEqual(['첫여행자', '둘째여행자'])
+    await first.request({ type: 'enter', name: '둘째여행자' })
+    await first.until(s => s.players.some(p => p.id === first.id && p.job === 'weaver') && s.online === 1, '같은 연결에서 교체')
+    expect(first.state!.self.xp).toBe(0)
+    const intruder = await new Bot(server.port).join('다른손님')
+    await intruder.request({ type: 'leave' })
+    const denied = await intruder.request({ type: 'enter', name: '둘째여행자' })
+    expect(denied).toMatchObject({ type: 'error', text: expect.stringContaining('이 계정') })
+    const token = tokens.get('첫여행자')!
+    await guest.request({ type: 'resume', token })
+    const replaced = once(first.socket, 'close')
+    await guest.request({ type: 'enter', name: '둘째여행자' })
+    expect((await replaced)[0]).toBe(4001)
+    await guest.request({ type: 'leave' })
+    await guest.request({ type: 'enter', name: '첫여행자' })
+    await guest.until(s => s.players.some(p => p.id === guest.id && p.name === '첫여행자'), '첫 캐릭터 복귀')
+    expect(guest.state!.self.xp).toBe(won.self.xp)
+    expect(guest.state!.self.auto.action).toBeNull()
+    expect((await guest.request({ type: 'logout' })).type).toBe('signedOut')
+    expect((await guest.request({ type: 'resume', token })).type).toBe('signedOut')
+  }, 25000)
+
+  it('로그인 실패를 연결이 바뀌어도 같은 IP에 합산한다', async () => {
+    const first = await new Bot(server.port).join('로그인손님')
+    await first.request({ type: 'logout' })
+    for (let i = 0; i < 10; i++) {
+      const reply = await first.request({ type: 'login', id: '로그인손님', password: '오답' })
+      expect(reply).toMatchObject({ type: 'error', text: expect.stringContaining('틀렸습니다') })
+    }
+    const second = new Bot(server.port)
+    await once(second.socket, 'open')
+    expect(await second.request({ type: 'login', id: '로그인손님', password: '1' }))
+      .toMatchObject({ type: 'error', text: expect.stringContaining('1분') })
   })
 
   it('두 봇이 서로 보고 사냥한 뒤 다른 봇이 줍고 서버 재시작 후 이어서 한다', async () => {
@@ -148,7 +232,7 @@ describe('실제 WebSocket 서버', () => {
     const mage = await new Bot(server.port).join('마법손님', 'weaver')
     const observer = await new Bot(server.port).join('마을목격자')
     const store = new ProgressStore(dataDir)
-    store.write('동굴목격자', { ...freshProgress(), map: 'hollow', tile: { x: 5, y: 7 } })
+    await seed('동굴목격자', { ...freshProgress(), map: 'hollow', tile: { x: 5, y: 7 } })
     const remote = await new Bot(server.port).join('동굴목격자')
     expect(mage.player()).toMatchObject({ job: 'weaver', maxHp: 38 })
     mage.send({ type: 'shopOpen' })
@@ -191,8 +275,8 @@ describe('실제 WebSocket 서버', () => {
   it('마력석과 책을 산 마법사의 실제 걸음이 빨라지고 두 직업의 변신·사냥·저장이 동기화된다', async () => {
     const store = new ProgressStore(dataDir)
     const name = '변신마법사'
-    store.write(name, { ...freshProgress('weaver'), level: 35, tile: MERCHANT, gold: 400 })
-    store.write('늑대기사', { ...freshProgress(), level: 20, tile: { x: 40, y: 32 },
+    await seed(name, { ...freshProgress('weaver'), level: 35, tile: MERCHANT, gold: 400 })
+    await seed('늑대기사', { ...freshProgress(), level: 20, tile: { x: 40, y: 32 },
       inventory: { morphScroll: 1 }, gear: [{ id: 1, item: 'basaltBrand', level: 6 }],
       equipped: { weapon: 1, armor: null }, nextGearId: 2 })
     const [mage, knight] = await Promise.all([new Bot(server.port).join(name), new Bot(server.port).join('늑대기사')])
@@ -252,8 +336,7 @@ describe('실제 WebSocket 서버', () => {
   }, 25_000)
 
   it('자동 봇이 짧게 남은 2단과 마지막 모습을 실제 소모품으로 연장한다', async () => {
-    const store = new ProgressStore(dataDir)
-    store.write('유지마법사', { ...freshProgress('weaver'), level: 15, skills: ['haste'], lastMorph: 'skeleton',
+    await seed('유지마법사', { ...freshProgress('weaver'), level: 15, skills: ['haste'], lastMorph: 'skeleton',
       morph: 'skeleton', morphRemainingMs: 850, buffs: { spark: 850 }, inventory: { morphScroll: 1, manaStone: 1 } })
     const bot = await new Bot(server.port).join('유지마법사')
     bot.send({ type: 'autoSettings', settings: { ...DEFAULT_AUTO, maintainMorph: true } })
@@ -266,8 +349,7 @@ describe('실제 WebSocket 서버', () => {
   })
 
   it('기사의 범위 스킬 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
-    const store = new ProgressStore(dataDir)
-    store.write('회전검객', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })
+    await seed('회전검객', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })
     const bot = await new Bot(server.port).join('회전검객')
     bot.send({ type: 'quickBind', slot: 1, item: 'kilnRing' })
     bot.send({ type: 'quickUse', slot: 1 })
@@ -311,8 +393,7 @@ describe('실제 WebSocket 서버', () => {
 
   it('구매·퀵바 사용·서버 이동 가속·귀환·강화 후 재접속해 진행을 이어간다', async () => {
     const name = '신속시험객'
-    const store = new ProgressStore(dataDir)
-    store.write(name, { ...freshProgress(), gold: 500 })
+    await seed(name, { ...freshProgress(), gold: 500 })
     const bot = await new Bot(server.port).join(name)
     const witness = await new Bot(server.port).join('바람목격자')
     const shop = async () => {
@@ -397,7 +478,7 @@ describe('실제 WebSocket 서버', () => {
   it('서버 자동사냥으로 여러 마리를 잡고 금화를 주운 뒤 물약 사용과 귀환·직접 클릭 정지를 처리한다', async () => {
     const name = '자동숲검객'
     const store = new ProgressStore(dataDir)
-    store.write(name, { ...freshProgress(), level: 4, hp: maxHp(4),
+    await seed(name, { ...freshProgress(), level: 4, hp: maxHp(4),
       tile: { x: 40, y: 32 }, inventory: { emberTonic: 1, pinewind: 1, homeSeal: 1 } })
     const bot = await new Bot(server.port).join(name)
     const settings = { ...DEFAULT_AUTO, radius: 11, pickup: 'gold' as const, healHp: 1, returnHp: 1 }
@@ -439,9 +520,8 @@ describe('실제 WebSocket 서버', () => {
   }, 30_000)
 
   it('던전의 입구와 층별 계단을 이용하고, 맵별 스냅샷과 귀환을 확인한다', async () => {
-    const store = new ProgressStore(dataDir)
     const name = '굴길조사단'
-    store.write(name, { ...freshProgress(), level: 36, hp: maxHp(36), tile: MAPS.hollow.exits[0].arrival,
+    await seed(name, { ...freshProgress(), level: 36, hp: maxHp(36), tile: MAPS.hollow.exits[0].arrival,
       gear: [{ id: 1, item: 'basaltMantle', level: 30 }], equipped: { weapon: null, armor: 1 }, nextGearId: 2,
       inventory: { emberTonic: 10, homeSeal: 1, pinewind: 1 }, })
     const [explorer, witness] = await Promise.all([
@@ -509,7 +589,8 @@ describe('실제 WebSocket 서버', () => {
     const name = '옛기사'
     const { allocated, freeReset, statNoticePending, ...old } = freshProgress()
     const file = resolve(dataDir, createHash('sha256').update(name).digest('hex') + '.json')
-    await writeFile(file, JSON.stringify({ ...old, level: 15, gold: 800, tile: MERCHANT }))
+    await seed(name, freshProgress())
+    await writeFile(file, JSON.stringify({ name, owner: name, ...old, level: 15, gold: 800, tile: MERCHANT }))
     const first = await new Bot(server.port).join(name)
     const notices = (bot: Bot) => bot.messages.filter(m => m.type === 'notice' && m.text.includes('능력치가 생겼습니다'))
     expect(notices(first)).toHaveLength(1)

@@ -14,8 +14,35 @@ export function cleanName(value: string): string | null {
   return /^[가-힣A-Za-z0-9]{2,12}$/.test(name) ? name : null
 }
 
-export type ClientMessage =
-  | { type: 'join'; name: string; job?: Job; chooseJob?: boolean }
+export const CHARACTER_LIMIT = 4
+
+export function accountId(input: string): string | null {
+  const id = input.normalize('NFC')
+  return /^[가-힣A-Za-z0-9]{2,16}$/.test(id) ? id.toLowerCase() : null
+}
+
+export const limitPassword = (input: string) => Array.from(input).slice(0, 128).join('')
+
+export interface CharacterSummary {
+  slot: number
+  name: string
+  job: Job
+  level: number
+  location: string
+}
+
+export type LobbyMessage =
+  | { type: 'register'; id: string; password: string }
+  | { type: 'login'; id: string; password: string }
+  | { type: 'resume'; token: string }
+  | { type: 'createCharacter'; name: string; job: Job; slot?: number }
+  | { type: 'deleteCharacter'; name: string; confirmation: string }
+  | { type: 'enter'; name: string }
+  | { type: 'leave' | 'logout' }
+
+export type ClientMessage = LobbyMessage | GameMessage
+
+export type GameMessage =
   | { type: 'move'; x: number; y: number }
   | { type: 'attack'; id: string }
   | { type: 'pickup'; id: string }
@@ -104,7 +131,8 @@ export type GameEvent =
   | { kind: 'notice'; target: string; at: Point; text: string }
 
 export type ServerMessage =
-  | { type: 'chooseJob' }
+  | { type: 'roster'; account: string; characters: CharacterSummary[]; token?: string }
+  | { type: 'signedOut'; text?: string }
   | { type: 'welcome'; id: string }
   | { type: 'state'; tick: number; map: MapId; online: number; players: PlayerView[]; monsters: MonsterView[];
       drops: DropView[]; self: SelfView; events: GameEvent[]; announcements: string[] }

@@ -194,3 +194,9 @@ export function distance(a: Point, b: Point): number {
 export function samePoint(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y
 }
+
+export function areaName(map: MapId, point: Point, safe = isSafe(point, map)) {
+  if (map !== FIELD_MAP) return MAPS[map].name
+  if (safe) return TOWN_NAME
+  return point.x >= 50 && point.y < 31 ? BOSS_NAME : WILD_NAME
+}
