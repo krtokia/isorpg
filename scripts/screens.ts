@@ -82,9 +82,10 @@ try {
   await phonePage.screenshot({ path: 'docs/screens/03-pack-phone.png' })
   const before = phone.player()
   const tonic = phone.state!.self.inventory.emberTonic ?? 0
-  if (before.hp < before.maxHp && tonic) {
+  if (before.maxHp - before.hp > phone.state!.self.hpRegen && tonic) {
     await phonePage.locator('#inventory').getByRole('button', { name: '물약 사용' }).tap()
-    await phone.wait(state => phone.player(state).hp > before.hp && (state.self.inventory.emberTonic ?? 0) === tonic - 1,
+    await phone.wait(state => (state.self.inventory.emberTonic ?? 0) === tonic - 1 &&
+      state.events.some(e => e.kind === 'heal' && e.target === phone.id && e.amount > 0),
       '가방에서 물약 사용')
   }
   await phonePage.getByRole('button', { name: '가방 닫기' }).tap()
@@ -230,7 +231,7 @@ try {
     const name = job === 'keeper' ? '동굴기사' : '동굴마법사'
     const skill = job === 'keeper' ? 'kilnRing' : 'spindle'
     const data = freshProgress(job)
-    const start = job === 'keeper' ? { map: 'hollow' as const, tile: { x: 18, y: 16 } }
+    const start = job === 'keeper' ? { map: 'hollow' as const, tile: { x: 9, y: 9 } }
       : { map: 'vault' as const, tile: { x: 5, y: 9 } }
     fixtures.set(name, { ...data, level: 24, ...start,
       hp: maxHp(24, job), mp: maxMp(24, job), skills: SKILL_IDS.filter(id => SKILLS[id].job === job),

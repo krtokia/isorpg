@@ -1,3 +1,4 @@
+import type { MonsterSize } from './melee.js'
 import { dungeonFloor, FLOORS, floorTable } from './floors.js'
 import type { DungeonBoss, Floor } from './floors.js'
 import { TROPHIES } from './boss-gear.js'
@@ -84,9 +85,11 @@ export function actionTimes(buffs: BuffTimes, now: number) {
   return { stepMs, attackMs }
 }
 
-export type MonsterShape = 'mossling' | 'thornback' | 'cinderKnight'
+export type MonsterShape = 'mossling' | 'thornback' | 'cinderKnight' | 'caveBat' | 'silkSpider' | 'stoneBear'
 
 interface MonsterSpec {
+  size: MonsterSize
+  slowMs?: number
   name: string
   shape: MonsterShape
   tone: 'field' | 'cave' | 'crypt'
@@ -112,20 +115,23 @@ const fieldAccessories = ['vitalBelt', 'manaNecklace', 'guardEarring', 'agilityR
 const plateDrops = ['plateHelm', 'plateGloves', 'plateGreaves', 'plateBoots'] as const
 const deepAccessories = ['recoveryBelt', 'springNecklace', 'sageEarring', 'magicRing', 'mightRing'] as const
 
+const shallowGear = [...fieldAccessories, 'steelKnife', 'broadSword', 'quarryBlade', 'ironShield'] as const
+const deepGear = [...deepAccessories, 'obsidianKnife', 'huntSword', 'towerShield'] as const
+
 const mossling = {
-  name: '슬라임', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
+  name: '슬라임', size: 'small', shape: 'mossling', tone: 'field', hp: 25, attack: 4, defense: 0, attackMs: 1100, sight: 4,
   leash: 7, stepMs: 510, respawnMs: 10_000, xp: 18, gold: 10, goldChance: 1,
   loot: [['emberTonic', .25], ['bronzeSplinter', .0833], ['pineVest', .0267, leatherDrops], ['homeSeal', .0233], ['manaStone', .012]],
 } as const satisfies MonsterSpec
 
 const thornback = {
-  name: '멧돼지', shape: 'thornback', tone: 'field', hp: 49, attack: 10, defense: 0, attackMs: 950, sight: 5,
+  name: '멧돼지', size: 'large', shape: 'thornback', tone: 'field', hp: 49, attack: 10, defense: 0, attackMs: 950, sight: 5,
   leash: 9, stepMs: 380, respawnMs: 16_000, xp: 34, gold: 24, goldChance: 1,
-  loot: [['emberTonic', .15], ['briarEdge', .1833], ['briarCoat', .06, chainDrops], ['homeSeal', .0433], ['moonGleam', .0133], ['morphScroll', .004]],
+  loot: [['emberTonic', .15], ['briarEdge', .1833, ['trailKnife', 'brushSword', 'woodShield']], ['briarCoat', .06, chainDrops], ['homeSeal', .0433], ['moonGleam', .0133], ['morphScroll', .004]],
 } as const satisfies MonsterSpec
 
 const cinderKnight = {
-  name: '흑기사', shape: 'cinderKnight', tone: 'field', hp: 148, attack: 22, defense: 0, attackMs: 840,
+  name: '흑기사', size: 'large', shape: 'cinderKnight', tone: 'field', hp: 148, attack: 22, defense: 0, attackMs: 840,
   sight: 6, leash: 10, stepMs: 320, respawnMs: 40_000, xp: 110, gold: 90, goldChance: 1,
   loot: [['duskBrand', .3333], ['ashMail', .1833, fieldAccessories], ['homeSeal', .1167], ['moonGleam', .12],
     ['bladeScript', .04], ['coatScript', .04], ['mageStaff', .12]],
@@ -135,18 +141,18 @@ const cinderKnight = {
 const commonMonsters = {
   mossling, thornback, cinderKnight,
   sootMoss: { ...mossling, name: '동굴 슬라임', tone: 'cave', defense: 1,
-    loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06, fieldAccessories], ['shaleCoat', .04, chainDrops], ['coatScript', .008], ['royalTonic', .025], ['manaStone', .018]] },
+    loot: [['emberTonic', .23], ['homeSeal', .035], ['sootSaber', .06, shallowGear], ['shaleCoat', .04, chainDrops], ['coatScript', .008], ['royalTonic', .025], ['manaStone', .018]] },
   shaleTusk: { ...thornback, name: '동굴 멧돼지', tone: 'cave', attack: 9.6, defense: 2,
-    loot: [['emberTonic', .13], ['homeSeal', .055], ['sootSaber', .12, fieldAccessories], ['shaleCoat', .09, chainDrops],
+    loot: [['emberTonic', .13], ['homeSeal', .055], ['sootSaber', .12, shallowGear], ['shaleCoat', .09, chainDrops],
       ['moonGleam', .022], ['bladeScript', .016], ['coatScript', .016], ['book_fault', .003], ['book_scatter', .003], ['royalTonic', .04]] },
   flintMoss: { ...mossling, name: '검은 슬라임', tone: 'crypt', hp: 130, defense: 1,
-    loot: [['emberTonic', .22], ['homeSeal', .045], ['basaltBrand', .05, deepAccessories], ['basaltMantle', .035, plateDrops], ['coatScript', .014], ['royalTonic', .045]] },
+    loot: [['emberTonic', .22], ['homeSeal', .045], ['basaltBrand', .05, deepGear], ['basaltMantle', .035, plateDrops], ['coatScript', .014], ['royalTonic', .045]] },
   basaltTusk: { ...thornback, name: '뿔멧돼지', tone: 'crypt', hp: 180, attack: 11.6, defense: 2,
-    loot: [['emberTonic', .12], ['homeSeal', .065], ['basaltBrand', .11, deepAccessories], ['basaltMantle', .08, plateDrops],
+    loot: [['emberTonic', .12], ['homeSeal', .065], ['basaltBrand', .11, deepGear], ['basaltMantle', .08, plateDrops],
       ['moonGleam', .032], ['bladeScript', .024], ['coatScript', .024], ['book_fault', .006], ['book_scatter', .006], ['royalTonic', .07], ['crystalStaff', .035], ['morphScroll', .008]] },
 } as const satisfies Record<string, MonsterSpec>
 
-const bossLoot = [['basaltBrand', .39, deepAccessories], ['basaltMantle', .245, plateDrops], ['homeSeal', .14], ['moonGleam', .17],
+const bossLoot = [['basaltBrand', .39, deepGear], ['basaltMantle', .245, plateDrops], ['homeSeal', .14], ['moonGleam', .17],
       ['bladeScript', .065], ['coatScript', .065], ['book_fault', .01], ['book_scatter', .01], ['royalTonic', .65], ['crystalStaff', .22]] as const satisfies MonsterSpec['loot']
 
 function bossSpec(f: Floor): MonsterSpec {
@@ -155,7 +161,15 @@ function bossSpec(f: Floor): MonsterSpec {
     stepMs: f.stepMs, respawnMs: (105 + (f.depth - 1) * 45) * 1000, gold: 100,
     loot: f.depth === 1 ? commonMonsters.shaleTusk.loot : bossLoot }
 }
+// The three species share the local slime/boar reward and health tier wherever they spawn.
+const wildlife = {
+  caveBat: { ...mossling, name: '갈색 박쥐', shape: 'caveBat', stepMs: 260 },
+  silkSpider: { ...mossling, name: '실거미', shape: 'silkSpider', slowMs: 1200 },
+  stoneBear: { ...thornback, name: '바위 곰', shape: 'stoneBear', stepMs: 540, defense: 3 },
+} as const satisfies Record<string, MonsterSpec>
+
 export const MONSTERS = {
+  ...wildlife,
   ...commonMonsters, ...floorTable(FLOORS.map(f => [f.boss, bossSpec(f)] as const)),
 }
 
@@ -180,11 +194,11 @@ export function monsterName(kind: MonsterKind, map: MapId) {
 
 const MONSTER_SPAWNS: readonly { kind: MonsterKind; at: Point }[] = [
   { kind: 'mossling', at: { x: 41, y: 32 } },
-  { kind: 'mossling', at: { x: 42, y: 38 } },
-  { kind: 'mossling', at: { x: 44, y: 30 } },
+  { kind: 'caveBat', at: { x: 42, y: 38 } },
+  { kind: 'silkSpider', at: { x: 44, y: 30 } },
   { kind: 'mossling', at: { x: 48, y: 42 } },
   { kind: 'thornback', at: { x: 47, y: 34 } },
-  { kind: 'thornback', at: { x: 49, y: 39 } },
+  { kind: 'stoneBear', at: { x: 49, y: 39 } },
   { kind: 'thornback', at: { x: 53, y: 36 } },
   { kind: 'cinderKnight', at: { x: 53, y: 27 } },
 ]
@@ -197,11 +211,13 @@ function spawns(kind: MonsterKind, points: readonly [number, number][]): Spawn[]
 
 function floorSpawns(f: Floor) {
   const mobs = f.depth === 1 ? [
-    ...spawns('sootMoss', [[9, 8], [9, 16], [19, 10], [17, 23], [31, 15], [32, 30]]),
-    ...spawns('shaleTusk', [[8, 26], [20, 18], [21, 33], [31, 19], [37, 29]]),
+    ...spawns('sootMoss', [[9, 8], [9, 16]]), ...spawns('silkSpider', [[19, 10]]), ...spawns('caveBat', [[17, 23]]),
+    ...spawns('sootMoss', [[31, 15], [32, 30]]), ...spawns('shaleTusk', [[8, 26], [20, 18]]),
+    ...spawns('stoneBear', [[21, 33]]), ...spawns('shaleTusk', [[31, 19], [37, 29]]),
   ] : [
-    ...spawns('flintMoss', [[8, 9], [15, 6], [19, 12], [10, 21], [26, 19], [34, 17]]),
-    ...spawns('basaltTusk', [[13, 12], [6, 22], [19, 24], f.depth === 2 ? [28, 28] : [19, 29], [32, 12]]),
+    ...spawns('flintMoss', [[8, 9], [15, 6]]), ...spawns('silkSpider', [[19, 12]]), ...spawns('caveBat', [[10, 21]]),
+    ...spawns('flintMoss', [[26, 19], [34, 17]]), ...spawns('basaltTusk', [[13, 12], [6, 22]]),
+    ...spawns('stoneBear', [[19, 24]]), ...spawns('basaltTusk', [f.depth === 2 ? [28, 28] : [19, 29], [32, 12]]),
   ]
   mobs.push({ kind: f.boss, at: { x: 35, y: 33 } })
   return mobs.map(({ kind, at }) => ({ kind, at: floorPoint(f, at.x, at.y) }))
@@ -213,10 +229,18 @@ export const MAP_COMBAT: Record<MapId, { stats: number; rewards: number; spawns:
 }
 
 export function monsterStats(kind: MonsterKind, map: MapId) {
-  const spec = MONSTERS[kind]
+  const spec: MonsterSpec = MONSTERS[kind]
+  let habitat = spec
+  const floor = dungeonFloor(map)
+  if (floor && Object.hasOwn(wildlife, kind)) {
+    const large = spec.size === 'large'
+    habitat = floor.depth === 1 ? (large ? commonMonsters.shaleTusk : commonMonsters.sootMoss)
+      : (large ? commonMonsters.basaltTusk : commonMonsters.flintMoss)
+  }
   const { stats, rewards } = MAP_COMBAT[map]
-  return { ...spec, hp: Math.round(spec.hp * stats), attack: Math.round(spec.attack * stats),
-    defense: Math.round(spec.defense * stats), xp: spec.xp * rewards, gold: spec.gold * rewards }
+  return { ...spec, loot: habitat.loot, hp: Math.round(habitat.hp * stats), attack: Math.round(habitat.attack * stats),
+    defense: Math.round((habitat.defense + (habitat !== spec ? spec.defense : 0)) * stats),
+    xp: habitat.xp * rewards, gold: habitat.gold * rewards }
 }
 
 export const LEVEL_CAP = 60

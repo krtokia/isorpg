@@ -113,7 +113,7 @@ kbd { padding: 1px 4px; border: 1px solid #67563c; background: #221e18; color: #
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas: "attack helm defense" "necklace portrait earring" "armor portrait gloves"
-    "weapon portrait belt" "ringLeft greaves ringRight" ". boots .";
+    "shield portrait weapon" "ringLeft belt ringRight" ". greaves boots";
   gap: 4px; margin-top: 10px; padding: 7px;
   background: radial-gradient(ellipse at center, #3d4133, #24271e 75%); border: 1px solid #645439;
 }

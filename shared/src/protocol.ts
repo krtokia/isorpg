@@ -1,3 +1,4 @@
+import type { MonsterSize } from './melee.js'
 import type { Floor } from './floors.js'
 import type { MorphId } from './morph.js'
 import type { DerivedStats, Stat, Stats } from './stats.js'
@@ -78,7 +79,8 @@ export interface PlayerView extends Point {
   ward: boolean
   hasted: boolean
   casting: boolean
-  weapon: 'blade' | 'greatblade' | 'staff' | null
+  shield: boolean
+  weapon: 'dagger' | 'blade' | 'greatblade' | 'staff' | null
   helm: 'helm' | 'hood' | null
   trophySlots?: { weapon: boolean; helm: boolean; armor: boolean }
   armored: boolean
@@ -94,6 +96,7 @@ export interface MonsterView extends Point {
   stunned: boolean
   slowed: boolean
   kind: MonsterKind
+  size: MonsterSize
   direction: number
   hp: number
   maxHp: number
@@ -130,7 +133,7 @@ export interface SelfView extends DerivedStats {
 export type GameEvent =
   | { kind: 'skill'; skill: SkillId | 'bolt' | 'arrow'; caster: string; target: string; from: Point; at: Point }
   | { kind: 'bossCast'; pattern: Floor['pattern']; target: string; from: Point; at: Point }
-  | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number }
+  | { kind: 'hit'; attacker: string; target: string; at: Point; damage: number; blocked?: boolean }
   | { kind: 'death'; target: string; at: Point }
   | { kind: 'respawn'; target: string; at: Point }
   | { kind: 'morph'; target: string; at: Point }

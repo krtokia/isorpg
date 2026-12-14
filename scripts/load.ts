@@ -80,11 +80,14 @@ async function runBots() {
     const primary = Math.floor(pointBudget(level) / 2)
     data.allocated[job === 'keeper' ? 'strength' : 'magic'] = primary
     data.allocated[job === 'keeper' ? 'vitality' : 'mana'] = pointBudget(level) - primary
-    const kit: GearId[] = ['basaltMantle', 'sootSaber', 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots',
+    const blades = ['steelKnife', 'sootSaber', 'quarryBlade'] as const
+    const weapon = job === 'keeper' ? blades[index % blades.length] : 'mageStaff'
+    const kit: GearId[] = ['basaltMantle', weapon, 'chainHelm', 'chainGloves', 'chainGreaves', 'chainBoots',
       'vitalBelt', 'manaNecklace', 'guardEarring', 'agilityRing', 'strengthRing']
+    if (weapon !== 'quarryBlade') kit.push(job === 'keeper' ? 'ironShield' : 'buckler')
     for (const item of kit) {
       const id = data.nextGearId++
-      data.gear.push({ id, item, level: item === 'basaltMantle' ? 35 : item === 'sootSaber' ? 1 : 0 })
+      data.gear.push({ id, item, level: item === 'basaltMantle' ? 35 : item === weapon ? 1 : 0 })
       data.equipped[equipDestination(data.equipped, item)] = id
     }
     const { maxHp, maxMp } = deriveStats({ ...data, level })
@@ -102,6 +105,7 @@ async function runBots() {
   let states = 0
   const morphed = new Set<string>()
   const experienceBuffed = new Set<number>()
+  let blocks = 0
   let autoStates = 0
   const casts = { splitCoal: 0, spindle: 0 }
   const observedMaps = new Map<number, MapId>()
@@ -145,6 +149,7 @@ async function runBots() {
           if (message.self.buffs.experience) experienceBuffed.add(index)
           for (const player of message.players) if (player.morph) morphed.add(player.id)
           for (const e of message.events) {
+            if (e.kind === 'hit' && e.target === id && e.blocked) blocks++
             if (e.kind === 'skill' && e.caster === id && (e.skill === 'splitCoal' || e.skill === 'spindle')) casts[e.skill]++
           }
           if (message.self.auto.action) autoStates++
@@ -187,7 +192,7 @@ async function runBots() {
     if (!casts.spindle || !casts.splitCoal) throw new Error('직업별 스킬 시전 누락')
     if (morphed.size !== 7) throw new Error('변신 봇 수 불일치')
     if (experienceBuffed.size !== 5) throw new Error('경험치 물약 자동 유지 봇 수 불일치')
-    console.log(JSON.stringify({ experienceBuffed: experienceBuffed.size, morphed: morphed.size, bots: connected, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
+    console.log(JSON.stringify({ experienceBuffed: experienceBuffed.size, morphed: morphed.size, bots: connected, blocks, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))
   } finally {
     for (const timer of timers) clearTimeout(timer)
     for (const socket of sockets) socket.terminate()

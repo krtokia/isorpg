@@ -8,8 +8,8 @@ import {
   BAG_SLOTS, BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, gearName, isGear,
   ITEM_IDS, ITEMS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
-import { enhancementType, equipDestination, gearSpec, gearPower, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
-import { STAT_NAMES } from '../../shared/src/stats.js'
+import { enhancementType, equipDestination, gearSpec, gearPower, isTwoHanded, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
+import { attackLabel, basicRange, shieldBlockChance, STAT_NAMES } from '../../shared/src/stats.js'
 import type { Binding, ConsumableId, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
 import { MERCHANT } from '../../shared/src/map.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
@@ -54,7 +54,7 @@ function description(item: ConsumableId): string {
     case 'heal': return `HP ${spec.heal} 회복`
     case 'waystone': return `바위 동굴 ${spec.name.split(' ')[0]} 입구 · 권장 레벨 ${dungeonFloor(spec.destination)!.level} · 시전 0.8초`
     case 'return': return '변방 마을로 귀환'
-    case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '방어구 5종 강화'
+    case 'enhance': return spec.slot === 'weapon' ? '무기 강화' : '방패 포함 방어구 6종 강화'
     case 'experience': return '10분간 몬스터 처치 경험치 ×2 · 다시 사용하면 10분으로 갱신'
     case 'speed': {
       const buff = SPEED_BUFFS[spec.buff]
@@ -90,18 +90,40 @@ function itemEffects(gear: Gear) {
   return { ...spec, attack: spec.slot === 'weapon' ? power : 0, defense: spec.slot === 'weapon' ? 0 : power }
 }
 
-function gearDescription(self: SelfView, gear: Gear) {
+function gearDescription(self: SelfView, gear: Gear, job: PlayerView['job']) {
   const worn = wornSlot(self.equipped, gear)
   const slot = worn ?? equipDestination(self.equipped, gear.item)
   const old = self.gear.find(g => g.id === self.equipped[slot])
   const current = old && itemEffects(old)
   const next = itemEffects(gear)
   const effects: string[] = [], changes: string[] = []
+  const compare = (label: string, delta: number, unit = '') => {
+    if (delta) changes.push(`${label} ${delta > 0 ? '+' : '−'}${Math.abs(delta)}${unit}`)
+  }
+  const compareMelee = slot === 'weapon' && !!(next.melee || current?.melee)
+  if (compareMelee) {
+    const small = gearPower(gear, 'small'), large = gearPower(gear, 'large')
+    effects.push(`작은 몹 ${small} / 큰 몹 ${large}`)
+    effects.push(`공속 ${next.melee?.pace ?? '보통'} ×${next.melee?.speed ?? 1}`)
+    if (next.melee) effects.unshift(next.melee.family === 'greatsword' ? '양손 대검' : next.melee.name)
+    compare('작은 몹', small - (old ? gearPower(old, 'small') : 0))
+    compare('큰 몹', large - (old ? gearPower(old, 'large') : 0))
+    compare('공속', Math.round(100 * ((next.melee?.speed ?? 1) - (current?.melee?.speed ?? 1))), '%p')
+    if (job === 'weaver') effects.push('마법 기본 공격 공속 ×1')
+    if (isTwoHanded(gear.item) && self.equipped.shield !== null) effects.push('장착 시 방패 해제')
+  }
+  if (slot === 'shield') {
+    const block = Math.round(100 * shieldBlockChance(next.block ?? 0, job))
+    effects.push(`막기 ${block}%`)
+    if (next.heavy) effects.push('기사 전용')
+    compare('막기', block - Math.round(100 * shieldBlockChance(current?.block ?? 0, job)), '%p')
+  }
   for (const key of effectKeys) {
+    if (key === 'attack' && compareMelee && job !== 'weaver') continue
     const value = next[key] ?? 0
     if (value) effects.push(`${effectNames[key]} +${value}`)
     const delta = value - (current?.[key] ?? 0)
-    if (delta) changes.push(`${effectNames[key]} ${delta > 0 ? '+' : '−'}${Math.abs(delta)}`)
+    compare(effectNames[key], delta)
   }
   const summary = [slotName(slot), ...effects].join(' · ')
   if (worn) return summary + '\n장착 중'
@@ -422,6 +444,8 @@ export class ItemsUi {
     const portrait = drawActor('self', 0, player)
     portrait.setAttribute('aria-label', this.morph ? MORPHS[this.morph].name : JOBS[player.job].name)
     element('gear-portrait').replaceChildren(portrait)
+    const weapon = self.gear.find(g => g.id === self.equipped.weapon)
+    const twoHanded = weapon && isTwoHanded(weapon.item)
     const controls = GEAR_SLOTS.map(slot => {
       const gear = self.gear.find(g => g.id === self.equipped[slot])
       const name = slotName(slot)
@@ -433,21 +457,21 @@ export class ItemsUi {
       control.disabled = !gear
       const text = document.createElement('span')
       const label = document.createElement('small')
-      label.textContent = name
+      label.textContent = slot === 'shield' && twoHanded ? '방패 · 양손 사용 중' : name
       text.append(label)
       if (gear) {
         const item = document.createElement('strong')
         if (isTrophy(gear.item)) item.className = 'trophy-name'
         item.textContent = slot === 'weapon' && naturalWeapon !== null ? '보관 중' : gearName(gear)
         text.append(item)
-        control.title = gearName(gear)
+        control.title = gearName(gear) + '\n' + gearDescription(self, gear, this.job)
         control.append(icon(gear.item, 24))
       }
       control.append(text)
       return control
     })
     element('gear-slots').replaceChildren(...controls)
-    element('weapon-power').textContent = `공격력 ${self.attack}`
+    element('weapon-power').textContent = `공격력 ${attackLabel(self, basicRange(player))}`
     element('armor-power').textContent = `방어력 ${self.defense}`
     element('pack-gold').textContent = String(self.gold)
     element('bag-space').textContent = `${self.bagSlots}/${BAG_SLOTS}`
@@ -473,8 +497,11 @@ export class ItemsUi {
       const equipped = wornSlot(self.equipped, gear)
       const action = equipped ? '해제' : '장착'
       const equip = button(action, () => this.send({ type: 'equip', gearId: gear.id }), `${gearName(gear)} ${action}`)
-      equip.disabled = !equipped && ITEMS[gear.item].slot === 'weapon' && naturalWeapon !== null
-      const row = itemRow(gear.item, gearName(gear), gearDescription(self, gear), equip)
+      const spec = gearSpec(gear.item)
+      equip.disabled = !equipped && (spec.slot === 'weapon' && naturalWeapon !== null ||
+        spec.slot === 'shield' && (!!twoHanded || !!spec.heavy && this.job === 'weaver'))
+      if (spec.slot === 'shield' && twoHanded) equip.title = '양손 대검을 먼저 해제하세요.'
+      const row = itemRow(gear.item, gearName(gear), gearDescription(self, gear, this.job), equip)
       row.addEventListener('click', event => {
         if (!(event.target as HTMLElement).closest('button')) equip.click()
       })
@@ -517,7 +544,7 @@ export class ItemsUi {
           if (learned) buy.textContent = '익힘'
           else if (self.inventory[item]) buy.textContent = '보유'
         }
-        const detail = isGear(item) ? gearDescription(self, { id: 0, item, level: 0 }) : description(item)
+        const detail = isGear(item) ? gearDescription(self, { id: 0, item, level: 0 }, this.job) : description(item)
         rows.push(itemRow(item, spec.name, detail, buy))
       } else if (this.shopTab === 'sell' && !isGear(item) && self.inventory[item]) {
         rows.push(itemRow(item, `${spec.name} × ${self.inventory[item]}`, description(item),
@@ -530,7 +557,7 @@ export class ItemsUi {
         const sell = button(worn ? '장착 중' : `${ITEMS[gear.item].sell} 금화`,
           () => this.send({ type: 'sell', gearId: gear.id }), `${gearName(gear)} 판매`)
         sell.disabled = !!worn
-        rows.push(itemRow(gear.item, gearName(gear), gearDescription(self, gear), sell))
+        rows.push(itemRow(gear.item, gearName(gear), gearDescription(self, gear, this.job), sell))
       }
     }
     if (!rows.length) {

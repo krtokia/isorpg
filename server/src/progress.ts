@@ -7,7 +7,7 @@ import { CHARACTER_LIMIT, cleanName } from '../../shared/src/protocol.js'
 import type { CharacterSummary } from '../../shared/src/protocol.js'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { acceptsGear, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, LEVEL_CAP, QUICKBAR_SIZE, BUFFS, xpNeeded, legacyXpNeeded } from '../../shared/src/content.js'
+import { acceptsGear, isTwoHanded, gearSpec, emptyEquipment, enhancementType, GEAR_SLOTS, isGear, ITEM_IDS, ITEMS, LEVEL_CAP, QUICKBAR_SIZE, BUFFS, xpNeeded, legacyXpNeeded } from '../../shared/src/content.js'
 import type { Stats } from '../../shared/src/stats.js'
 import { CREATION_POINTS, deriveStats, spentPoints, starterEquipment, validCreation, maxHp, maxMp, noAllocation, pointsLeft, STAT_KEYS } from '../../shared/src/stats.js'
 import type { BuffId, BuffTimes, Binding, Equipment, Gear, Inventory, WeaponId } from '../../shared/src/content.js'
@@ -72,7 +72,7 @@ type SavedBag = Pick<Partial<Progress>, 'gear' | 'inventory' | 'nextGearId'> & {
   weapon?: WeaponId | null
 }
 
-export function restoreBag(data: SavedBag) {
+export function restoreBag(data: SavedBag & { job?: Job }) {
   const inventory: Inventory = {}
   const gear: Gear[] = []
   const ids = new Set<number>()
@@ -102,6 +102,10 @@ export function restoreBag(data: SavedBag) {
   if (equipped.weapon === null && data.weapon) {
     equipped.weapon = gear.find(entry => entry.item === data.weapon && acceptsGear('weapon', entry.item))?.id ?? null
   }
+  const weapon = gear.find(piece => piece.id === equipped.weapon)
+  const shield = gear.find(piece => piece.id === equipped.shield)
+  // A damaged full save may exceed 24 slots until the owner frees one. Keep every copy.
+  if (shield && ((weapon && isTwoHanded(weapon.item)) || (data.job === 'weaver' && gearSpec(shield.item).heavy))) equipped.shield = null
   return { inventory, gear, equipped, nextGearId }
 }
 

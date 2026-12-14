@@ -19,10 +19,10 @@ export function itemIcon(item: ItemId): Icon {
 }
 export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(itemIcon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & { morph?: MorphId | null; helm?: PlayerView['helm'] }
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & { shield?: boolean; morph?: MorphId | null; helm?: PlayerView['helm'] }
 
-function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0) {
-  const tip = large ? -36 : -22
+function sword(pen: Pen, x: number, y: number, angle: number, large: boolean, glow = 0, short = false) {
+  const tip = large ? -36 : short ? -15 : -22
   const width = large ? 4 : 2.5
   pen.save()
   pen.translate(x, y)
@@ -77,10 +77,16 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
       [hand + 2, -22], [hand - 2, -19], [hand - 5, -24]], '#30362c')
     line(pen, '#c5af83', [[hand - 3, -33], [hand + 2, -34]])
   }
+  if (outfit?.shield) {
+    pen.save()
+    pen.translate(-13, -22)
+    shield(pen)
+    pen.restore()
+  }
   if (outfit?.weapon === 'staff') {
     line(pen, '#967451', [[12, -4], [17, -43]], 3)
     diamond(pen, outfit?.glow ? '#ffe5a5' : '#9be9df', 17, -44, 4, 6)
-  } else if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow)
+  } else if (outfit?.weapon) sword(pen, 13, -19, .86 + aim.x * .28, outfit.weapon === 'greatblade', outfit.glow, outfit.weapon === 'dagger')
   if (merchant) {
     poly(pen, '#784b32', [[10, -26], [20, -26], [22, -14], [18, -10], [10, -11]], '#372c22')
     line(pen, '#dab47c', [[11, -23], [20, -23]], 2)
@@ -123,6 +129,60 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
       [lean + 5, -49]], '#5b4730')
     line(pen, '#efd49b', [[lean - 13, -51], [lean + 3, -51], [lean + 12, -53]])
   }
+}
+
+function shield(pen: Pen) {
+  poly(pen, '#586966', [[-10,-9],[0,-12],[10,-9],[9,2],[5,9],[0,13],[-6,8],[-9,2]], '#dbc38b')
+  poly(pen, '#384a4a', [[0,-9],[8,-7],[7,2],[0,10]])
+  diamond(pen, '#e0bc78', 0, -1, 3, 4, '#443d33')
+}
+
+function bat(pen: Pen, direction: number) {
+  const face = directionVector(direction).x * 3
+  oval(pen, '#17211b70', 0, 1, 13, 4)
+  for (const side of [-1, 1]) {
+    pen.save()
+    pen.scale(side, 1)
+    poly(pen, '#935b55', [[3,-23],[12,-35],[26,-40],[21,-29],[24,-22],[16,-25],[12,-17],[8,-21],[4,-15]], '#392c32')
+    line(pen, '#d59477', [[4,-24],[12,-32],[22,-37],[16,-26]], 1.4)
+    pen.restore()
+  }
+  oval(pen, '#61463d', 0,-21,6,9)
+  for (const side of [-1,1]) {
+    poly(pen, '#81594e', [[face+side,-26],[face+side*6,-36],[face+side*7,-25]], '#47352f')
+    oval(pen, '#ffcf78', face+side*3,-24,1.3,1.2)
+  }
+}
+
+function spider(pen: Pen, direction: number) {
+  const face = directionVector(direction).x * 5
+  oval(pen, '#17211b75', 0, 0, 18, 6)
+  for (const side of [-1,1]) {
+    for (let i = 0; i < 4; i++) {
+      line(pen, '#b39779', [[side*4,-9],[side*(14+i*2),-20+i*4],[side*(21-i),-10+i*4]], 2)
+    }
+  }
+  oval(pen, '#443848', -face,-14,10,8)
+  diamond(pen, '#cd906a', -face,-16,3,4)
+  oval(pen, '#68515a', face,-7,7,5)
+  for (const x of [-3,0,3]) oval(pen, '#e9d19b', face+x,-6,1,1)
+}
+
+function bear(pen: Pen, direction: number) {
+  const face = directionVector(direction).x * 8
+  oval(pen, '#18211fa0', 1,1,26,9)
+  for (const x of [-15,13]) {
+    poly(pen, '#4c514a', [[x-7,-23],[x+6,-22],[x+7,-1],[x+3,2],[x-7,0]], '#343931')
+  }
+  poly(pen, '#747a68', [[-25,-29],[-20,-45],[-10,-52],[13,-49],[23,-36],[25,-19],[12,-10],[-12,-11],[-23,-16]], '#363e39')
+  for (const x of [-12,0,12]) {
+    poly(pen, '#98a18d', [[x-8,-39],[x-4,-50],[x+4,-53],[x+8,-43],[x,-35]], '#535c52')
+  }
+  for (const side of [-1,1]) oval(pen, '#52594e', face+side*12,-42,5,6)
+  poly(pen, '#869081', [[face-14,-36],[face-8,-44],[face+7,-45],[face+14,-37],[face+11,-22],[face,-17],[face-11,-23]], '#3d473f')
+  line(pen, '#ffc777', [[face-8,-33],[face-4,-32]], 2)
+  line(pen, '#ffc777', [[face+4,-32],[face+8,-33]], 2)
+  oval(pen, '#3d453c', face,-25,5,3)
 }
 
 function mossling(pen: Pen, direction: number, eyeColor: string) {
@@ -244,6 +304,9 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
       if (tone === 'crypt') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
       if (floor && floor.depth > 2) pen.filter = `saturate(.70) hue-rotate(${floor.depth * 24}deg) brightness(.82)`
       switch (shape) {
+        case 'caveBat': bat(pen, direction); break
+        case 'silkSpider': spider(pen, direction); break
+        case 'stoneBear': bear(pen, direction); break
         case 'mossling': mossling(pen, direction, dungeonEye ?? '#dcac62'); break
         case 'thornback': thornback(pen, direction, dungeonEye ?? '#e19d5b'); break
         case 'cinderKnight': knight(pen, direction, dungeonEye ?? '#fa735c'); break
@@ -339,6 +402,8 @@ function drawIconBody(pen: Pen, icon: Icon) {
       [12, -6], [9, -2], [8, 10], [0, 13], [-8, 10], [-9, -2], [-12, -6]], '#292c26')
     line(pen, '#ede0b1', [[-8, -5], [0, -2], [8, -5]], 1.5)
     line(pen, '#534638', [[-7, 6], [0, 8], [7, 6]], 2)
+  } else if (icon === 'shield') {
+    shield(pen)
   } else if (icon === 'hood') {
     poly(pen, '#849cbb', [[-10,9],[-9,-4],[-2,-13],[5,-10],[10,-2],[11,10],[4,7],
       [6,0],[2,-5],[-4,-3],[-6,3],[-4,7]], '#364255')
@@ -386,6 +451,6 @@ function drawIconBody(pen: Pen, icon: Icon) {
   } else {
     const large = icon === 'greatblade'
     pen.scale(large ? .72 : .93, large ? .72 : .93)
-    sword(pen, large ? -9 : -7, large ? 10 : 7, .83, large)
+    sword(pen, large ? -9 : -7, large ? 10 : 7, .83, large, 0, icon === 'dagger')
   }
 }

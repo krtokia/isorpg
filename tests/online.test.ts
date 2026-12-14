@@ -433,26 +433,26 @@ describe('실제 WebSocket 서버', () => {
     bot.send({ type: 'shopOpen' })
     await bot.until(s => s.self.shop, '상점 열기')
     const items = ['bronzeSplinter', 'leatherHelm', 'pineVest', 'leatherGloves', 'leatherGreaves', 'leatherBoots',
-      'hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing'] as const
+      'hideBelt', 'copperNecklace', 'copperEarring', 'strengthRing', 'strengthRing', 'buckler'] as const
     for (const item of items) bot.send({ type: 'buy', item })
     bot.send({ type: 'buy', item: 'coatScript' })
-    const bought = await bot.until(s => s.self.gear.length === 11 && s.self.inventory.coatScript === 1, '장비와 주문서 구매')
+    const bought = await bot.until(s => s.self.gear.length === 12 && s.self.inventory.coatScript === 1, '장비와 주문서 구매')
     // Leave room in the rolling packet limit between the two batches.
     await new Promise(resolve => setTimeout(resolve, 1050))
     for (const piece of bought.self.gear) bot.send({ type: 'equip', gearId: piece.id })
     const worn = await bot.until(s => Object.values(s.self.equipped).every(id => id !== null), '전 부위 착용')
-    expect(new Set(Object.values(worn.self.equipped)).size).toBe(11)
-    expect(worn.self).toMatchObject({ defense: 6, stats: { strength: 8 }, attack: 17, maxHp: 59, maxMp: 32 })
+    expect(new Set(Object.values(worn.self.equipped)).size).toBe(12)
+    expect(worn.self).toMatchObject({ defense: 7, stats: { strength: 8 }, attack: 17, maxHp: 59, maxMp: 32 })
     const helm = worn.self.equipped.helm!
     bot.send({ type: 'enhance', gearId: helm, scroll: 'coatScript', level: 0, confirmRisk: false })
-    const upgraded = await bot.until(s => s.self.defense === 7, '투구 안전 강화')
+    const upgraded = await bot.until(s => s.self.defense === 8, '투구 안전 강화')
     await bot.close()
     await server.close()
     server = await startServer({ port: 0, dataDir })
     const back = await new Bot(server.port).join(name)
     expect(back.state!.self.equipped).toEqual(worn.self.equipped)
     expect(back.state!.self.gear).toEqual(upgraded.self.gear)
-    expect(back.state!.self).toMatchObject({ defense: 7, stats: { strength: 8 } })
+    expect(back.state!.self).toMatchObject({ defense: 8, stats: { strength: 8 } })
     expect(back.state!.self.inventory.coatScript).toBeUndefined()
     expect(back.player().helm).toBe('helm')
   }, 15000)
@@ -623,6 +623,51 @@ describe('실제 WebSocket 서버', () => {
     expect(returned.players.some(player => player.id === witness.id)).toBe(true)
     expect(returned.self.inventory.homeSeal).toBeUndefined()
   }, 35_000)
+
+  it('상점 방패로 막고 단검·대검으로 새 몹 세 종을 사냥한 뒤 장비를 복원한다', async () => {
+    await server.close()
+    let seedValue = 712
+    const random = () => ((seedValue = (Math.imul(seedValue, 1664525) + 1013904223) >>> 0) / 2 ** 32)
+    server = await startServer({ port: 0, dataDir, random, lootRandom: () => .01 })
+    const name = '방패사냥꾼'
+    const p = freshProgress()
+    await seed(name, { ...p, level: 12, hp: maxHp(12), tile: MERCHANT, gold: 100,
+      gear: [{ id: 1, item: 'bronzeSplinter', level: 0 }, { id: 2, item: 'pineVest', level: 4 },
+        { id: 3, item: 'duskBrand', level: 0 }], nextGearId: 4, equipped: { ...p.equipped, weapon: 1, armor: 2 } })
+    const bot = await new Bot(server.port).join(name)
+    bot.send({ type: 'shopOpen' })
+    await bot.until(s => s.self.shop, '방패 상점')
+    bot.send({ type: 'buy', item: 'buckler' })
+    await bot.until(s => s.self.gold === 82 && s.self.gear.some(g => g.item === 'buckler'), '작은 방패 구매')
+    bot.send({ type: 'equip', gearId: 4 })
+    await bot.until(s => s.self.equipped.shield === 4 && s.self.block === .08, '방패 장착')
+    bot.send({ type: 'move', x: 44, y: 32 })
+    await bot.until(s => s.events.some(e => e.kind === 'hit' && e.target === bot.id && e.blocked && e.damage === 0),
+      '근접 공격 막기', 55000)
+    for (const kind of ['silkSpider', 'caveBat', 'stoneBear'] as const) {
+      if (kind === 'stoneBear') {
+        bot.send({ type: 'equip', gearId: 3 })
+        await bot.until(s => s.self.equipped.weapon === 3 && s.self.equipped.shield === null && s.self.block === 0, '방패 자동 해제')
+      }
+      const target = bot.state!.monsters.find(m => m.kind === kind)!
+      expect(target.size).toBe(kind === 'stoneBear' ? 'large' : 'small')
+      bot.send({ type: 'attack', id: target.id })
+      const kill = await bot.until(s => s.events.some(e => e.kind === 'death' && e.target === target.id), kind + ' 처치', 15000)
+      const at = kill.events.find(e => e.kind === 'death' && e.target === target.id)!.at
+      expect(kill.drops.some(d => d.kind === 'gold' && d.x === at.x && d.y === at.y)).toBe(true)
+      expect(kill.drops.some(d => d.kind === 'item' && d.x === at.x && d.y === at.y)).toBe(true)
+    }
+    const gear = bot.state!.self.gear
+    await bot.close()
+    const back = await new Bot(server.port).join(name)
+    expect(back.state!.self).toMatchObject({ gear, equipped: { weapon: 3, shield: null } })
+    back.send({ type: 'equip', gearId: 1 })
+    back.send({ type: 'equip', gearId: 4 })
+    await back.until(s => s.self.block === .08, '한손 무기로 방패 복원')
+    await back.close()
+    const final = await new Bot(server.port).join(name)
+    expect(final.state!.self.equipped).toMatchObject({ weapon: 1, shield: 4 })
+  }, 110000)
 
   it('이동석 구매부터 계단·4층 이동·보스 전리품·전체 알림·재접속까지 이어진다', async () => {
     await server.close()

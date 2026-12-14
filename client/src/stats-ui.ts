@@ -1,4 +1,4 @@
-import { canRaiseStat, CREATION_CAP, CREATION_POINTS, levelGrowth, spentPoints, STAT_KEYS, STAT_NAMES } from '../../shared/src/stats.js'
+import { attackLabel, basicRange, canRaiseStat, CREATION_CAP, CREATION_POINTS, levelGrowth, spentPoints, STAT_KEYS, STAT_NAMES } from '../../shared/src/stats.js'
 import { formatXp, LEVEL_CAP } from '../../shared/src/content.js'
 import { JOBS } from '../../shared/src/skills.js'
 import type { ClientMessage, PlayerView, SelfView } from '../../shared/src/protocol.js'
@@ -56,7 +56,7 @@ export class StatsUi {
       value.textContent = String(self.stats[stat])
       add.disabled = !self.points || !canRaiseStat(player.job, self.allocated, stat)
     }
-    const values = [self.attack, self.defense, (self.hit * 100).toFixed(1) + '%', (self.evade * 100).toFixed(1) + '%',
+    const values = [attackLabel(self, basicRange(player)), self.defense, (self.hit * 100).toFixed(1) + '%', (self.evade * 100).toFixed(1) + '%',
       (self.attackMs / 1000).toFixed(2) + '초/회', self.maxHp + ' / ' + self.maxMp,
       '+' + levelGrowth(player.job, 'hp', self.stats.vitality) + ' / +' + levelGrowth(player.job, 'mp', self.stats.mana),
       player.level === LEVEL_CAP ? '최고 레벨' : formatXp(self.xp) + ' / ' + formatXp(self.nextXp),

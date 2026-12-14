@@ -133,6 +133,21 @@ it('7판 계정 저장의 두 장비 ID·강화와 체력을 보존해 모든 �
   })
 })
 
+it('11판 저장을 방패 빈 칸만 추가해 다시 읽고 스탯·경험치·버프·개별 무기 ID를 유지한다', async () => {
+  await withStore(async (store, _dir, file) => {
+    const owner = { name: '저장손님', owner: '계정손님', slot: 0 }
+    const p = { ...freshProgress(), level: 32, xp: 5375, gold: 5524, hp: 240, mp: 72, creationPending: false,
+      allocated: { ...noAllocation(), strength: 6, vitality: 6 }, buffs: { experience: 45000 },
+      gear: [{ id: 9, item: 'basaltBrand' as const, level: 6 }], nextGearId: 14 }
+    const { shield, ...oldSlots } = { ...p.equipped, weapon: 9 }
+    await writeFile(file, JSON.stringify({ ...p, ...owner, equipped: oldSlots }))
+    const loaded = store.read(owner.name, owner.owner)
+    expect(loaded).toEqual({ ...p, equipped: { ...oldSlots, shield: null } })
+    store.write(owner, loaded)
+    expect(store.read(owner.name, owner.owner)).toEqual(loaded)
+  })
+})
+
 const backupDir = process.env.ISORPG_BACKUP_DIR
 if (backupDir) it('실제 저장 사본 두 개의 소지품·착용·강화·위치와 진행을 대조한다', async () => {
   const files = (await readdir(backupDir)).filter(s => s.endsWith('.json'))

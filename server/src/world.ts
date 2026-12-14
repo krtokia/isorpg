@@ -9,7 +9,7 @@ import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
 import { isSkill, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
-  acceptsGear, BAG_SLOTS, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
+  acceptsGear, gearSpec, isTwoHanded, BAG_SLOTS, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isDungeonBoss, isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   BUFFS, SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
@@ -36,6 +36,7 @@ type Intent = { type: 'move'; path: Point[] }
 export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns' | 'morphRemainingMs'>, Motion {
   id: string
   name: string
+  slowedUntil?: number
   attackAt: number
   morphUntil: number
   buffUntil: BuffTimes
@@ -142,6 +143,7 @@ export class World {
   private changeMap(player: Player, map: MapId, tile: Point) {
     this.area(player.map).players.delete(player.id)
     player.cast = undefined
+    player.slowedUntil = undefined
     player.map = map
     player.tile = tile
     player.direction = 0
@@ -290,9 +292,17 @@ export class World {
           if (!acceptsGear(slot, gear.item) || (worn && worn !== slot)) return notice('맞지 않는 장비 칸입니다.')
           if (slot === 'weapon' && player.morph && MORPHS[player.morph].naturalWeapon !== null
             && player.equipped.weapon !== gear.id) return notice('이 모습에서는 무기를 쓸 수 없습니다.')
-          if (player.equipped[slot] === gear.id && bagSlots(player) >= BAG_SLOTS) return notice('가방이 가득 차서 해제할 수 없습니다.')
-          player.equipped[slot] = player.equipped[slot] === gear.id ? null : gear.id
+          if (!worn && slot === 'shield') {
+            const weapon = equippedGear(player, 'weapon')
+            if (weapon && isTwoHanded(weapon.item)) return notice('방패를 들려면 양손 대검을 먼저 해제하세요.')
+            if (gearSpec(gear.item).heavy && player.job !== 'keeper') return notice('무거운 방패는 기사 전용입니다.')
+          }
+          const stowShield = !worn && isTwoHanded(gear.item) && player.equipped.shield !== null
+          if ((worn || stowShield) && bagSlots(player) >= BAG_SLOTS) return notice('가방이 가득 차서 해제할 수 없습니다.')
+          if (stowShield) player.equipped.shield = null
+          player.equipped[slot] = worn ? null : gear.id
           this.clampHealth(player)
+          if (stowShield) return notice('양손 대검을 장착하고 방패를 가방에 넣었습니다.')
         }
         break
       }
@@ -521,6 +531,7 @@ export class World {
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).some(buff => Object.hasOwn(SPEED_BUFFS, buff)), casting: !!player.travel || !!player.cast,
+            shield: player.equipped.shield !== null,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
             helm: head?.slot === 'helm' ? head.icon : null,
             armored: !!armor && ITEMS[armor.item].icon !== 'robe',
@@ -529,7 +540,7 @@ export class World {
           }
         }),
         monsters: [...area.monsters.values()].filter(monster => monster.hp > 0).map((monster): MonsterView => ({
-          ...position(monster, now), id: monster.id, kind: monster.kind, direction: monster.direction,
+          ...position(monster, now), id: monster.id, kind: monster.kind, size: monster.spec.size, direction: monster.direction,
           warning: monster.boss?.cast?.warning, enraged: monster.boss?.enraged || undefined,
           stunned: monster.stunnedUntil > now, slowed: monster.slowedUntil > now, hp: monster.hp, maxHp: monster.spec.hp,
         })),
@@ -808,9 +819,11 @@ export class World {
     player.direction = facing(player.tile, monster.tile)
     const stats = deriveStats(player, this.now)
     player.attackAt = this.now + stats.attackMs
-    if (basicRange(player) > 1) this.emit(player, { kind: 'skill', skill: player.morph === 'archer' ? 'arrow' : 'bolt', caster: player.id,
+    const ranged = basicRange(player) > 1
+    if (ranged) this.emit(player, { kind: 'skill', skill: player.morph === 'archer' ? 'arrow' : 'bolt', caster: player.id,
       target: monster.id, from: player.tile, at: monster.tile })
-    const hit = rollDamage(stats.attack, this.random, 1 - stats.hit)
+    const power = ranged ? stats.attack : stats.attackBySize[monster.spec.size]
+    const hit = rollDamage(power, this.random, 1 - stats.hit)
     const damage = hit ? Math.max(1, hit - monster.spec.defense) : 0
     this.damageMonster(player, monster, area, damage)
   }
@@ -935,14 +948,16 @@ export class World {
     monster.direction = facing(monster.tile, player.tile)
     const { spec } = monster
     monster.attackAt = this.now + spec.attackMs * (monster.boss?.enraged ? .91 : 1)
-    this.damagePlayer(monster, player, spec.attack)
+    this.damagePlayer(monster, player, spec.attack, true)
   }
 
-  private damagePlayer(monster: Monster, player: Player, power: number) {
+  private damagePlayer(monster: Monster, player: Player, power: number, melee = false) {
     const stats = deriveStats(player, this.now)
     const hit = rollDamage(power, this.random, stats.evade)
-    const damage = hit ? Math.max(1, hit - stats.defense) : 0
-    this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage })
+    const blocked = melee && hit > 0 && stats.block > 0 && this.random() < stats.block
+    const damage = hit && !blocked ? Math.max(1, hit - stats.defense) : 0
+    this.emit(player, { kind: 'hit', attacker: monster.id, target: player.id, at: player.tile, damage, blocked: blocked || undefined })
+    if (damage && melee && monster.spec.slowMs) player.slowedUntil = this.now + monster.spec.slowMs
     player.hp -= damage
     if (player.hp <= 0) {
       if (player.morph) this.clearMorph(player)

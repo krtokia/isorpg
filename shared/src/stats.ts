@@ -71,6 +71,7 @@ interface Character {
   gear: Gear[]
   equipped: Equipment
   morph?: MorphId | null
+  slowedUntil?: number
   buffUntil?: BuffTimes
   wards?: Partial<Record<SkillId, number>>
 }
@@ -83,7 +84,11 @@ export function movementMs(player: Character, now: number) {
   const form = player.morph && MORPHS[player.morph]
   const spell = player.job === 'weaver' && (player.buffUntil?.spark ?? 0) > now
   return Math.max(MIN_STEP_MS, actionTimes(player.buffUntil ?? {}, now).stepMs
-    / (form ? form.moveSpeed : 1) / (spell ? SKILLS.haste.effect.moveSpeed : 1))
+    / (form ? form.moveSpeed : 1) / (spell ? SKILLS.haste.effect.moveSpeed : 1)) * ((player.slowedUntil ?? 0) > now ? 1.5 : 1)
+}
+
+export function shieldBlockChance(chance: number, job: Job) {
+  return Math.min(.25, chance * (job === 'keeper' ? 1 : .5))
 }
 
 export function deriveStats(player: Character, now = 0) {
@@ -93,13 +98,23 @@ export function deriveStats(player: Character, now = 0) {
   const form = player.morph ? MORPHS[player.morph] : undefined
   stats.magic += form?.magic ?? 0
   let weaponPower = form?.naturalWeapon ?? 0
+  let smallBonus = 0, largeBonus = 0, weaponSpeed = 1, block = 0
   let protection = 0, extraHp = 0, extraMp = 0, hpRegen = 0, mpRegen = 0
   for (const piece of gear) {
     const slot = wornSlot(equipped, piece)
     if (!slot || (slot === 'weapon' && form?.naturalWeapon != null)) continue
     const bonus = gearSpec(piece.item)
-    if (slot === 'weapon') weaponPower = gearPower(piece)
-    else protection += gearPower(piece)
+    if (slot === 'weapon') {
+      weaponPower = gearPower(piece)
+      if (job === 'keeper' && bonus.melee) {
+        smallBonus = bonus.melee.small - bonus.power
+        largeBonus = bonus.melee.large - bonus.power
+        weaponSpeed = basicRange(player) === 1 ? bonus.melee.speed : 1
+      }
+    } else {
+      protection += gearPower(piece)
+      if (slot === 'shield') block = shieldBlockChance(bonus.block ?? 0, job)
+    }
     for (const key of STAT_KEYS) stats[key] += bonus[key] ?? 0
     extraHp += bonus.maxHp ?? 0
     extraMp += bonus.maxMp ?? 0
@@ -113,13 +128,19 @@ export function deriveStats(player: Character, now = 0) {
   const attack = Math.floor(primary + (level - 1) * .9) + weaponPower + attackWard + (form?.attack ?? 0)
   const defense = Math.floor((level - 1) * growth[job].defense) + protection + defenseWard + (form?.defense ?? 0)
   const haste = Math.min(1.18, 1 + agility * .006)
-  const attackMs = Math.max(MIN_ATTACK_MS, actionTimes(player.buffUntil ?? {}, now).attackMs / haste / (form?.attackSpeed ?? 1))
-  return { stats, attack, defense, hit: Math.min(.97, .86 + agility * .005 + (form?.hit ?? 0)), evade: Math.min(.30, .10 + agility * .005 + (form?.evade ?? 0)),
+  const attackMs = Math.max(MIN_ATTACK_MS, actionTimes(player.buffUntil ?? {}, now).attackMs / haste / (form?.attackSpeed ?? 1) / weaponSpeed)
+  return { stats, attack, attackBySize: { small: attack + smallBonus, large: attack + largeBonus }, defense, block, hit: Math.min(.97, .86 + agility * .005 + (form?.hit ?? 0)), evade: Math.min(.30, .10 + agility * .005 + (form?.evade ?? 0)),
     attackMs, maxHp: maxHp(level, job, stats.vitality) + extraHp, maxMp: maxMp(level, job, stats.mana) + extraMp,
     hpRegen: Math.ceil(effective(stats.vitality) / 5) + hpRegen, mpRegen: Math.ceil(effective(stats.mana) / 4) + mpRegen,
     healBonus: Math.floor(effective(stats.magic) * 1.5) }
 }
 export type DerivedStats = ReturnType<typeof deriveStats>
+
+export function attackLabel(stats: DerivedStats, range = 1) {
+  const { small, large } = stats.attackBySize
+  if (range > 1) return String(stats.attack)
+  return small === large ? String(small) : `작은 몹 ${small} · 큰 몹 ${large}`
+}
 
 export function mpRecovery(base: number, safe: boolean, idle: boolean) {
   return base + (safe ? 5 : idle ? 2 : 0)

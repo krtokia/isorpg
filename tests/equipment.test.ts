@@ -11,7 +11,7 @@ import type { MonsterKind } from '../shared/src/content.js'
 import { deriveStats, effective } from '../shared/src/stats.js'
 
 const kit: GearId[] = ['woodStaff', 'clothHood', 'robe', 'clothGloves', 'chainGreaves', 'chainBoots',
-  'recoveryBelt', 'springNecklace', 'sageEarring', 'mightRing', 'mightRing']
+  'recoveryBelt', 'springNecklace', 'sageEarring', 'mightRing', 'mightRing', 'buckler']
 
 function equippedKit() {
   const p = freshProgress()
@@ -25,6 +25,7 @@ function equippedKit() {
 describe('8판 장비', () => {
   it('각 부위의 사본을 장착·교체·해제하고 잘못 지정한 부위를 거절한다', () => {
     const p = equippedKit()
+    p.inventory = {} // All 24 equipment copies fit after the last unequip.
     const old = { ...p.equipped }
     for (const item of kit) addToBag(p, item)
     const world = new World()
@@ -68,13 +69,13 @@ describe('8판 장비', () => {
     const stats = deriveStats(p)
     expect(stats.stats).toEqual({ strength: 21, agility: 4, vitality: 11, magic: 7, mana: 12 })
     expect(stats.attack).toBe(Math.floor(effective(21) * 1.7 + 11 * .9) + 1)
-    expect(stats.defense).toBe(base.defense + 5)
+    expect(stats.defense).toBe(base.defense + 6)
     expect(stats.maxHp).toBe(base.maxHp + 12 + 11)
     expect(stats.maxMp).toBe(base.maxMp + 36 + 3 * 11)
     expect(stats).toMatchObject({ hpRegen: 4, mpRegen: 4 })
     const bare = deriveStats({ ...p, morph: 'wolf' })
     expect(bare.stats).toEqual({ ...stats.stats, magic: 5 })
-    expect(bare.defense - deriveStats({ ...p, morph: 'wolf', equipped: emptyEquipment() }).defense).toBe(5)
+    expect(bare.defense - deriveStats({ ...p, morph: 'wolf', equipped: emptyEquipment() }).defense).toBe(6)
   })
 
   it('HP·MP 장신구를 벗으면 현재 수치도 새 최대치에서 멈춘다', () => {
@@ -93,13 +94,13 @@ describe('8판 장비', () => {
     expect(world.progress(id)!.hp).toBe(52)
   })
 
-  it('방어구 5종만 방어구 주문서를 소모하고 증발한 투구 칸을 비운다', () => {
+  it('방어구 6종만 방어구 주문서를 소모하고 증발한 투구 칸을 비운다', () => {
     const p = equippedKit()
-    p.inventory.coatScript = 6
+    p.inventory.coatScript = 7
     const world = new World(() => .99), id = world.addPlayer('강화시험', p)
     for (const slot of GEAR_SLOTS) {
       const gearId = p.equipped[slot]!
-      const valid = ['helm', 'armor', 'gloves', 'greaves', 'boots'].includes(slot)
+      const valid = ['helm', 'armor', 'gloves', 'greaves', 'boots', 'shield'].includes(slot)
       world.input(id, { type: 'enhance', gearId, scroll: 'coatScript', level: 0, confirmRisk: false })
       expect(world.progress(id)!.gear.find(piece => piece.id === gearId)!.level).toBe(valid ? 1 : 0)
     }

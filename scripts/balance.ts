@@ -1,3 +1,4 @@
+import { compareHunts, meleeTrials } from './melee-balance.js'
 import { FLOORS } from '../shared/src/floors.js'
 import type { Floor } from '../shared/src/floors.js'
 import { floorPoint } from '../shared/src/map.js'
@@ -19,7 +20,7 @@ const builds: Record<Job, Stat[]> = {
 }
 type Scenario = 'pace' | 'field' | 'hollow' | 'deep' | 'boss'
 
-function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, dungeon?: Floor, allocation?: Stats) {
+function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, dungeon?: Floor, allocation?: Stats, kit?: { weapon: GearId; shield?: GearId; unprovisioned?: boolean }) {
   const approach = [[32,33], [34,32], [33,30], [32,35]][Math.floor(seed / 4) % 4]
   const world = new World(() => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -70,9 +71,18 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
       piece.level = floor.depth < 6 ? 1 : 3
     }
   }
+  if (kit) {
+    data.gear[0].item = kit.weapon
+    if (kit.shield) {
+      const id = data.nextGearId++
+      data.gear.push({ id, item: kit.shield, level: 4 })
+      data.equipped.shield = id
+    }
+  }
   data.inventory = { fineTonic: 99 }
   if (dungeon && job === 'weaver' && floor.depth >= 2) data.inventory.royalTonic = floor.depth === 2 ? 6 : floor.depth >= 9 ? 60 : 30
   if (boss && floor.depth >= 3 && job === 'keeper') data.inventory.royalTonic = 45 + 4 * floor.depth
+  if (kit?.unprovisioned) delete data.inventory.fineTonic
   if (boss) {
     if (floor.depth >= 9) data.inventory.moonGleam = 1
     data.inventory.pinewind = 1
@@ -135,7 +145,21 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
     potions: 99 - (world.progress(id)!.inventory.fineTonic ?? 0) }
 }
 
-if (process.argv.includes('--growth')) {
+if (process.argv.includes('--melee')) {
+  compareHunts()
+  const kits = [{ weapon: 'quarryBlade' }, { weapon: 'sootSaber', shield: 'ironShield' }] as const
+  for (const kit of kits) {
+    const runs = meleeTrials.map(seed => simulate('keeper', 'boss', seed, undefined, FLOORS[1], undefined, kit))
+    const wins = runs.filter(run => run.won)
+    const survival = meleeTrials.map(seed => simulate('keeper', 'boss', seed, undefined, FLOORS[1], undefined, { ...kit, unprovisioned: true }))
+    if (survival.some(r => !r.died)) throw new Error('물약 없는 생존 시간 측정 미완료')
+    const time = runs.reduce((sum, run) => sum + run.seconds, 0)
+    console.log(kit, '승리', wins.length, '/', runs.length,
+      '승리 평균 초', (wins.reduce((sum, r) => sum + r.seconds, 0) / wins.length).toFixed(1),
+      '받은 피해/초', (runs.reduce((sum, r) => sum + r.damage, 0) / time).toFixed(1),
+      '물약 없이 생존한 초', (survival.reduce((sum, r) => sum + r.seconds, 0) / survival.length).toFixed(1))
+  }
+} else if (process.argv.includes('--growth')) {
   const seeds = [17, 37, 71, 97, 131]
   for (const floor of [undefined, ...FLOORS]) {
     const runs = seeds.map(seed => simulate('keeper', floor ? 'pace' : 'field', seed, undefined, floor))

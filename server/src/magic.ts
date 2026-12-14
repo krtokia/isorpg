@@ -87,8 +87,9 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   if ('power' in effect) {
     const targets = effect.kind === 'wave' ? victims(player, area, at, effect.radius) : [mob!]
     const bonus = player.job === 'weaver' && player.morph ? MORPHS[player.morph].spellPower : 1
-    const hit = Math.round(deriveStats(player, now).attack * effect.power * bonus)
+    const { attackBySize } = deriveStats(player, now)
     for (const target of targets) {
+      const hit = Math.round(attackBySize[target.spec.size] * effect.power * bonus)
       if (effect.kind === 'stun') {
         target.stunnedUntil = now + effect.duration
         target.step = undefined

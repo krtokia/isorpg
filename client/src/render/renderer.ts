@@ -42,8 +42,8 @@ interface Frame {
 const INTERPOLATION_MS = 130
 const FONT = '"Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
 const formHeights = { slime: 28, boar: 49, skeleton: 55, wolf: 43, guardian: 59, archer: 55, fireMage: 61, blackKnight: 70 }
-const actorHeights = { self: 56, other: 56, mossling: 31, thornback: 53, cinderKnight: 77 }
-const actorWidths = { self: 19, other: 19, mossling: 19, thornback: 23, cinderKnight: 26 }
+const actorHeights = { self: 56, other: 56, mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77 }
+const actorWidths = { self: 19, other: 19, mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 26 }
 const merchantPoint = project(MERCHANT)
 
 function monsterView(actor: Actor): actor is MonsterView {
@@ -284,7 +284,7 @@ export class Renderer extends Phaser.Scene {
 
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit, this.map))
     return key
   }
@@ -302,7 +302,7 @@ export class Renderer extends Phaser.Scene {
       color: kind === 'self' ? '#f2d994' : kind === 'other' ? '#ddc2eb' : '#e7d5af',
       stroke: '#222821', strokeThickness: 3, resolution: 2, padding: { x: 2, y: 1 },
     }).setOrigin(.5, 1)
-    label.setText(monsterView(actor) ? monsterName(actor.kind, this.map) : actor.name)
+    label.setText(monsterView(actor) ? (actor.size === 'small' ? '▴ ' : '◆ ') + monsterName(actor.kind, this.map) : actor.name)
     const marks = this.add.graphics()
     const object = this.add.container(0, 0, [marks, sprite, label])
     const figure: Figure = {
@@ -531,7 +531,7 @@ export class Renderer extends Phaser.Scene {
       this.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 540, onComplete: () => this.finishEffect(ring) })
       return
     }
-    const text = event.kind === 'hit' ? (event.damage ? String(event.damage) : '빗나감')
+    const text = event.kind === 'hit' ? (event.blocked ? '막기' : event.damage ? String(event.damage) : '빗나감')
       : event.kind === 'heal' ? '+' + event.amount : event.kind === 'enhance' ? (event.success ? '강화 성공' : '장비 소멸') : '레벨 상승'
     const color = event.kind === 'heal' ? '#c3de9f' : event.kind === 'level' ? '#ffe0a0'
       : event.kind === 'enhance' ? (event.success ? '#fbe098' : '#ffa68e')

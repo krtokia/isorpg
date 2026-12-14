@@ -1,3 +1,4 @@
+import { SIZE_NAMES } from '../../shared/src/melee.js'
 import { FIRST_STAT_LEVEL } from '../../shared/src/stats.js'
 import { dungeonFloor, PATTERN_NAMES } from '../../shared/src/floors.js'
 import { StatsUi } from './stats-ui.js'
@@ -181,8 +182,9 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   if (target) {
     element('target').classList.toggle('boss-target', isBoss(target.kind))
     element('target-name').textContent = monsterName(target.kind, map)
-    element('target-kind').textContent = target.warning ? PATTERN_NAMES[target.warning.pattern] + ' 예고'
-      : target.enraged ? '광폭화' : isBoss(target.kind) ? '우두머리' : '몬스터'
+    const status = target.warning ? PATTERN_NAMES[target.warning.pattern] + ' 예고'
+      : target.enraged ? '광폭화' : isBoss(target.kind) ? '우두머리' : ''
+    element('target-kind').textContent = [SIZE_NAMES[target.size], status].filter(Boolean).join(' · ')
     meter('target-hp', target.hp, target.maxHp)
   }
 

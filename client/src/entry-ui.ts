@@ -2,7 +2,7 @@ import { accountId, CHARACTER_LIMIT, cleanName, limitPassword } from '../../shar
 import type { LobbyMessage, ServerMessage } from '../../shared/src/protocol.js'
 import { isJob, JOBS } from '../../shared/src/skills.js'
 import type { Job } from '../../shared/src/skills.js'
-import { BASE_STATS, canRaiseStat, CREATION_POINTS, deriveStats, levelGrowth, noAllocation, spentPoints,
+import { attackLabel, BASE_STATS, canRaiseStat, CREATION_POINTS, deriveStats, levelGrowth, noAllocation, spentPoints,
   starterEquipment, STAT_KEYS, STAT_NAMES } from '../../shared/src/stats.js'
 import { drawActor } from './render/actors.js'
 
@@ -107,7 +107,7 @@ export class EntryUi {
     }
     const d = deriveStats({ level: 1, job: this.job, allocated: this.allocation, ...starterEquipment(this.job) })
     const values = [d.maxHp + ' / ' + d.maxMp, '+' + levelGrowth(this.job, 'hp', d.stats.vitality) + ' / +' + levelGrowth(this.job, 'mp', d.stats.mana),
-      d.attack + ' / ' + d.defense, (d.hit * 100).toFixed(1) + '% / ' + (d.evade * 100).toFixed(1) + '%']
+      attackLabel(d) + ' / ' + d.defense, (d.hit * 100).toFixed(1) + '% / ' + (d.evade * 100).toFixed(1) + '%']
     byId('creation').querySelectorAll('dd').forEach((cell, i) => { cell.textContent = values[i] })
   }
 

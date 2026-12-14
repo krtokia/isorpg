@@ -1,8 +1,11 @@
 import { BOSS_GEAR } from './boss-gear.js'
+import { melee } from './melee.js'
+import type { MonsterSize } from './melee.js'
 import type { Stat } from './stats.js'
 
 export const GEAR_TYPES = {
   weapon: { name: '무기', scroll: 'weapon' },
+  shield: { name: '방패', scroll: 'armor' },
   helm: { name: '투구', scroll: 'armor' },
   armor: { name: '갑옷', scroll: 'armor' },
   gloves: { name: '장갑', scroll: 'armor' },
@@ -16,7 +19,7 @@ export const GEAR_TYPES = {
 
 export const SLOT_TYPES = {
   weapon: 'weapon', helm: 'helm', armor: 'armor', gloves: 'gloves', greaves: 'greaves', boots: 'boots',
-  belt: 'belt', necklace: 'necklace', earring: 'earring', ringLeft: 'ring', ringRight: 'ring',
+  shield: 'shield', belt: 'belt', necklace: 'necklace', earring: 'earring', ringLeft: 'ring', ringRight: 'ring',
 } as const satisfies Record<string, keyof typeof GEAR_TYPES>
 export type GearSlot = keyof typeof SLOT_TYPES
 export const GEAR_SLOTS = Object.keys(SLOT_TYPES) as GearSlot[]
@@ -39,6 +42,9 @@ export interface GearSpec extends GearBonuses {
   slot: keyof typeof GEAR_TYPES
   name: string
   icon: string
+  melee?: ReturnType<typeof melee>
+  block?: number
+  heavy?: boolean
   power: number
   buy: number | null
   sell: number
@@ -50,14 +56,27 @@ export const GEAR_ITEMS = {
   mageStaff: { kind: 'gear', slot: 'weapon', name: '마법 지팡이', icon: 'staff', power: 4, magic: 5, buy: null, sell: 34 },
   crystalStaff: { kind: 'gear', slot: 'weapon', name: '수정 지팡이', icon: 'staff', power: 8, magic: 9, buy: null, sell: 84 },
   robe: { kind: 'gear', slot: 'armor', name: '로브', icon: 'robe', power: 1, mana: 4, buy: 26, sell: 8 },
-  bronzeSplinter: { kind: 'gear', slot: 'weapon', name: '단검', icon: 'blade', power: 4, buy: 22, sell: 7 },
-  briarEdge: { kind: 'gear', slot: 'weapon', name: '장검', icon: 'blade', power: 6, buy: null, sell: 14 },
-  duskBrand: { kind: 'gear', slot: 'weapon', name: '대검', icon: 'greatblade', power: 9, buy: null, sell: 32 },
+  bronzeSplinter: { melee: melee('dagger', 4, 1), kind: 'gear', slot: 'weapon', name: '단검', icon: 'dagger', power: 4, buy: 22, sell: 7 },
+  briarEdge: { melee: melee('sword', 6, 6), kind: 'gear', slot: 'weapon', name: '장검', icon: 'blade', power: 6, buy: null, sell: 14 },
+  duskBrand: { melee: melee('greatsword', 8, 11), kind: 'gear', slot: 'weapon', name: '대검', icon: 'greatblade', power: 9, buy: null, sell: 32 },
+  shortSword: { kind: 'gear', slot: 'weapon', name: '짧은 장검', icon: 'blade', melee: melee('sword', 4, 4), power: 4, buy: 24, sell: 8 },
+  practiceBrand: { kind: 'gear', slot: 'weapon', name: '연습 대검', icon: 'greatblade', melee: melee('greatsword', 5, 9), power: 6, buy: 27, sell: 8 },
+  trailKnife: { kind: 'gear', slot: 'weapon', name: '사냥 단검', icon: 'dagger', melee: melee('dagger', 7, 2), power: 5, buy: null, sell: 14 },
+  brushSword: { kind: 'gear', slot: 'weapon', name: '잔가지 장검', icon: 'blade', melee: melee('sword', 9, 5), power: 7, buy: null, sell: 16 },
+  steelKnife: { kind: 'gear', slot: 'weapon', name: '강철 단검', icon: 'dagger', melee: melee('dagger', 13, 3), power: 10, buy: null, sell: 48 },
+  broadSword: { kind: 'gear', slot: 'weapon', name: '넓은 장검', icon: 'blade', melee: melee('sword', 9, 18), power: 13, buy: null, sell: 52 },
+  quarryBlade: { kind: 'gear', slot: 'weapon', name: '채석 대검', icon: 'greatblade', melee: melee('greatsword', 17, 30), power: 18, buy: null, sell: 54 },
+  obsidianKnife: { kind: 'gear', slot: 'weapon', name: '흑요석 단검', icon: 'dagger', melee: melee('dagger', 19, 5), power: 15, buy: null, sell: 78 },
+  huntSword: { kind: 'gear', slot: 'weapon', name: '사냥꾼의 장검', icon: 'blade', melee: melee('sword', 17, 25), power: 19, buy: null, sell: 80 },
+  buckler: { kind: 'gear', slot: 'shield', name: '작은 방패', icon: 'shield', power: 1, block: .08, buy: 18, sell: 5 },
+  woodShield: { kind: 'gear', slot: 'shield', name: '나무 방패', icon: 'shield', power: 2, block: .12, buy: null, sell: 14 },
+  ironShield: { kind: 'gear', slot: 'shield', name: '철 방패', icon: 'shield', power: 3, block: .18, heavy: true, buy: null, sell: 34 },
+  towerShield: { kind: 'gear', slot: 'shield', name: '탑 방패', icon: 'shield', power: 5, block: .24, heavy: true, buy: null, sell: 64 },
   pineVest: { kind: 'gear', slot: 'armor', name: '가죽갑옷', icon: 'vest', power: 2, buy: 25, sell: 8 },
   briarCoat: { kind: 'gear', slot: 'armor', name: '징박은 가죽갑옷', icon: 'vest', power: 4, buy: null, sell: 15 },
   ashMail: { kind: 'gear', slot: 'armor', name: '사슬갑옷', icon: 'mail', power: 6, buy: null, sell: 28 },
-  sootSaber: { kind: 'gear', slot: 'weapon', name: '강철 장검', icon: 'blade', power: 13, buy: null, sell: 52 },
-  basaltBrand: { kind: 'gear', slot: 'weapon', name: '흑철 대검', icon: 'greatblade', power: 19, buy: null, sell: 84 },
+  sootSaber: { melee: melee('sword', 13, 13), kind: 'gear', slot: 'weapon', name: '강철 장검', icon: 'blade', power: 13, buy: null, sell: 52 },
+  basaltBrand: { melee: melee('greatsword', 21, 34), kind: 'gear', slot: 'weapon', name: '흑철 대검', icon: 'greatblade', power: 19, buy: null, sell: 84 },
   shaleCoat: { kind: 'gear', slot: 'armor', name: '비늘갑옷', icon: 'mail', power: 10, buy: null, sell: 48 },
   basaltMantle: { kind: 'gear', slot: 'armor', name: '판금갑옷', icon: 'mail', power: 15, buy: null, sell: 76 },
   leatherHelm: { kind: 'gear', slot: 'helm', name: '가죽 투구', icon: 'helm', power: 1, buy: 16, sell: 4 },
@@ -123,9 +142,11 @@ export function enhancementType(item: GearId) {
   return GEAR_TYPES[GEAR_ITEMS[item].slot].scroll
 }
 
-export function gearPower(gear: Gear): number {
+export function gearPower(gear: Gear, size?: MonsterSize): number {
   const type = enhancementType(gear.item)
-  return GEAR_ITEMS[gear.item].power + (type ? gear.level * ENHANCEMENT[type].bonus : 0)
+  const spec = gearSpec(gear.item)
+  const base = size && spec.melee ? spec.melee[size] : spec.power
+  return base + (type ? gear.level * ENHANCEMENT[type].bonus : 0)
 }
 
 export function enhancementChance(type: keyof typeof ENHANCEMENT, targetLevel: number): number {
@@ -135,4 +156,8 @@ export function enhancementChance(type: keyof typeof ENHANCEMENT, targetLevel: n
 
 export function gearSpec(item: GearId): GearSpec {
   return GEAR_ITEMS[item]
+}
+
+export function isTwoHanded(item: GearId) {
+  return gearSpec(item).melee?.family === 'greatsword'
 }
