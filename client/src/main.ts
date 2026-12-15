@@ -16,6 +16,9 @@ import { AutoUi } from './auto-ui.js'
 import { ItemsUi } from './items-ui.js'
 import { Renderer } from './render/renderer.js'
 import './style.css'
+import { blockBrowserZoom } from './no-zoom.js'
+
+blockBrowserZoom()
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T
