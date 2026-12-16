@@ -116,5 +116,5 @@ knight_bash_power,3.7,흑기사 정면 강타 피해 배율
 knight_bash_stun_ms,1100,흑기사 정면 강타 기절 지속(ms)
 knight_bash_post_delay_ms,900,흑기사 기절 해제 후 다음 공격 여유(ms)
 gold_earring_bonus,0.1,주문서·보스 고유 장비 기본 드랍률 상대 가산(중복 없음)
-bandit_volley_power,7.4,두목 탄착 피해 배율
+bandit_volley_power,6.6,두목 탄착 피해 배율
 bandit_volley_cooldown,5200,두목 탄착 재사용(ms)
