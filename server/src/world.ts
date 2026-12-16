@@ -10,14 +10,15 @@ import { isMorph, MORPH_DURATION_MS, MORPHS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
 import type { DerivedStats } from '../../shared/src/stats.js'
 import { canRaiseStat, CREATION_POINTS, spentPoints, basicRange, movementMs, deriveStats, mpRecovery, noAllocation, pointsLeft, REGEN_MS, resetPrice } from '../../shared/src/stats.js'
-import { beginCast, finishCast, learnError, visibleEnemy } from './magic.js'
+import { beginCast, finishCast, learnError, tickKeeperEffects, visibleEnemy } from './magic.js'
 import type { Aim } from './magic.js'
-import { isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
+import { availability, isKeeperBuff, learnedSkills, isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   acceptsGear, gearSpec, isTwoHanded, isBoss, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
   isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   BUFFS, SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
+import { maintainsBuff } from '../../shared/src/auto.js'
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
 import {
@@ -205,10 +206,11 @@ export class World {
     const id = this.id('p')
     const buffUntil: BuffTimes = {}
     for (const buff of Object.keys(buffs) as BuffId[]) buffUntil[buff] = this.now + buffs[buff]!
+    const skills = learnedSkills(progress.job, progress.level, progress.skills)
     const player: Player = {
-      ...progress, allocated: { ...progress.allocated }, ...restoreBag(progress), quickbar: [...progress.quickbar], autoSettings: { ...progress.autoSettings },
+      ...progress, allocated: { ...progress.allocated }, ...restoreBag(progress), quickbar: progress.quickbar.map(item => isSkill(item) && !skills.includes(item) ? null : item), autoSettings: { ...progress.autoSettings },
       id, name, morphUntil: this.now + morphRemainingMs, direction: 0, attackAt: 0, buffUntil, shop: false, regenAt: this.now + REGEN_MS,
-      skills: [...progress.skills], wards: {}, cooldowns: {},
+      skills, wards: {}, cooldowns: {},
     }
     if (buffs.poison) player.poisonTickAt = this.now + ((buffs.poison % COMBAT.poisonInterval) || COMBAT.poisonInterval)
     for (const skill of player.skills) {
@@ -370,6 +372,7 @@ export class World {
         if (!isGear(message.item)) return this.useManually(player, message.item)
         break
       case 'quickBind':
+        if (isSkill(message.item) && availability(message.item) === 'retired') return notice('더 이상 쓸 수 없는 기술입니다.')
         if (message.slot >= 0 && message.slot < player.quickbar.length
           && (isSkill(message.item) ? player.skills.includes(message.item) : message.item === null || player.inventory[message.item])) player.quickbar[message.slot] = message.item
         break
@@ -468,7 +471,7 @@ export class World {
       const error = learnError(player, spec.skill)
       if (error) return notice(error)
       consume(player, item)
-      player.skills.push(spec.skill)
+      player.skills = learnedSkills(player.job, player.level, [...player.skills, spec.skill])
       return notice(`${SKILLS[spec.skill].name} 스킬을 익혔습니다.`)
     }
     if (spec.kind === 'return' || spec.kind === 'waystone') {
@@ -563,6 +566,7 @@ export class World {
   }
 
   tick(now: number) {
+    const previous = this.now
     this.now = now
     this.tickNumber++
     for (const area of this.areas.values()) {
@@ -571,7 +575,7 @@ export class World {
       for (const monster of area.monsters.values()) if (monster.hp) arrive(monster, now)
     }
     for (const player of this.players.values()) arrive(player, now)
-    for (const player of this.players.values()) this.updatePlayer(player)
+    for (const player of this.players.values()) this.updatePlayer(player, previous)
     for (const [map, area] of this.areas) {
       if (!area.players.size && map !== FIELD_MAP) continue
       for (const monster of area.monsters.values()) {
@@ -597,6 +601,7 @@ export class World {
           return {
             ...position(player, now), id: player.id, name: player.name, job: player.job, morph: player.morph, level: player.level, direction: player.direction,
             hp: player.hp, maxHp: deriveStats(player, this.now).maxHp,
+            bloodRush: (player.wards.blood_rush ?? 0) > now || undefined,
             ward: Object.keys(activeTimes(player.wards, now)).length > 0,
             hasted: Object.keys(activeTimes(player.buffUntil, now)).some(buff => Object.hasOwn(SPEED_BUFFS, buff)), casting: !!player.travel || !!player.cast,
             shield: player.equipped.shield !== null,
@@ -655,8 +660,11 @@ export class World {
     this.announcements = []
   }
 
-  private updatePlayer(player: Player) {
+  private updatePlayer(player: Player, previous: number) {
     this.clampHealth(player)
+    if ((player.wards.ash_breath ?? 0) > previous || (player.wards.blood_rush ?? 0) > previous) {
+      tickKeeperEffects(player, previous, this.now, this.area(player.map).events)
+    }
     while (player.poisonTickAt !== undefined && player.poisonTickAt <= this.now) {
       const damage = poisonDamage(deriveStats(player, this.now).maxHp)
       player.poisonTickAt += COMBAT.poisonInterval
@@ -797,6 +805,8 @@ export class World {
     if (settings.haste) {
       for (const item of BUFF_ITEMS) {
         const potion = ITEMS[item]
+        if (item === 'flintPulse' && ((player.wards.blood_rush ?? 0) > this.now ||
+          (player.skills.includes('blood_rush') && maintainsBuff(settings, 'blood_rush') && (!player.morph || MORPHS[player.morph].skills)))) continue
         if ('job' in potion && potion.job !== player.job) continue
         if ((player.buffUntil[potion.buff] ?? 0) <= this.now) this.use(player, item)
       }
@@ -810,11 +820,13 @@ export class World {
 
     const hasMana = player.mp * 100 >= stats.maxMp * settings.mpFloor
     const ready = skillsAllowed && hasMana && player.attackAt <= this.now
-    if (ready) {
+    if (skillsAllowed && player.attackAt <= this.now) {
       for (const skill of player.skills) {
         const effect = SKILLS[skill].effect
+        if (!hasMana && SKILLS[skill].mp > 0) continue
         const heal = effect.kind === 'heal' && player.hp * 100 < stats.maxHp * settings.skillHealHp
-        const ward = effect.kind === 'ward' && settings.maintainWard && (player.wards[skill] ?? 0) <= this.now
+        const maintain = isKeeperBuff(skill) ? maintainsBuff(settings, skill) : effect.kind === 'ward' && settings.maintainWard
+        const ward = maintain && (player.wards[skill] ?? 0) <= this.now
         const haste = effect.kind === 'haste' && needsHaste && !!player.inventory.manaStone
         if ((heal || ward || haste) && !beginCast(player, { skill }, area, this.now)) return
       }
@@ -933,6 +945,7 @@ export class World {
       critical: critical || undefined, reduced: reduced || undefined,
     })
     if (!damage) return
+    this.leech(player, Math.min(monster.hp, damage), stats.maxHp)
     monster.hp = Math.max(0, monster.hp - damage)
     if (monster.hp > 0) {
       if (player.map === FIELD_MAP && !monster.target && !monster.spec.immobile
@@ -945,6 +958,15 @@ export class World {
       return
     }
     this.killMonster(player, monster, area)
+  }
+
+  private leech(player: Player, dealt: number, maxHp: number) {
+    if ((player.wards.blood_rush ?? 0) <= this.now) return
+    const amount = Math.min(maxHp - player.hp, Math.round(dealt * SKILLS.blood_rush.effect.leech))
+    if (amount > 0) {
+      player.hp += amount
+      this.emit(player, { kind: 'rushHp', target: player.id, at: player.tile, amount })
+    }
   }
 
   private killMonster(player: Player, monster: Monster, area: Area, reflected = false) {
@@ -1145,6 +1167,7 @@ export class World {
       if (reflected > 0) {
         const area = this.area(player.map)
         this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage: reflected, reflect: true })
+        this.leech(player, Math.min(monster.hp, reflected), stats.maxHp)
         monster.hp = Math.max(0, monster.hp - reflected)
         if (monster.hp <= 0) this.killMonster(player, monster, area, true)
       }

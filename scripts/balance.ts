@@ -33,7 +33,7 @@ function simulate(job: Job, scenario: Scenario, seed: number, form?: MorphId, du
   const floorRun = boss || scenario === 'pace'
   data.level = floorRun ? floor.level : field ? 5 : scenario === 'deep' ? 37 : 12
   data.skills = SKILL_IDS.filter(id => SKILLS[id].job === job && SKILLS[id].level <= data.level)
-  const priority: SkillId[] = job === 'keeper' ? ['rattle', 'splitCoal', 'kilnRing'] : ['snag', 'spindle']
+  const priority: SkillId[] = job === 'keeper' ? ['rattle'] : ['snag', 'spindle']
   data.map = field ? 'field' : scenario === 'hollow' ? 'hollow' : floorRun ? floor.map : 'vault'
   data.tile = field ? { x: 41, y: 35 } : scenario === 'deep' ? { x: 15, y: 8 } : { x: 18, y: 15 }
   if (scenario === 'pace') data.tile = floorPoint(floor, 15, 8)

@@ -78,12 +78,12 @@ describe('스킬 판정과 성장', () => {
   })
 
   it('범위 안의 여러 몬스터만 맞히고 안전지대에서는 발동하지 않는다', () => {
-    const { world, state, cast } = setup('keeper', ['kilnRing'], { level: 5, tile: { x: 43, y: 32 } })
+    const { world, state, cast } = setup('weaver', ['scatter'], { level: 24, tile: { x: 43, y: 32 } })
     const ids = [state().monsters[0].id, state().monsters[2].id]
-    cast(0)
-    world.tick(500)
+    cast(0, ids[0])
+    world.tick(800)
     expect(state().events.filter(e => e.kind === 'hit' && e.attacker.startsWith('p')).map(e => e.target)).toEqual(ids)
-    const town = setup('keeper', ['kilnRing'], { tile: MERCHANT })
+    const town = setup('weaver', ['scatter'], { level: 24, tile: MERCHANT })
     expect(town.cast(0)).toMatchObject({ type: 'notice' })
   })
 
@@ -123,9 +123,9 @@ describe('스킬 판정과 성장', () => {
     world.tick(14500)
     cast(0)
     world.tick(14900)
-    expect(state().self).toMatchObject({ defense: base + 22, wards: { kilnHide: 32000 } })
+    expect(state().self).toMatchObject({ defense: base + 22, wards: { kilnHide: 300000 } })
     expect(state().self.buffs.wind).toBeGreaterThan(0)
-    world.tick(46900)
+    world.tick(314900)
     expect(state().self.defense).toBe(base)
   })
 
@@ -208,7 +208,7 @@ it('3판의 실제 파일 형식에서 직업과 MP를 보충하고 장비·단�
     }
     await writeFile(join(dir, createHash('sha256').update(name).digest('hex') + '.json'), JSON.stringify(old))
     const migrated = store.read(name)
-    expect(migrated).toMatchObject({ ...old, xp: Math.floor(93 * 1038 / 294), job: 'keeper', mp: maxMp(13, 'keeper'), skills: [] })
+    expect(migrated).toMatchObject({ ...old, xp: Math.floor(93 * 1038 / 294), job: 'keeper', mp: maxMp(13, 'keeper'), skills: ['rattle'] })
     store.write({ name, owner: name.toLowerCase(), slot: 0 }, migrated)
     expect(store.read(name)).toEqual(migrated)
   } finally { await rm(dir, { recursive: true, force: true }) }

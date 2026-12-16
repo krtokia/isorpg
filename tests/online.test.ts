@@ -468,12 +468,12 @@ describe('실제 WebSocket 서버', () => {
     expect(bot.player().morph).toBe('skeleton')
   })
 
-  it('기사의 범위 스킬 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
-    await seed('회전검객', { ...freshProgress(), level: 5, tile: { x: 43, y: 32 }, skills: ['kilnRing'] })
-    const bot = await new Bot(server.port).join('회전검객')
-    bot.send({ type: 'quickBind', slot: 1, item: 'kilnRing' })
-    bot.send({ type: 'quickUse', slot: 1 })
-    const state = await bot.until(s => s.events.some(e => e.kind === 'skill' && e.skill === 'kilnRing'), '회전베기 시전')
+  it('마법사의 범위 스킬 한 번에 여러 몬스터의 HP가 줄어든다', async () => {
+    await seed('불꽃술사', { ...freshProgress('weaver'), level: 24, tile: { x: 43, y: 32 }, skills: ['scatter'] })
+    const bot = await new Bot(server.port).join('불꽃술사')
+    bot.send({ type: 'quickBind', slot: 1, item: 'scatter' })
+    bot.send({ type: 'quickUse', slot: 1, id: bot.state!.monsters[0].id })
+    const state = await bot.until(s => s.events.some(e => e.kind === 'skill' && e.skill === 'scatter'), '화염 폭발 시전')
     const hits = state.events.filter(e => e.kind === 'hit' && e.attacker === bot.id)
     expect(new Set(hits.map(e => e.target)).size).toBeGreaterThanOrEqual(2)
     for (const hit of hits) {
@@ -759,7 +759,7 @@ describe('실제 WebSocket 서버', () => {
 
   it('이동석 구매부터 계단·4층 이동·보스 전리품·전체 알림·재접속까지 이어진다', async () => {
     await server.close()
-    let lootSeed = 2691
+    let lootSeed = 270
     server = await startServer({ port: 0, dataDir, random: () => .5,
       lootRandom: () => ((lootSeed = (Math.imul(lootSeed, 1664525) + 1013904223) >>> 0) / 2**32) })
     const name = '돌길여행자'
@@ -785,7 +785,7 @@ describe('실제 WebSocket 서버', () => {
     }
     const moss = bot.state!.monsters.find(m => m.kind === 'flintMoss')!
     bot.send({ type: 'attack', id: moss.id })
-    const third = await bot.until(s => s.drops.some(d => d.kind === 'item' && d.item === 'waystone4'), '시드 2691 이동석 드랍')
+    const third = await bot.until(s => s.drops.some(d => d.kind === 'item' && d.item === 'waystone4'), '시드 270 이동석 드랍')
     const stone = third.drops.find(d => d.kind === 'item' && d.item === 'waystone4')!
     bot.send({ type: 'pickup', id: stone.id })
     await bot.until(s => s.self.inventory.waystone4 === 1, '4층 이동석 줍기')
@@ -794,7 +794,7 @@ describe('실제 WebSocket 서버', () => {
     const fourth = await bot.until(s => s.map === 'grotto4', '4층 퀵바 이동')
     expect(bot.player(fourth)).toMatchObject(floorEntrance(FLOORS[3]))
     bot.send({ type: 'attack', id: fourth.monsters.find(m => m.kind === 'ribWarden')!.id })
-    const end = await bot.until(s => s.drops.some(d => d.kind === 'item' && d.item === 'ribWand'), '시드 2691 전용 지팡이', 22000)
+    const end = await bot.until(s => s.drops.some(d => d.kind === 'item' && d.item === 'ribWand'), '시드 270 전용 지팡이', 22000)
     const trophy = end.drops.find(d => d.kind === 'item' && d.item === 'ribWand')!
     bot.send({ type: 'pickup', id: trophy.id })
     const saved = await bot.until(s => s.self.inventory.ribWand === 1, '전리품 획득')

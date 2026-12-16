@@ -164,7 +164,7 @@ function buildChar(job: Job, level: number, map: MapId, tile: Point, forBoss = f
 function simulateHunt(job: Job, map: MapId, tile: Point, level: number, seed: number, radius = 10) {
   const world = new World(lcg(seed))
   const data = buildChar(job, level, map, tile, false)
-  const priority: SkillId[] = job === 'keeper' ? ['rattle', 'splitCoal', 'kilnRing'] : ['snag', 'spindle']
+  const priority: SkillId[] = job === 'keeper' ? ['rattle'] : ['snag', 'spindle']
   data.autoSettings = {
     ...data.autoSettings,
     radius,
@@ -235,7 +235,7 @@ function simulateFieldBoss(zoneId: ZoneId, job: Job, dodge: boolean, seed: numbe
   // Bind all known skills into quickbar slots (up to 6 slots)
   const slotOf = new Map<Binding, number>()
   const wantedSkills: SkillId[] = job === 'keeper'
-    ? ['splitCoal', 'kilnRing', 'rattle', 'kilnHide', 'bankCoals', 'fault']
+    ? ['rattle', 'ember_will', 'kilnHide', 'ash_breath']
     : ['spindle', 'snag', 'haste', 'ashLens', 'mend', 'scatter']
   data.quickbar = [null, null, null, null, null, null]
   let slotIdx = 0
@@ -381,11 +381,8 @@ function simulateFieldBoss(zoneId: ZoneId, job: Job, dodge: boolean, seed: numbe
     }
 
     // Defensive/heal skills
-    if (job === 'keeper' && slotOf.has('kilnHide') && !self.wards.kilnHide && !self.cooldowns.kilnHide && self.mp >= SKILLS.kilnHide.mp) {
-      cast('kilnHide')
-    }
-    if (job === 'keeper' && slotOf.has('bankCoals') && hpRatio < 0.65 && !self.cooldowns.bankCoals && self.mp >= SKILLS.bankCoals.mp) {
-      cast('bankCoals')
+    for (const skill of ['ember_will', 'kilnHide', 'ash_breath'] as const) {
+      if (slotOf.has(skill) && !self.wards[skill] && !self.cooldowns[skill] && self.mp >= SKILLS[skill].mp) cast(skill)
     }
     if (job === 'weaver' && slotOf.has('ashLens') && !self.wards.ashLens && !self.cooldowns.ashLens && self.mp >= SKILLS.ashLens.mp) {
       cast('ashLens')
@@ -403,7 +400,7 @@ function simulateFieldBoss(zoneId: ZoneId, job: Job, dodge: boolean, seed: numbe
     // Offensive skills
     const castRange = job === 'keeper' ? 1.5 : 5
     if (dist <= castRange) {
-      const skills: SkillId[] = job === 'keeper' ? ['fault', 'splitCoal', 'kilnRing'] : ['scatter', 'spindle', 'snag']
+      const skills: SkillId[] = job === 'keeper' ? ['rattle'] : ['scatter', 'spindle', 'snag']
       for (const skill of skills) {
         if (slotOf.has(skill) && !self.cooldowns[skill] && self.mp >= SKILLS[skill].mp) {
           cast(skill, target.id)

@@ -35,9 +35,11 @@ export function addToBag(bag: Bag, item: ItemId, amount = 1): boolean {
   return true
 }
 
-export function consume(bag: Bag, item: ItemId) {
-  if (!bag.inventory[item]) return false
-  if (--bag.inventory[item] === 0) delete bag.inventory[item]
+export function consume(bag: Bag, item: ItemId, count = 1) {
+  const held = bag.inventory[item] ?? 0
+  if (held < count) return false
+  bag.inventory[item] = held - count
+  if (!bag.inventory[item]) delete bag.inventory[item]
   return true
 }
 

@@ -177,7 +177,8 @@ describe('크기별 무기와 방패', () => {
     expect({ selected, killed }).toEqual({ selected: true, killed: true })
   })
 
-  it.each(['splitCoal', 'kilnRing'] as const)('%s가 실제 피격 대상마다 해당 크기의 강화 무기 피해를 사용한다', skill => {
+  it('충격타가 피격 대상 크기에 맞는 강화 무기 피해를 사용한다', () => {
+    const skill = 'rattle'
     const world = new World(() => .5)
     const p = starterProgress('keeper')
     p.gear[0] = { id: 1, item: 'quarryBlade', level: 3 }
@@ -197,8 +198,7 @@ describe('크기별 무기와 방패', () => {
         }
       }
       if (seen.size === 2) break
-      const ready = skill === 'kilnRing' ? new Set(candidates.map(m => m.size)).size === 2 : candidates.length > 0
-      if (ready) world.input(id, { type: 'quickUse', slot: 0, id: candidates[0].id })
+      if (candidates.length) world.input(id, { type: 'quickUse', slot: 0, id: candidates[0].id })
       world.clearEvents()
     }
     expect(seen).toEqual(new Set(['small', 'large']))

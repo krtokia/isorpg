@@ -229,7 +229,7 @@ try {
     await act(page.locator('#inventory-close'))
 
     const name = job === 'keeper' ? '동굴기사' : '동굴마법사'
-    const skill = job === 'keeper' ? 'kilnRing' : 'spindle'
+    const skill = job === 'keeper' ? 'rattle' : 'spindle'
     const data = freshProgress(job)
     const start = job === 'keeper' ? { map: 'hollow' as const, tile: { x: 9, y: 9 } }
       : { map: 'vault' as const, tile: { x: 5, y: 9 } }

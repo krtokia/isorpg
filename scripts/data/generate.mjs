@@ -31,8 +31,8 @@ export function generate(t) {
     const b = bossById.get(f.boss)
     monsters[b.id] = { ...dungeonBossBase, name: b.name, race: b.race, tone: f.depth === 1 ? 'cave' : 'crypt',
       hp: b.hp / f.stats, attack: b.attack / f.stats, defense: b.defense / f.stats, stepMs: b.stepMs,
-      respawnMs: b.respawnMs, gold: b.gold, loot: loot[b.lootGroup] }
-    return { ...f, ...pick(b,['name','pattern','hp','attack','defense','stepMs']) }
+      respawnMs: b.respawnMs, gold: b.gold, loot: b.bonusItem ? [...loot[b.lootGroup], [b.bonusItem, b.bonusChance]] : loot[b.lootGroup] }
+    return { ...f, ...pick(b,['name','pattern','hp','attack','defense','stepMs','bonusItem','bonusChance']) }
   })
   const combatKey = k => k.slice('combat_'.length).replace(/_([a-z])/g, (_, c) => c.toUpperCase())
   const tables = {
@@ -57,7 +57,7 @@ export function generate(t) {
     BASE_STATS: index(t.jobs,r => pick(r,['strength','agility','vitality','magic','mana'])),
     GROWTH: index(t.jobs,r => pick(r,['hpBase','mpBase','hpGrowth','mpGrowth','defenseGrowth','primaryFactor'])),
     STARTER_GEAR: index(t.jobs,r => pick(r,['weapon','armor'])),
-    SKILLS: index(t.skills,r => ({ ...pick(r,['job','name','level','mp','cast','cooldown','range','target']),
+    SKILLS: index(t.skills,r => ({ ...pick(r,['job','name','level','mp','cast','cooldown','range','target','availability']),
       price: buy('book_' + r.id), effect: { kind: r.effect, ...pick(r,effectFields[r.effect]) } })),
     MORPHS: index(t.morphs,({ id, ...form }) => ({ ...form, naturalWeapon: form.naturalWeapon ?? null })),
     SPEED_BUFFS: index(t.buffs,({ id,...buff }) => buff),

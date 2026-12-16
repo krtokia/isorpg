@@ -22,12 +22,15 @@ morphScroll,변신 주문서,morph,morphScroll,30,,,,,,,,
 homeSeal,귀환석,return,return,3,,,,,,,,변방 마을로 귀환
 bladeScript,무기 주문서,enhance,bladeScript,35,,,,,weapon,,,무기 강화
 coatScript,방어구 주문서,enhance,coatScript,30,,,,,armor,,,방패 포함 방어구 6종 강화
-book_splitCoal,기술서: 강타,book,book,0,,,,,,,splitCoal,
-book_kilnRing,기술서: 회전베기,book,book,12,,,,,,,kilnRing,
-book_rattle,기술서: 충격타,book,book,12,,,,,,,rattle,
+book_splitCoal,기술서: 강타,book,book,12,,,,,,,splitCoal,더 이상 배울 수 없는 기술 · 상인에게 팔 수 있습니다.
+book_kilnRing,기술서: 회전베기,book,book,12,,,,,,,kilnRing,더 이상 배울 수 없는 기술 · 상인에게 팔 수 있습니다.
+book_rattle,기술서: 충격타,book,book,0,,,,,,,rattle,
+book_ember_will,기술서: 투혼,book,book,12,,,,,,,ember_will,
 book_kilnHide,기술서: 철벽,book,book,12,,,,,,,kilnHide,
-book_bankCoals,기술서: 재생,book,book,12,,,,,,,bankCoals,
-book_fault,기술서: 대지 가르기,book,book,12,,,,,,,fault,
+book_ash_breath,기술서: 생명의 숨결,book,book,12,,,,,,,ash_breath,
+book_blood_rush,기술서: 피의 질주,book,book,100,,,,,,,blood_rush,
+book_bankCoals,기술서: 재생,book,book,12,,,,,,,bankCoals,더 이상 배울 수 없는 기술 · 상인에게 팔 수 있습니다.
+book_fault,기술서: 대지 가르기,book,book,12,,,,,,,fault,더 이상 배울 수 없는 기술 · 상인에게 팔 수 있습니다.
 book_spindle,마법서: 마법 화살,book,book,0,,,,,,,spindle,
 book_snag,마법서: 얼음 족쇄,book,book,12,,,,,,,snag,
 book_haste,마법서: 가속,book,book,12,,,,,,,haste,

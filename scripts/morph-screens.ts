@@ -25,10 +25,10 @@ for (const [job, name, level, tile] of [
     gear: [{ id: 1, item: 'basaltMantle', level: 12 }, { id: 2, item: 'chainGreaves', level: 3 },
       { id: 3, item: 'chainBoots', level: 3 }, { id: 4, item: 'chainHelm', level: 2 }, { id: 5, item: 'chainGloves', level: 2 }],
     equipped: { ...emptyEquipment(), armor: 1, greaves: 2, boots: 3, helm: 4, gloves: 5 }, nextGearId: 6,
-    skills: job === 'weaver' ? ['haste', 'spindle', 'ashLens'] : ['splitCoal'],
+    skills: job === 'weaver' ? ['haste', 'spindle', 'ashLens'] : ['rattle'],
     inventory: { morphScroll: 4, manaStone: 2, fineTonic: 40, pinewind: 2 },
     quickbar: ['fineTonic', 'morphScroll', 'pinewind', ...Array(7).fill(null)],
-    autoSettings: { ...data.autoSettings, pickup: 'gold', priority: job === 'weaver' ? ['spindle'] : ['splitCoal'] } })
+    autoSettings: { ...data.autoSettings, pickup: 'gold', priority: job === 'weaver' ? ['spindle'] : ['rattle'] } })
 }
 
 const server = await startServer({ port: 0, dataDir, random: () => .5 })

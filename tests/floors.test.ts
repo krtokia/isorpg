@@ -76,6 +76,7 @@ describe('층별 사냥과 이동', () => {
   })
 
   it('일반 몹과 보스의 이동석 범위·빈도, 전용품 3종의 단일 추첨과 강화 부위를 검증한다', () => {
+    const trials = 20000
     let seed = 19345
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2**32)
     expect(new Set(Object.values(TROPHIES).flat()).size).toBe(30)
@@ -84,7 +85,7 @@ describe('층별 사냥과 이동', () => {
       for (const kind of [f.boss, MAP_COMBAT[f.map].spawns[0].kind]) {
         const counts: Record<string, number> = {}
         let multiple = false
-        for (let trial = 0; trial < 5000; trial++) {
+        for (let trial = 0; trial < trials; trial++) {
           const loot = rollLoot(kind, random, f.map).flatMap(l => l.kind === 'item' ? [l.item] : [])
           if (loot.filter(isTrophy).length > 1) multiple = true
           for (const item of loot) counts[item] = (counts[item] ?? 0) + 1
@@ -92,11 +93,11 @@ describe('층별 사냥과 이동', () => {
         const boss = kind === f.boss
         expect(multiple).toBe(false)
         expect(Object.keys(counts).filter(k => k.startsWith('waystone')).sort()).toEqual([f.stone, ...(next ? [next.stone] : [])].sort())
-        expect(counts[f.stone]/5000).toBeCloseTo(boss ? next ? .15 : .85 : .018, boss ? 1 : 2)
-        if (next) expect(counts[next.stone]/5000).toBeCloseTo(boss ? .85 : .009, boss ? 1 : 2)
+        expect(counts[f.stone]/trials).toBeCloseTo(boss ? next ? .15 : .85 : .018, boss ? 1 : 2)
+        if (next) expect(counts[next.stone]/trials).toBeCloseTo(boss ? .85 : .009, boss ? 1 : 2)
         expect(Object.keys(counts).filter(isTrophy).sort()).toEqual(boss ? [...TROPHIES[f.boss]].sort() : [])
         if (boss) for (const item of TROPHIES[f.boss]) {
-          expect(counts[item]/5000).toBeCloseTo(.08, 1)
+          expect(counts[item]/trials).toBeCloseTo(.08, 1)
           expect(BOSS_GEAR[item].buy).toBeNull()
           const type = enhancementType(item)
           expect(gearPower({ item, id: 1, level: 1 }) - BOSS_GEAR[item].power).toBe(type === 'weapon' ? 2 : type === 'armor' ? 1 : 0)

@@ -80,7 +80,7 @@ it('처치 시점의 버프와 39→40 경계를 판정하고 같은 처치의 �
 
 it('경험치 물약의 희귀도와 상점 판정, 독립적인 자동 유지 설정을 확인한다', () => {
   for (const [kind, map, expected] of [
-    ['mossling', 'field', 1], ['sootMoss', 'hollow', 5], ['flintMoss', 'grotto10', 45], ['riftMaw', 'grotto10', 896],
+    ['mossling', 'field', 1], ['sootMoss', 'hollow', 5], ['flintMoss', 'grotto10', 45], ['riftMaw', 'grotto10', 890],
   ] as const) {
     let seed = 5274, found = 0
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2**32)
@@ -122,11 +122,14 @@ it.skipIf(!backup)('운영 사본의 32레벨 기사 진행·소지품을 대조
     const store = new ProgressStore(dir)
     const saved = store.read(old.name, old.owner)
     expect(saved).toMatchObject({ allocated: noAllocation(), creationPending: true, statNoticePending: true,
-      xp: Math.floor(old.xp * xpNeeded(32) / (30 + 31 * 22)), level: 32, job: 'keeper', autoSettings: { ...old.autoSettings, experience: false } })
-    for (const key of ['map', 'tile', 'gold', 'inventory', 'equipped', 'gear', 'nextGearId', 'quickbar', 'skills',
-      'wards', 'skillCooldowns', 'buffs', 'morph', 'lastMorph', 'morphRemainingMs', 'freeReset'] as const) {
+      xp: Math.floor(old.xp * xpNeeded(32) / (30 + 31 * 22)), level: 32, job: 'keeper', autoSettings: { ...old.autoSettings, priority: [], experience: false } })
+    for (const key of ['map', 'tile', 'gold', 'inventory', 'equipped', 'gear', 'nextGearId',
+      'wards', 'buffs', 'morph', 'lastMorph', 'morphRemainingMs', 'freeReset'] as const) {
       expect(saved[key]).toEqual(key === 'equipped' ? { ...old.equipped, shield: null, earringRight: null } : old[key])
     }
+    expect(saved.skills).toEqual(['rattle', 'kilnHide'])
+    expect(saved.quickbar).toEqual(old.quickbar.map((id: string | null) => id === 'splitCoal' || id === 'kilnRing' ? null : id))
+    expect(saved.skillCooldowns).toEqual({ kilnHide: 2000 })
     expect(saved.hp).toBe(Math.min(old.hp, deriveStats(saved).maxHp))
     expect(saved.mp).toBe(Math.min(old.mp, deriveStats(saved).maxMp))
     expect(pointsLeft(saved.level, saved.allocated)).toBe(12)

@@ -219,7 +219,7 @@ it('층별 새 장비는 기존 무기 추첨의 위쪽 절반만 나누고 추�
   }
 })
 
-it.each([['keeper', 'splitCoal'], ['weaver', 'spindle']] as const)('%s의 스킬은 서버에서 직업별 치명 확률과 근접 보너스를 사용한다', (job, skill) => {
+it.each([['keeper', 'rattle'], ['weaver', 'spindle']] as const)('%s의 스킬은 서버에서 직업별 치명 확률과 근접 보너스를 사용한다', (job, skill) => {
   const p = starterProgress(job)
   p.gear[0].item = 'gladius'
   p.level = 25
@@ -237,7 +237,7 @@ it.each([['keeper', 'splitCoal'], ['weaver', 'spindle']] as const)('%s의 스킬
   world.clearEvents()
   world.tick(500)
   const stats = deriveStats(p)
-  const base = Math.round(stats.attackBySize.small * (job === 'keeper' ? 1.9 : 2.25)) - monsterStats('flintMoss', p.map).defense
+  const base = Math.round(stats.attackBySize.small * (job === 'keeper' ? 1.1 : 2.25)) - monsterStats('flintMoss', p.map).defense
   expect(world.state(id)!.events).toContainEqual(expect.objectContaining({ kind: 'hit', target: target.id,
     damage: job === 'keeper' ? Math.round((base + 1) * 1.5) : base, critical: job === 'keeper' || undefined }))
 })

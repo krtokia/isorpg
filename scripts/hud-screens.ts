@@ -103,9 +103,9 @@ try {
       if (msg.type === 'attack') attackId = msg.id
       if (msg.type === 'move') moves.push({ x: msg.x, y: msg.y })
     }))
-    const data: Progress = { ...starterProgress('keeper'), level: 12, hp: maxHp(12), mp: maxMp(12, 'keeper'), gold: 180, skills: ['splitCoal'],
+    const data: Progress = { ...starterProgress('keeper'), level: 12, hp: maxHp(12), mp: maxMp(12, 'keeper'), gold: 180, skills: ['rattle'],
       inventory: { emberTonic: 12, morphScroll: 2, pinewind: 3, flintPulse: 2, fineTonic: 4, homeSeal: 1 },
-      quickbar: ['emberTonic', 'splitCoal', 'fineTonic', 'pinewind', 'flintPulse', null, null, null, 'morphScroll', 'homeSeal'],
+      quickbar: ['emberTonic', 'rattle', 'fineTonic', 'pinewind', 'flintPulse', null, null, null, 'morphScroll', 'homeSeal'],
       buffs: { wind: 180000 }, tile: { x: MERCHANT.x - 1, y: MERCHANT.y } }
     const fixtures = new Map<string, Progress>([[town, data], [hunter, { ...data, tile: { x: 39, y: 32 } }]])
     const traveler = new Traveler(page, store, fixtures, mobile)

@@ -9,7 +9,7 @@ import type { FieldBossId, FieldZoneId } from './zones.js'
 import { TROPHIES } from './boss-gear.js'
 import { GEAR_ITEMS } from './gear.js'
 import type { GearId } from './gear.js'
-import { BOOKS } from './skills.js'
+import { BOOKS, SKILLS } from './skills.js'
 import type { SkillId } from './skills.js'
 import type { MapId, Point } from './map.js'
 
@@ -58,10 +58,14 @@ export function isScroll(item: ItemId): item is ScrollId {
   return ITEMS[item].kind === 'enhance'
 }
 
-export function actionTimes(buffs: BuffTimes, now: number) {
+export function actionTimes(buffs: BuffTimes, now: number, bloodRush = false) {
   let stepMs: number = PLAYER_STEP_MS
   let attackMs: number = PLAYER_ATTACK_MS
   for (const buff of Object.keys(SPEED_BUFFS) as (keyof typeof SPEED_BUFFS)[]) {
+    if (buff === 'spark' && bloodRush) {
+      attackMs /= SKILLS.blood_rush.effect.attackSpeed
+      continue
+    }
     if ((buffs[buff] ?? 0) <= now) continue
     stepMs /= SPEED_BUFFS[buff].step
     attackMs /= SPEED_BUFFS[buff].attack

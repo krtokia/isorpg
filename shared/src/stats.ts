@@ -139,18 +139,25 @@ export function deriveStats(player: Character, now = 0) {
   const agility = effective(stats.agility)
   const wardBonus = { attack: 0, defense: 0 }
   for (const { id, effect } of wardSkills) {
-    if ((player.wards?.[id] ?? 0) > now) wardBonus[effect.stat] += effect.bonus
+    if ((player.wards?.[id] ?? 0) > now) {
+      if (effect.stat === 'strength') stats.strength += effect.bonus
+      else wardBonus[effect.stat] += effect.bonus
+    }
   }
-  const primary = effective(job === 'keeper' ? stats.strength : stats.magic) * GROWTH[job].primaryFactor
+  const strength = effective(stats.strength)
+  const strengthHit = job === 'keeper' ? (strength - effective(BASE_STATS.keeper.strength)) * RULES.keeper_hit_strength : 0
+  const primary = (job === 'keeper' ? strength : effective(stats.magic)) * GROWTH[job].primaryFactor
   const attack = Math.floor(primary + (level - 1) * RULES.attack_growth) + weaponPower + wardBonus.attack + (form?.attack ?? 0)
   const defense = Math.floor((level - 1) * GROWTH[job].defenseGrowth) + protection + wardBonus.defense + (form?.defense ?? 0)
   const haste = Math.min(RULES.haste_cap, 1 + agility * RULES.haste_agility)
-  const attackMs = Math.max(MIN_ATTACK_MS, actionTimes(player.buffUntil ?? {}, now).attackMs / haste / (form?.attackSpeed ?? 1) / weaponSpeed)
+  const bloodRush = (player.wards?.blood_rush ?? 0) > now
+  const baseAttackMs = actionTimes(player.buffUntil ?? {}, now, bloodRush).attackMs
+  const attackMs = Math.max(MIN_ATTACK_MS, baseAttackMs / haste / (form?.attackSpeed ?? 1) / weaponSpeed)
   return { ...criticalChances(agility, effective(stats.magic), critBonus, spellCritBonus),
     extraHit, undeadBonus, stun, mr: Math.min(mr, COMBAT.mrCap), poisonResist: Math.min(1, poisonResist), potionBonus,
     reflect: Math.min(1, reflect),
     stats, attack, attackBySize: { small: attack + smallBonus, large: attack + largeBonus }, defense, block,
-    hit: Math.min(RULES.hit_cap, RULES.hit_base + hitBonus + agility * RULES.hit_agility + (form?.hit ?? 0)),
+    hit: Math.min(RULES.hit_cap, RULES.hit_base + hitBonus + strengthHit + agility * RULES.hit_agility + (form?.hit ?? 0)),
     evade: Math.min(RULES.evade_cap, RULES.evade_base + agility * RULES.evade_agility + (form?.evade ?? 0)),
     attackMs, maxHp: maxHp(level, job, stats.vitality) + extraHp, maxMp: maxMp(level, job, stats.mana) + extraMp,
     hpRegen: Math.ceil(effective(stats.vitality) / RULES.hp_regen_divisor) + hpRegen,

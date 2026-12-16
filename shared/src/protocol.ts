@@ -77,6 +77,7 @@ export interface PlayerView extends Point {
   maxHp: number
   level: number
   morph: MorphId | null
+  bloodRush?: boolean
   ward: boolean
   hasted: boolean
   casting: boolean
@@ -147,7 +148,8 @@ export type GameEvent =
   | { kind: 'respawn'; target: string; at: Point }
   | { kind: 'morph'; target: string; at: Point }
   | { kind: 'level'; target: string; at: Point }
-  | { kind: 'heal'; target: string; at: Point; amount: number }
+  | { kind: 'rushHp'; target: string; at: Point; amount: number }
+  | { kind: 'heal'; source?: 'ash_breath'; target: string; at: Point; amount: number }
   | { kind: 'return'; target: string; at: Point }
   | { kind: 'enhance'; target: string; at: Point; success: boolean; text: string; announce: boolean }
   | { kind: 'notice'; target: string; at: Point; text: string }

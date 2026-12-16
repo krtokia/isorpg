@@ -1,11 +1,11 @@
-id,name,race,pattern,hp,attack,defense,stepMs,respawnMs,gold,lootGroup,trophies
-poolCrown,물웅덩이 여왕,slime,slam,5040,74,6,710,105000,100,shaleTusk,poolDiadem|poolLoop|poolSash
-vaultKnight,심연의 흑기사,undead,rage,8650,137,15,710,150000,100,vaultKnight,nightBlade|nightPlate|nightClasp
-shaleGiant,겹바위 거인,construct,slam,10800,157,16,810,195000,100,vaultKnight,shaleFists|shaleTreads|shaleLobe
-ribWarden,갈비뼈 파수꾼,undead,summon,11800,173,17,810,240000,100,vaultKnight,ribHelm|ribWand|ribGreaves
-veilSpinner,그늘 실잣는 이,poison,blink,12400,183,18,810,285000,100,vaultKnight,veilRobe|veilBand|veilCord
-kilnHeart,가마불 심장,construct,volley,13300,195,19,810,330000,100,vaultKnight,kilnBlade|kilnMitts|kilnDrop
-rimeWing,서릿날개 비룡,beast,volley,13800,201,20,810,375000,100,vaultKnight,rimeBoots|rimeScale|rimeFang
-ironStag,쇠뿔 사슴왕,beast,rage,14300,199,21,810,420000,100,vaultKnight,stagCrown|stagShins|stagRing
-prismMoth,수정가루 큰나방,beast,summon,14700,194,22,680,465000,100,vaultKnight,prismRod|prismHood|prismTear
-riftMaw,단층의 큰아귀,beast,blink,15100,225,23,810,510000,100,vaultKnight,riftEdge|riftMail|riftBelt
+id,name,race,pattern,hp,attack,defense,stepMs,respawnMs,gold,lootGroup,trophies,bonusItem,bonusChance
+poolCrown,물웅덩이 여왕,slime,slam,5040,74,6,710,105000,100,shaleTusk,poolDiadem|poolLoop|poolSash,,
+vaultKnight,심연의 흑기사,undead,rage,8650,137,15,710,150000,100,vaultKnight,nightBlade|nightPlate|nightClasp,book_blood_rush,0.03
+shaleGiant,겹바위 거인,construct,slam,10800,157,16,810,195000,100,vaultKnight,shaleFists|shaleTreads|shaleLobe,,
+ribWarden,갈비뼈 파수꾼,undead,summon,11800,173,17,810,240000,100,vaultKnight,ribHelm|ribWand|ribGreaves,,
+veilSpinner,그늘 실잣는 이,poison,blink,12400,183,18,810,285000,100,vaultKnight,veilRobe|veilBand|veilCord,,
+kilnHeart,가마불 심장,construct,volley,13300,195,19,810,330000,100,vaultKnight,kilnBlade|kilnMitts|kilnDrop,,
+rimeWing,서릿날개 비룡,beast,volley,13800,201,20,810,375000,100,vaultKnight,rimeBoots|rimeScale|rimeFang,,
+ironStag,쇠뿔 사슴왕,beast,rage,14300,199,21,810,420000,100,vaultKnight,stagCrown|stagShins|stagRing,,
+prismMoth,수정가루 큰나방,beast,summon,14700,194,22,680,465000,100,vaultKnight,prismRod|prismHood|prismTear,,
+riftMaw,단층의 큰아귀,beast,blink,15100,225,23,810,510000,100,vaultKnight,riftEdge|riftMail|riftBelt,,

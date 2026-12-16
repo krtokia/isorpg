@@ -405,7 +405,7 @@ describe('14판 지상 4구역 · 구역 보스 4 · 재방문 보상', () => {
     world.input(id, { type: 'attack', id: bossId })
     let rootId: string | undefined
     let sawHeal = false
-    let prevHp = MONSTERS.treant.hp
+    let prevHp: number = MONSTERS.treant.hp
     for (let t = 200; t <= 35000; t += 100) {
       world.clearEvents()
       world.tick(t)

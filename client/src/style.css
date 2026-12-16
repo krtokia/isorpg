@@ -281,7 +281,9 @@ progress::-moz-progress-bar { background: #c86b54; }
   .navigation[aria-expanded=true] .map-heading { position: absolute; top: 5px; right: 1px; }
   .navigation #map-name, .map-footer { display: none; }
   #minimap { width: 46px; height: 36px; }
-  .buffs { gap: 2px; }
+  .buffs { gap: 2px; max-width: calc(100vw - var(--edge-x) - var(--edge-r) - 65px); flex-wrap: nowrap;
+    overflow-x: auto; justify-content: safe flex-end; scrollbar-width: none; pointer-events: auto; }
+  .buffs > * { flex: 0 0 auto; white-space: nowrap; }
   .buff { min-height: 19px; font-size: 9px; }
   .buffs .buff canvas { width: 17px; height: 17px; }
   .buffs button.morph-buff { padding: 0 3px; }
@@ -423,3 +425,9 @@ button.morph-buff { padding: 4px 6px; border-color: #77a991; color: #c4ebd8; }
 .buff.poison { color: #e5f5ce; border: 1px solid #9bb666; background: #32482c; padding: 2px 6px; }
 .buff.stun { color: #fff1c2; border: 1px solid #eb8d59; background: #5a2b20; padding: 2px 6px; font-weight: 700; }
 .quickbar.stunned { opacity: .55; filter: saturate(.4); }
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .buff-detail { display: none; }
+  .buffs .buff[role=img] { flex-direction: column; min-width: 26px; padding: 1px 2px; gap: 0; }
+  .buffs .buff[role=img] canvas { width: 15px; height: 15px; }
+}

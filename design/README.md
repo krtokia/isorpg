@@ -21,7 +21,7 @@
 
 `npm run data`는 모든 표를 검사한 뒤 [생성기](../scripts/data/generate.mjs)로 `shared/src/generated/tables.ts`를 만듭니다. 설치·dev·build 앞에서 자동 실행합니다. test도 TS를 먼저 생성하고, 현황 문서는 작업 사본과 현재 커밋이 생성 결과와 모두 일치하는지 검사합니다. 생성된 TS는 Git에서 제외합니다. 생성된 키로 아이템·몬스터·스킬 등의 TypeScript 유니온을 만들며 실행 중에는 파일을 읽지 않습니다. `check:data`는 검사만 실행합니다. 오류의 `파일.csv:줄`은 헤더를 포함한 실제 줄 번호입니다.
 
-13판 기준 JSON과 현재 게임의 덤프는 아래 명령으로 바이트 단위까지 비교할 수 있습니다. 배열과 ID 순서를 보존하고 각 레코드의 키 순서를 정규화합니다. 드랍 기준값에는 몹별 각 추첨에서 결과가 바뀌는 확률 경계도 들어 있습니다.
+15판으로 갱신한 기준 JSON과 현재 게임의 덤프는 아래 명령으로 바이트 단위까지 비교할 수 있습니다. 배열과 ID 순서를 보존하고 각 레코드의 키 순서를 정규화합니다. 드랍 기준값에는 몹별 각 추첨에서 결과가 바뀌는 확률 경계도 들어 있습니다.
 
 ```sh
 node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data.json
@@ -106,6 +106,7 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | zones | `stats`, `rewards`, `boss`, `color` | 구역 일반몹 능력치·보상 배율, 구역 보스, 미니맵 구역 색 | 양수, 양수, monsters 참조, #RRGGBB |
 | field_bosses | `id`, `zone`, `pattern`, `warningMs`, `cooldownMs` | 지상 보스 ID, 구역, 고유 패턴 키, 예고 시간(ms), 재사용 대기(ms) | monsters 참조, zones 참조, plow_slam/root_heal/necro_ritual/shield_bash, 양의 정수, 정수≥0 |
 | field_bosses | `rareChance`, `rareItems`, `bonusItem`, `bonusCount`, `bonusChance` | 희귀 장비 총 확률·후보 목록, 확정/보너스 소모품·수량·확률 | 확률, 장비 ID 목록(`|`), 아이템 참조, 양의 정수, 확률 (보너스 열은 선택) |
+| bosses | `bonusItem`, `bonusChance` | 해당 층 보스만 독립 추첨하는 아이템 1개와 확률 | items 참조, 0~1. 두 칸을 함께 입력하거나 비움 |
 | bosses | `pattern`, `trophies` | 패턴 구현 키와 전용 장비 3종 | slam/volley/summon/rage/blink, 장비 ID 세 개를 순서대로 연결 |
 | floors | `depth`, `map`, `name`, `level` | 1부터 연속인 층 번호, 고정 맵 ID, 표시 이름, 권장 레벨 | 양의 정수, 고유 ID, 문자열, 1~level_cap |
 | floors | `stats`, `rewards` | 몹 전투 능력치 배율, EXP·금화 배율 | 양수 |
@@ -116,7 +117,7 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 
 외형 키는 `mossling`, `thornback`, `cinderKnight`, `caveBat`, `silkSpider`, `stoneBear`, `skeletonSoldier`, `skeletonKnight`, `poisonToad`, `darkCaster`, `scarecrow`, `tiller_machine`, `forest_wolf`, `goblin_slinger`, `treant`, `treant_root`, `zombie`, `skeleton_archer`, `necromancer`, `shield_trooper`, `spear_trooper`, `rebel_archer`입니다.
 
-기본 드랍은 행마다 한 번 추첨합니다. 성공한 행에 대체품이 있으면 같은 난수에서 `original_share`만큼 원품을 유지하고 나머지 구간을 대체품이 균등하게 나눕니다. 이동석·층 보스 전용품·지상 보스 소모품/희귀 장비·경험치 물약은 별도 추첨입니다. 해당 확률은 `rules.csv`와 `field_bosses.csv`에서 편집합니다. 층 보스가 공통으로 쓰는 평타·시야·추격 한도·경험치 기본값은 `rules.csv`의 `boss_attack_ms`, `boss_sight`, `boss_leash`, `boss_xp`를 따릅니다.
+기본 드랍은 행마다 한 번 추첨합니다. 성공한 행에 대체품이 있으면 같은 난수에서 `original_share`만큼 원품을 유지하고 나머지 구간을 대체품이 균등하게 나눕니다. 이동석·층 보스 전용품·지상 보스 소모품/희귀 장비·경험치 물약은 별도 추첨입니다. 해당 확률은 `rules.csv`와 `field_bosses.csv`에서 편집합니다. 특정 층 보스만 주는 보너스 아이템과 확률은 `bosses.csv`에서 정합니다. 층 보스가 공통으로 쓰는 평타·시야·추격 한도·경험치 기본값은 `rules.csv`의 `boss_attack_ms`, `boss_sight`, `boss_leash`, `boss_xp`를 따릅니다.
 
 ### 직업·스킬·변신·공식
 
@@ -126,16 +127,20 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | jobs | `hpBase`, `mpBase`, `hpGrowth`, `mpGrowth` | 최대 HP·MP의 고정항과 레벨당 기본 증가량 | 고정항은 양의 정수, 증가량은 정수≥0 |
 | jobs | `defenseGrowth`, `primaryFactor`, `weapon`, `armor` | 레벨당 방어, 주 능력치 공격 배율, 시작 무기·몸통 방어구 | 실수≥0, 양수, 각 부위 장비 ID |
 | skills | `job`, `level`, `mp`, `cast`, `cooldown`, `range` | 습득 직업·레벨, MP 소모, 시전·재사용(ms), 사거리(칸) | jobs 참조, 1~level_cap, 나머지 정수≥0 |
-| skills | `target`, `effect` | 대상 종류, 효과 구현 키 | mob/self/ground, strike/wave/stun/slow/ward/heal/haste/blink |
+| skills | `target`, `effect` | 대상 종류, 효과 구현 키 | mob/self/ground, strike/wave/stun/slow/ward/heal/haste/blink/regen/rush |
 | skills | `power`, `radius`, `duration` | 피해 배율, 범위(칸), 지속(ms) | 양수, 정수≥0, 양의 정수 |
-| skills | `stat`, `bonus`, `fraction`, `moveSpeed` | 버프 대상, 가산점, 최대 HP 대비 치유 비율, 가속 이동 배율 | attack/defense, 정수≥0, 확률, 양수 |
+| skills | `stat`, `bonus`, `fraction`, `moveSpeed` | 버프 대상, 가산점, 최대 HP 대비 치유 비율, 가속 이동 배율 | attack/defense/strength, 정수≥0, 확률, 양수 |
+| skills | `availability` | 기술의 습득 구분 | 빈 칸은 일반, rare는 희귀, retired는 저장 전용 |
+| skills | `interval` | regen 회복 또는 rush 소모 주기(ms) | 양의 정수, duration을 나누어떨어지게 설정 |
+| skills | `attackSpeed`, `leech`, `drain`, `hpFloor` | rush 공속 배율, 실제 가한 피해 대비 회복률, 최대 HP 대비 틱 소모율·HP 하한 | 양수, 나머지 0~1 |
+| skills | `material`, `cost` | rush 시전 완료 때 차감할 재료와 개수 | items 참조, 양의 정수 |
 | morphs | `level`, `moveSpeed`, `attackSpeed` | 변신 가능 레벨, 이동·평타 공속 배율 | 1~level_cap, 양수 |
 | morphs | `attack`, `defense`, `magic`, `hit`, `evade` | 공격·방어·마력 가산점, 명중·회피 가산율 | 점수는 음수 포함 정수, 가산율은 확률 |
 | morphs | `naturalWeapon`, `range`, `skills`, `spellPower` | 맨몸 공격, 평타 사거리(칸), 스킬 허용, 주문 배율 | 정수≥0 또는 빈 칸(착용 무기 사용), 양의 정수, true/false, 양수 |
 | buffs | `step`, `attack`, `duration` | 이동·평타 공속 배율, 지속(ms) | 양수, 양수, 양의 정수 |
 | rules | `id`, `value`, `meaning` | 공식이 참조하는 키, 계수, 기획자가 읽을 뜻·단위 | 등록된 고정 키, 유한 수, 문자열. 계수별 뜻·단위는 각 행에 기재 |
 
-스킬의 효과에 맞는 칸만 채웁니다. strike는 power, wave는 power·radius, stun/slow는 power·duration, ward는 stat·bonus·duration, heal은 fraction, haste는 moveSpeed를 씁니다. blink는 효과용 숫자 칸을 비웁니다.
+스킬의 효과에 맞는 칸만 채웁니다. strike는 power, wave는 power·radius, stun/slow는 power·duration, ward는 stat·bonus·duration, heal은 fraction, haste는 moveSpeed를 씁니다. blink는 효과용 숫자 칸을 비웁니다. regen은 duration·interval·fraction을, rush는 duration·interval과 공속·피흡·소모·하한·재료 열을 씁니다.
 
 공식 계수별 입력 범위는 다음과 같습니다. 확률 항목은 층 가산까지 적용한 결과도 1 이하여야 합니다. 소프트 상한은 둘째 값이 첫째 값 이상입니다.
 
@@ -144,5 +149,5 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | 양의 정수 | `tick_ms`, `player_step_ms`, `player_attack_ms`, `drop_lifetime_ms`, `potion_cooldown_ms`, `return_cast_ms`, `bag_slots`, `stack_limit`, `experience_duration`, `level_cap`, `xp_base`, `xp_knee`, `damage_spread`, `regen_ms`, `creation_cap`, `first_stat_level`, `morph_duration_ms`, `min_step_ms`, `min_attack_ms`, `combat_caster_range`, `combat_poison_duration`, `combat_poison_interval`, `combat_stun_ms`, `boss_summon_cooldown`, `boss_cooldown`, `boss_warning_ms`, `boss_attack_ms`, `food_hp_duration_ms`, `food_hp_bonus`, `revive_stone_cooldown_ms`, `plow_slam_length`, `treant_heal_interval_ms`, `treant_heal_ticks`, `necro_revive_ms`, `necro_aoe_range`, `knight_bash_stun_ms` |
 | 정수≥0 | `buff_warning_ms`, `xp_linear`, `xp_quadratic`, `damage_offset`, `creation_points`, `free_reset_level`, `reset_price`, `soft_first`, `soft_second`, `safe_mp`, `idle_mp`, `magic_recovery_ms`, `boss_opening_ms`, `boss_summon_limit`, `boss_slam_range`, `boss_sight`, `boss_leash`, `boss_xp`, `knight_bash_post_delay_ms` |
 | 양수 | `experience_multiplier`, `xp_factor`, `soft_mid_divisor`, `soft_high_divisor`, `growth_divisor`, `resource_factor`, `slow_factor`, `haste_cap`, `hp_regen_divisor`, `mp_regen_divisor`, `magic_slow_factor`, `combat_crit_multiplier`, `boss_pattern_power`, `boss_rage_interval`, `plow_slam_power`, `necro_aoe_power`, `knight_bash_power` |
-| 확률 0~1 | `death_xp_loss`, `default_miss`, `boss_potion_base`, `boss_potion_depth`, `mob_potion_base`, `mob_potion_depth`, `boss_stone`, `last_boss_stone`, `mob_stone`, `boss_next_stone`, `mob_next_stone`, `trophy_chance`, `original_share`, `block_cap`, `mage_block_factor`, `hit_cap`, `hit_base`, `hit_agility`, `evade_cap`, `evade_base`, `evade_agility`, `combat_crit_base`, `combat_crit_per_agility`, `combat_crit_cap`, `combat_spell_crit_base`, `combat_spell_crit_per_magic`, `combat_spell_crit_cap`, `combat_mr_cap`, `combat_poison_chance`, `combat_poison_hp_fraction`, `combat_stun_chance`, `boss_rage_hp`, `boss_summon_hp`, `revive_stone_hp_fraction`, `treant_heal_trigger`, `treant_heal_fraction` |
+| 확률 0~1 | `death_xp_loss`, `default_miss`, `boss_potion_base`, `boss_potion_depth`, `mob_potion_base`, `mob_potion_depth`, `boss_stone`, `last_boss_stone`, `mob_stone`, `boss_next_stone`, `mob_next_stone`, `trophy_chance`, `original_share`, `block_cap`, `mage_block_factor`, `hit_cap`, `hit_base`, `keeper_hit_strength`, `hit_agility`, `evade_cap`, `evade_base`, `evade_agility`, `combat_crit_base`, `combat_crit_per_agility`, `combat_crit_cap`, `combat_spell_crit_base`, `combat_spell_crit_per_magic`, `combat_spell_crit_cap`, `combat_mr_cap`, `combat_poison_chance`, `combat_poison_hp_fraction`, `combat_stun_chance`, `boss_rage_hp`, `boss_summon_hp`, `revive_stone_hp_fraction`, `treant_heal_trigger`, `treant_heal_fraction` |
 | 실수≥0 | `attack_growth`, `haste_agility`, `heal_magic`, `combat_caster_armor_factor`, `boss_slam_radius`, `boss_radius`, `necro_aoe_radius` |

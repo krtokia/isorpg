@@ -1,6 +1,6 @@
 import { isMorph, MORPHS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
-import { isJob, isSkill, SKILLS } from '../../shared/src/skills.js'
+import { isJob, isSkill, learnedSkills, SKILLS } from '../../shared/src/skills.js'
 import type { Job, SkillId } from '../../shared/src/skills.js'
 import { AccountError, archive, digest, writeJson } from './files.js'
 import { CHARACTER_LIMIT, cleanName } from '../../shared/src/protocol.js'
@@ -48,7 +48,7 @@ export function freshProgress(job: Job = 'keeper'): Progress {
   return {
     morph: null, morphRemainingMs: 0, lastMorph: null,
     allocated: noAllocation(), creationPending: true, freeReset: false, statNoticePending: false,
-    job, mp: maxMp(1, job), skills: [], wards: {}, skillCooldowns: {},
+    job, mp: maxMp(1, job), skills: learnedSkills(job, 1, []), wards: {}, skillCooldowns: {},
     level: 1, xp: 0, gold: 0, inventory: { emberTonic: 2 }, gear: [],
     equipped: emptyEquipment(), nextGearId: 1,
     quickbar: Array.from({ length: QUICKBAR_SIZE }, (_, index) => index === 0 ? 'emberTonic' : null),
@@ -207,14 +207,13 @@ export class ProgressStore {
     const savedLevel = count(data.level) || 1
     const level = Math.min(savedLevel, LEVEL_CAP)
     const job = isJob(data.job) ? data.job : 'keeper'
-    const skills = Array.isArray(data.skills) ? [...new Set(data.skills.filter(id => isSkill(id)
-      && SKILLS[id].job === job && SKILLS[id].level <= level))] : []
+    const skills = learnedSkills(job, level, Array.isArray(data.skills) ? data.skills : [])
     const wards: Progress['wards'] = {}, skillCooldowns: Progress['skillCooldowns'] = {}
     for (const id of skills) {
       const spec = SKILLS[id]
       const cd = Math.min(count(data.skillCooldowns?.[id]), spec.cooldown)
       if (cd) skillCooldowns[id] = cd
-      if (spec.effect.kind === 'ward') {
+      if (spec.effect.kind === 'ward' || spec.effect.kind === 'regen' || spec.effect.kind === 'rush') {
         const remaining = Math.min(count(data.wards?.[id]), spec.effect.duration)
         if (remaining) wards[id] = remaining
       }

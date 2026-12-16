@@ -163,7 +163,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   if (!state.monsters.some(m => m.id === targetId)) targetId = undefined
   map = state.map
   renderer.receive(state)
-  auto.update(self.auto, self.skills, self.lastMorph)
+  auto.update(self.auto, self.skills, self.lastMorph, player.job)
   const area = element('area-name')
   area.textContent = areaName(map, player, self.safe)
   const zoneId = map === FIELD_MAP && !self.safe ? fieldZone(player) : undefined

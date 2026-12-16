@@ -32,7 +32,7 @@ export const ruleTypes = {
     'mob_potion_base', 'mob_potion_depth', 'boss_stone', 'last_boss_stone',
     'mob_stone', 'boss_next_stone', 'mob_next_stone', 'trophy_chance',
     'original_share', 'block_cap', 'mage_block_factor', 'hit_cap',
-    'hit_base', 'hit_agility', 'evade_cap', 'evade_base',
+    'hit_base', 'keeper_hit_strength', 'hit_agility', 'evade_cap', 'evade_base',
     'evade_agility', 'combat_crit_base', 'combat_crit_per_agility', 'combat_crit_cap',
     'combat_spell_crit_base', 'combat_spell_crit_per_magic', 'combat_spell_crit_cap', 'combat_mr_cap',
     'combat_poison_chance', 'combat_poison_hp_fraction', 'combat_stun_chance', 'boss_rage_hp',

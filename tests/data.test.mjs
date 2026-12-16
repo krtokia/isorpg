@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it('14판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
+it('15판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
   const before = readFileSync('tests/fixtures/edition13-data.json', 'utf8')
   expect(snapshotJson()).toBe(before)
   expect(SHOP_IDS).toEqual(JSON.parse(before).shop)

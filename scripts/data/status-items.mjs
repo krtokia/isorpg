@@ -24,6 +24,10 @@ function itemSources() {
     for (const kind of new Set(spawns.map(s => s.kind))) {
       for (const [id, chance, alternatives] of monsterStats(kind, map).loot) {
         if (!chance) continue
+        if (kind === floor?.boss && id === floor.bonusItem) {
+          sources.get(id).push(`${floor.depth}층 ${named(floor.name, kind)}`)
+          continue
+        }
         if (!alternatives || RULES.original_share > 0) drops.get(id).add(map)
         if (!alternatives || RULES.original_share >= 1) continue
         const extra = floor && DROP_EXTENSIONS.find(r => r.item === id && r.minDepth <= floor.depth && floor.depth <= r.maxDepth)

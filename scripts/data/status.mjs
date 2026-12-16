@@ -11,7 +11,7 @@ import { GROWTH, LOCAL_TIER_IDS, RULES } from '../../shared/src/generated/tables
 import { TOWN_NAME, MAPS, fieldZone } from '../../shared/src/map.ts'
 import { SIZE_NAMES } from '../../shared/src/melee.ts'
 import { MORPHS } from '../../shared/src/morph.ts'
-import { JOBS, SKILLS, skillDescription } from '../../shared/src/skills.ts'
+import { JOBS, SKILL_IDS, SKILLS, skillDescription } from '../../shared/src/skills.ts'
 import { DEFAULT_AUTO } from '../../shared/src/auto.ts'
 import { itemName, itemSections } from './status-items.mjs'
 import { locations, named, percent, table } from './status-format.mjs'
@@ -114,7 +114,8 @@ function bossTable() {
     const m = monsterStats(id, floor.map)
     return [floor.depth + '층', mobName(id, floor.map), RACE_NAMES[m.race],
       named(PATTERN_NAMES[floor.pattern], floor.pattern), m.hp, m.attack, m.defense,
-      m.respawnMs / 1000 + '초', TROPHIES[id]?.map(itemName).join('\n') ?? '—']
+      m.respawnMs / 1000 + '초', [...TROPHIES[id].map(itemName),
+        ...(floor.bonusItem ? [`${itemName(floor.bonusItem)} (${percent(floor.bonusChance)})`] : [])].join('\n')]
   }
   return table(['위치', '보스', '종족', '패턴', 'HP', '공격', '방어', '재출현', '전용·보스 보상'],
     [...ZONES.map(fieldRow), ...FLOORS.map(floorRow)])
@@ -148,8 +149,10 @@ function ruleSections() {
     `변신 주문서로 레벨에 맞는 모습을 골라 ${r.morph_duration_ms / 60000}분간 유지한다. 모습마다 이동·공속·사거리와 스킬 허용 여부가 다르다. 맨몸 변신은 장착 무기 대신 고유 공격력을 쓴다.`,
     table(['변신 모습', '필요 Lv.', '무기', '스킬'], Object.entries(MORPHS).map(([id, m]) =>
       [named(m.name, id), m.level, m.naturalWeapon === null ? '장착 무기' : '맨몸 +' + m.naturalWeapon, m.skills ? '가능' : '제한'])),
-    table(['스킬', '직업', '습득 Lv.', 'MP', '효과'], Object.entries(SKILLS).map(([id, s]) =>
-      [named(s.name, id), JOBS[s.job].name, s.level, s.mp, skillDescription(id)])),
+    table(['스킬', '직업', '습득 Lv.', 'MP', '효과'], SKILL_IDS.map(id => {
+      const s = SKILLS[id]
+      return [named(s.name, id), JOBS[s.job].name, s.level, s.mp, skillDescription(id)]
+    })),
     '### 자동사냥',
     `시작점을 중심으로 기본 ${DEFAULT_AUTO.radius}칸 안에서 사냥하고 ${DEFAULT_AUTO.pickupRadius}칸 안의 드랍을 줍는다. 보스 포함, 공격 스킬 우선순위, 가속·변신 유지 등을 설정할 수 있다. 기본값은 HP ${DEFAULT_AUTO.healHp}% 미만에서 물약 사용, ${DEFAULT_AUTO.returnHp}% 미만에 물약이 없거나 가방이 차면 귀환석 사용이다. 직접 조작·사망·접속 종료 시 멈춘다.`,
   ]

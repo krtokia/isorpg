@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import WebSocket from 'ws'
+import { KEEPER_BUFFS } from '../shared/src/skills.js'
 import { pointBudget, deriveStats } from '../shared/src/stats.js'
 import { floorEntrance, floorPoint, isWalkable, MAPS } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
@@ -75,7 +76,7 @@ async function runBots() {
     const { name, map, tile } = scenario(index)
     const level = Math.max(30, dungeonFloor(map)?.level ?? 30)
     const job = index % 4 < 2 ? 'keeper' : 'weaver'
-    const attack = job === 'keeper' ? 'splitCoal' : 'spindle'
+    const attack = job === 'keeper' ? 'rattle' : 'spindle'
     const data = freshProgress(job)
     const primary = Math.floor(pointBudget(level) / 2)
     data.allocated[job === 'keeper' ? 'strength' : 'magic'] = primary
@@ -92,9 +93,10 @@ async function runBots() {
     }
     const { maxHp, maxMp } = deriveStats({ ...data, level })
     const form = index % 3 === 0 ? mapForm(index) : null
-    fixtures.set(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack] : [attack, 'haste'],
+    fixtures.set(name, { ...data, map, tile, level, skills: job === 'keeper' ? [attack, ...KEEPER_BUFFS] : [attack, 'haste'],
       lastMorph: form, hp: maxHp, mp: maxMp,
-      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold', maintainMorph: !!form, experience: index % 4 === 0 },
+      autoSettings: { ...data.autoSettings, priority: [attack], pickup: 'gold',
+        ...(job === 'keeper' && { keeperBuffs: [...KEEPER_BUFFS] }), maintainMorph: !!form, experience: index % 4 === 0 },
       inventory: { royalTonic: 99, pinewind: 2, experiencePotion: 1, ...(job === 'keeper' ? { flintPulse: 2 } : { manaStone: 2 }), morphScroll: 1 },
     })
   }
@@ -107,7 +109,7 @@ async function runBots() {
   const experienceBuffed = new Set<number>()
   let blocks = 0, criticals = 0, poisonTicks = 0, magicBolts = 0
   let autoStates = 0
-  const casts = { splitCoal: 0, spindle: 0 }
+  const casts = { rattle: 0, spindle: 0 }
   const observedMaps = new Map<number, MapId>()
   try {
     const port = await Promise.race([
@@ -153,7 +155,7 @@ async function runBots() {
             if (e.kind === 'hit' && e.attacker === id && e.critical) criticals++
             if (e.kind === 'hit' && e.target === id && e.poison) poisonTicks++
             if (e.kind === 'skill' && e.target === id && e.skill === 'darkBolt') magicBolts++
-            if (e.kind === 'skill' && e.caster === id && (e.skill === 'splitCoal' || e.skill === 'spindle')) casts[e.skill]++
+            if (e.kind === 'skill' && e.caster === id && (e.skill === 'rattle' || e.skill === 'spindle')) casts[e.skill]++
           }
           if (message.self.auto.action) autoStates++
           observedMaps.set(index, message.map)
@@ -192,7 +194,7 @@ async function runBots() {
     const maps: Partial<Record<MapId, number>> = {}
     for (const map of observedMaps.values()) maps[map] = (maps[map] ?? 0) + 1
     if (Object.keys(maps).length !== 11 || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
-    if (!casts.spindle || !casts.splitCoal) throw new Error('직업별 스킬 시전 누락')
+    if (!casts.spindle || !casts.rattle) throw new Error('직업별 스킬 시전 누락')
     if (morphed.size !== 7) throw new Error('변신 봇 수 불일치')
     if (experienceBuffed.size !== 5) throw new Error('경험치 물약 자동 유지 봇 수 불일치')
     console.log(JSON.stringify({ experienceBuffed: experienceBuffed.size, morphed: morphed.size, bots: connected, blocks, criticals, poisonTicks, magicBolts, casts, maps, snapshots: states, autoSnapshots: autoStates, ...metrics }, null, 2))

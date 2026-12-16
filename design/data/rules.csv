@@ -51,6 +51,7 @@ haste_cap,1.18,민첩 공속 배율 상한
 haste_agility,0.006,민첩당 공속 배율 가산
 hit_cap,0.97,명중률 상한
 hit_base,0.86,기본 명중률
+keeper_hit_strength,0.0025,기사 직업 기본 힘 초과 유효 힘당 명중률 가산
 hit_agility,0.005,민첩당 명중률 가산
 evade_cap,0.30,회피율 상한
 evade_base,0.10,기본 회피율

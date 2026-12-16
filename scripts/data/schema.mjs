@@ -32,7 +32,7 @@ export const schemas = {
   floors: { depth: 'positiveInt', map: 'id', name: 'text', level: 'positiveInt', stats: 'positive', rewards: 'positive',
     prefix: 'text', color: 'color', stone: 'key', boss: 'key' },
   bosses: { id: 'id', name: 'text', race, pattern: 'slam|volley|summon|rage|blink', hp: 'positiveInt', attack: 'nonnegative',
-    defense: 'uint', stepMs: 'positiveInt', respawnMs: 'positiveInt', gold: 'uint', lootGroup: 'key', trophies: 'keys' },
+    defense: 'uint', stepMs: 'positiveInt', respawnMs: 'positiveInt', gold: 'uint', lootGroup: 'key', trophies: 'keys', bonusItem: 'key?', bonusChance: 'probability?' },
   spawns: { map: 'key', monster: 'key', x: 'uint', y: 'uint' },
   drops: { monster: 'key', item: 'key', chance: 'probability', alternatives: 'keys?' },
   drop_extensions: { item: 'key', minDepth: 'positiveInt', maxDepth: 'positiveInt', alternatives: 'keys' },
@@ -40,8 +40,10 @@ export const schemas = {
     mana: 'uint', hpBase: 'positiveInt', mpBase: 'positiveInt', hpGrowth: 'uint', mpGrowth: 'uint', defenseGrowth: 'nonnegative',
     primaryFactor: 'positive', weapon: 'key', armor: 'key' },
   skills: { id: 'id', job: 'key', name: 'text', level: 'positiveInt', mp: 'uint', cast: 'uint', cooldown: 'uint', range: 'uint',
-    target: 'mob|self|ground', effect: 'strike|wave|stun|slow|ward|heal|haste|blink', power: 'positive?', radius: 'uint?',
-    duration: 'positiveInt?', stat: 'attack|defense?', bonus: 'uint?', fraction: 'probability?', moveSpeed: 'positive?' },
+    target: 'mob|self|ground', effect: 'strike|wave|stun|slow|ward|heal|haste|blink|regen|rush', power: 'positive?', radius: 'uint?',
+    duration: 'positiveInt?', stat: 'attack|defense|strength?', bonus: 'uint?', fraction: 'probability?', moveSpeed: 'positive?', availability: 'retired|rare?',
+    interval: 'positiveInt?', attackSpeed: 'positive?', leech: 'probability?', drain: 'probability?', hpFloor: 'probability?',
+    material: 'key?', cost: 'positiveInt?' },
   morphs: { id: 'id', name: 'text', level: 'positiveInt', moveSpeed: 'positive', attackSpeed: 'positive', attack: 'integer',
     defense: 'integer', hit: 'probability', evade: 'probability', naturalWeapon: 'uint?', range: 'positiveInt',
     skills: 'bool', magic: 'integer', spellPower: 'positive' },
@@ -53,4 +55,5 @@ export const schemas = {
 export const itemFields = { heal: ['heal'], mana: ['restore'], speed: ['buff'], experience: ['buff'], food: ['buff'],
   revive: [], enhance: ['slot'], waystone: ['destination'], book: ['skill'], material: [], morph: [], return: [] }
 export const effectFields = { strike: ['power'], wave: ['power', 'radius'], stun: ['power', 'duration'],
-  slow: ['power', 'duration'], ward: ['stat', 'bonus', 'duration'], heal: ['fraction'], haste: ['moveSpeed'], blink: [] }
+  slow: ['power', 'duration'], ward: ['stat', 'bonus', 'duration'], heal: ['fraction'], haste: ['moveSpeed'], blink: [],
+  regen: ['duration', 'interval', 'fraction'], rush: ['duration', 'interval', 'attackSpeed', 'leech', 'drain', 'hpFloor', 'material', 'cost'] }

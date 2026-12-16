@@ -386,6 +386,15 @@ export class Renderer extends Phaser.Scene {
         marks.lineStyle(1.4, 0xa8d899, .6).strokeEllipse(0, 0, 42, 13)
         marks.fillStyle(0xc3edb0, .8).fillCircle(17 * Math.cos(now / 160), 5 * Math.sin(now / 160), 2)
       }
+      if (actor.bloodRush) {
+        const phase = now / 280
+        marks.fillStyle(0xc02239, .22).fillEllipse(0, -16, 46, 55)
+        marks.lineStyle(2, 0xf7535d, .85).strokeEllipse(0, 0, 47, 15)
+        for (let i = 0; i < 3; i++) {
+          const angle = phase + i * Math.PI * 2 / 3
+          marks.fillStyle(0xff6268, .8).fillCircle(20 * Math.cos(angle), -22 + 15 * Math.sin(angle), 2)
+        }
+      }
       if (actor.ward) marks.lineStyle(2, 0xf2bb76, .7).strokeEllipse(0, -18, 42, 52)
       if (actor.casting) {
         const pulse = 3 * Math.sin(now / 80)
@@ -556,7 +565,7 @@ export class Renderer extends Phaser.Scene {
   }
 
   private playEffect(event: GameEvent, now: number) {
-    if (event.kind === 'notice') return
+    if (event.kind === 'notice' || event.kind === 'rushHp') return
     const figure = this.figures.get(event.target)
     const point = project(event.at)
     if (event.kind === 'bossCast') {
@@ -646,7 +655,7 @@ export class Renderer extends Phaser.Scene {
     const start = project(event.from), end = project(event.at)
     const spec = isSkill(event.skill) ? SKILLS[event.skill] : undefined
     const effect = spec?.effect
-    const color = event.skill === 'darkBolt' ? 0xbf91ef : spec?.job === 'keeper' ? 0xffb76c : 0x8ee6da
+    const color = effect?.kind === 'rush' ? 0xff5059 : event.skill === 'darkBolt' ? 0xbf91ef : spec?.job === 'keeper' ? 0xffb76c : 0x8ee6da
     const ring = (p: Point, width: number, height: number) => {
       const object = this.add.ellipse(p.x, p.y - 4, width, height, color, .12)
         .setStrokeStyle(2, color, .95).setDepth(1999)
@@ -663,7 +672,7 @@ export class Renderer extends Phaser.Scene {
         this.effectArt.add(light)
         this.tweens.add({ targets: light, scaleX: 2, scaleY: .25, alpha: 0, duration: 440, onComplete: () => this.finishEffect(light) })
       }
-    } else if (effect?.kind === 'haste' || effect?.kind === 'heal' || effect?.kind === 'ward') {
+    } else if (effect?.kind === 'haste' || effect?.kind === 'heal' || effect?.kind === 'ward' || effect?.kind === 'regen' || effect?.kind === 'rush') {
       ring(end, 38, 15)
       ring({ x: end.x, y: end.y - 20 }, 30, 11)
     } else {

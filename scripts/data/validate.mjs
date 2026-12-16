@@ -95,6 +95,8 @@ export function validate(t) {
   for (const skill of t.skills) {
     ref(skill,'job',ids.jobs)
     variant(skill,'effect',effectFields)
+    if (skill.material) ref(skill, 'material', consumableIds)
+    if (skill.interval && skill.duration % skill.interval) fail(skill, '지속 시간은 틱 간격의 배수여야 합니다.')
   }
   for (const r of [...t.skills,...t.morphs,...t.floors]) if (r.level > rules.level_cap.value) fail(r, '레벨이 최고 레벨을 초과합니다.')
   unique(t.shop,'item')
@@ -150,6 +152,8 @@ export function validate(t) {
   const groups = new Set(t.drops.map(r => r.monster))
   const trophies = new Set()
   for (const b of t.bosses) {
+    if ((b.bonusItem === undefined) !== (b.bonusChance === undefined)) fail(b, 'bonusItem·bonusChance는 함께 입력해야 합니다.')
+    if (b.bonusItem) ref(b, 'bonusItem', consumableIds)
     ref(b,'trophies',gearIds)
     if (b.trophies.length !== 3) fail(b,'전용품 세 개가 필요합니다.')
     for (const id of b.trophies) {

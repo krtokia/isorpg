@@ -2,4 +2,4 @@ id,zone,pattern,warningMs,cooldownMs,rareChance,rareItems,bonusItem,bonusCount,b
 tiller_machine,farmland,plow_slam,1400,5500,0.22,farmland_belt,rice_ball,2,1
 treant,forest,root_heal,1200,0,0.22,forest_greaves,tree_sap,5,1
 necromancer,deadlands,necro_ritual,1500,5000,0.22,deadlands_ring,revive_stone,1,1
-cinderKnight,outpost,shield_bash,1400,5200,0.24,reflect_shield|mana_helm,,,
+cinderKnight,outpost,shield_bash,1400,5200,0.24,reflect_shield|mana_helm,book_blood_rush,1,0.03

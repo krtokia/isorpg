@@ -1,7 +1,7 @@
 import { consume } from './bag.js'
 import { MORPHS } from '../../shared/src/morph.js'
 import { isBoss, SPEED_BUFFS } from '../../shared/src/content.js'
-import { JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
+import { availability, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import { distance, exitAt, facing, FIELD_MAP, isHideoutAt, isMonsterWalkable, isWalkable, MERCHANT, samePoint } from '../../shared/src/map.js'
 import type { Point } from '../../shared/src/map.js'
@@ -15,6 +15,7 @@ export interface Aim { skill: SkillId; id?: string; point?: Point }
 export function learnError(player: Player, skill: SkillId) {
   const spec = SKILLS[skill]
   if (spec.job !== player.job) return `${JOBS[spec.job].name} 전용입니다.`
+  if (availability(skill) === 'retired') return '더 이상 배울 수 없는 기술입니다.'
   if (player.level < spec.level) return `레벨 ${spec.level}에 익힐 수 있습니다.`
   if (player.skills.includes(skill)) return '이미 익힌 스킬입니다.'
 }
@@ -32,9 +33,11 @@ function victims(player: Player, area: Area, at: Point, radius: number) {
 
 export function castError(player: Player, aim: Aim, area: Area, now: number) {
   const spec = SKILLS[aim.skill]
+  if (availability(aim.skill) === 'retired') return '더 이상 쓸 수 없는 기술입니다.'
   if (!player.skills.includes(aim.skill) || spec.job !== player.job || spec.level > player.level) return '익히지 않은 스킬입니다.'
   if (player.morph && !MORPHS[player.morph].skills) return '이 모습에서는 스킬을 쓸 수 없습니다.'
   if (spec.effect.kind === 'haste' && !player.inventory.manaStone) return '가속에 필요한 마력석이 없습니다.'
+  if (spec.effect.kind === 'rush' && (player.inventory[spec.effect.material] ?? 0) < spec.effect.cost) return '피의 질주에 필요한 투지 물약이 없습니다.'
   if (player.travel || player.step) return '멈춘 뒤 사용할 수 있습니다.'
   if ((player.cooldowns[aim.skill] ?? 0) > now) return '스킬을 다시 준비하고 있습니다.'
   if (player.mp < spec.mp) return 'MP가 부족합니다.'
@@ -80,6 +83,7 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   const mob = spec.target === 'mob' ? area.monsters.get(aim.id!) : undefined
   const at = mob?.tile ?? (spec.target === 'ground' ? aim.point! : player.tile)
   if (effect.kind === 'haste') consume(player, 'manaStone')
+  if (effect.kind === 'rush') consume(player, effect.material, effect.cost)
   player.mp -= spec.mp
   player.cooldowns[skill] = now + spec.cooldown
   player.attackAt = now + MAGIC.recoveryMs
@@ -100,7 +104,7 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
     }
   } else if (effect.kind === 'haste') {
     player.buffUntil.spark = now + SPEED_BUFFS.spark.duration
-  } else if (effect.kind === 'ward') {
+  } else if (effect.kind === 'ward' || effect.kind === 'regen' || effect.kind === 'rush') {
     player.wards[skill] = now + effect.duration
   } else if (effect.kind === 'heal') {
     const { maxHp: hp, healBonus } = deriveStats(player, now)
@@ -111,5 +115,40 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
     player.tile = at
     player.intent = undefined
     player.shop = false
+  }
+}
+
+// The expiry encodes the tick phase, including after save/load. Include the final tick.
+export function tickKeeperEffects(player: Player, previous: number, now: number, events: GameEvent[]) {
+  const due = (skill: 'ash_breath' | 'blood_rush') => {
+    const end = player.wards[skill] ?? 0
+    const { duration, interval } = SKILLS[skill].effect
+    const start = end - duration
+    const index = Math.max(1, Math.floor((previous - start) / interval) + 1)
+    return { at: start + index * interval, end: Math.min(now, end), interval, index }
+  }
+  const heal = due('ash_breath'), drain = due('blood_rush')
+  while (heal.at <= heal.end || drain.at <= drain.end) {
+    if (heal.at <= heal.end && (drain.at > drain.end || heal.at <= drain.at)) {
+      const { maxHp } = deriveStats(player, heal.at)
+      // Carry rounding between pulses so all 18 add up to 54% at a fixed max HP.
+      const perTick = maxHp * SKILLS.ash_breath.effect.fraction
+      const amount = Math.min(maxHp - player.hp, Math.round(heal.index * perTick) - Math.round((heal.index - 1) * perTick))
+      if (amount > 0) {
+        player.hp += amount
+        events.push({ kind: 'heal', source: 'ash_breath', target: player.id, at: player.tile, amount })
+      }
+      heal.index++
+      heal.at += heal.interval
+    } else {
+      const { maxHp } = deriveStats(player, drain.at)
+      const effect = SKILLS.blood_rush.effect
+      const amount = Math.min(Math.round(maxHp * effect.drain), player.hp - Math.ceil(maxHp * effect.hpFloor))
+      if (amount > 0) {
+        player.hp -= amount
+        events.push({ kind: 'rushHp', target: player.id, at: player.tile, amount: -amount })
+      }
+      drain.at += drain.interval
+    }
   }
 }

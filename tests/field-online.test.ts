@@ -12,7 +12,7 @@ import type { GearId } from '../shared/src/gear.js'
 import { areaName, distance, isMonsterWalkable, isWalkable, samePoint } from '../shared/src/map.js'
 import type { Point } from '../shared/src/map.js'
 import { neighbors } from '../shared/src/path.js'
-import type { ClientMessage, ServerMessage, State } from '../shared/src/protocol.js'
+import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
 import { SKILLS, SKILL_IDS } from '../shared/src/skills.js'
 import { deriveStats, pointBudget } from '../shared/src/stats.js'
 import { ZONES } from '../shared/src/zones.js'
@@ -20,7 +20,8 @@ import type { FieldZoneId as ZoneId } from '../shared/src/zones.js'
 import { ProgressStore, freshProgress } from '../server/src/progress.js'
 import type { Progress } from '../server/src/progress.js'
 import { startServer } from '../server/src/server.js'
-import type { RunningServer } from '../server/src/server.js'
+type State = Extract<ServerMessage, { type: 'state' }>
+type RunningServer = Awaited<ReturnType<typeof startServer>>
 import { World } from '../server/src/world.js'
 
 async function eventually<T>(check: () => T | undefined | false, label: string, timeoutMs = 15000): Promise<T> {
@@ -347,12 +348,14 @@ describe('14판 통합(봇) — 4구역 사냥 · 보스 4종 대응 vs 무시 �
               { item: 'redEarring', level: 0 }, { item: 'agilityRing', level: 0 }, { item: 'guardRing', level: 0 },
             ]
       const data = gearedProgress('keeper', zone.maxLevel, start, pieces)
+      // Keep the original Lv.10 encounter kit: the farmer had no defensive skill book.
+      if (zone.maxLevel === 10) data.skills = ['rattle']
       data.inventory = zone.maxLevel <= 15
         ? { fineTonic: 20, dewInk: 60, pinewind: 2, flintPulse: 2 }
         : { fineTonic: 20, royalTonic: 30, dewInk: 80, pinewind: 2, flintPulse: 2 }
       const slotOf = new Map<Binding, number>()
       data.quickbar = [null, null, null, null, null, null]
-      const skills = ['splitCoal', 'kilnRing', 'rattle', 'kilnHide', 'bankCoals', 'fault'] as const
+      const skills = ['rattle', 'ember_will', 'kilnHide', 'ash_breath'] as const
       let idx = 0
       for (const sk of skills) {
         if (data.skills.includes(sk) && idx < 6) { data.quickbar[idx] = sk; slotOf.set(sk, idx++) }
@@ -398,7 +401,8 @@ describe('14판 통합(봇) — 4구역 사냥 · 보스 4종 대응 vs 무시 �
           } else if (boss.warning.pattern === 'necro_aoe' && distance(me, boss.warning.at) <= boss.warning.radius + 0.35) {
             inDanger = true
             if (!dodgeGoal || distance(dodgeGoal, boss.warning.at) <= boss.warning.radius + 0.3) {
-              const safe = findSafe(myTile, p => distance(p, boss.warning.at) <= boss.warning.radius + 0.3, bossTile, 4)
+              const { at, radius } = boss.warning
+              const safe = findSafe(myTile, p => distance(p, at) <= radius + 0.3, bossTile, 4)
               if (safe) { dodgeGoal = safe; currentTarget = null; world.input(id, { type: 'move', ...safe }) }
             }
           }
@@ -407,23 +411,15 @@ describe('14판 통합(봇) — 4구역 사냥 · 보스 4종 대응 vs 무시 �
         if (dodgeGoal && samePoint(myTile, dodgeGoal)) dodgeGoal = null
         if (dodgeGoal) continue
         const target = dodge && root ? root : boss
-        if (slotOf.has('kilnHide') && !s.self.wards.kilnHide && !s.self.cooldowns.kilnHide && s.self.mp >= SKILLS.kilnHide.mp) {
-          world.input(id, { type: 'quickUse', slot: slotOf.get('kilnHide')! })
+        for (const sk of ['ember_will', 'kilnHide', 'ash_breath'] as const) {
+          if (slotOf.has(sk) && !s.self.wards[sk] && !s.self.cooldowns[sk] && s.self.mp >= SKILLS[sk].mp) {
+            world.input(id, { type: 'quickUse', slot: slotOf.get(sk)! })
+          }
         }
-        if (slotOf.has('bankCoals') && me.hp / me.maxHp < 0.65 && !s.self.cooldowns.bankCoals && s.self.mp >= SKILLS.bankCoals.mp) {
-          world.input(id, { type: 'quickUse', slot: slotOf.get('bankCoals')! })
-        }
+        // Both bots use basic attacks so stun cannot interrupt the pattern under test.
         if (currentTarget !== target.id) {
           currentTarget = target.id
           world.input(id, { type: 'attack', id: target.id })
-        }
-        if (distance(me, target) <= 1.5) {
-          for (const sk of ['fault', 'splitCoal', 'kilnRing'] as const) {
-            if (slotOf.has(sk) && !s.self.cooldowns[sk] && s.self.mp >= SKILLS[sk].mp) {
-              world.input(id, { type: 'quickUse', slot: slotOf.get(sk)!, id: target.id })
-              break
-            }
-          }
         }
       }
       return false

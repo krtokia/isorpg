@@ -651,6 +651,13 @@ function drawIconBody(pen: Pen, icon: Icon) {
     if (effect.kind === 'wave') {
       for (const r of [4, 8]) { pen.strokeStyle = ink; pen.beginPath(); pen.ellipse(0, 1, r, r * .55, 0, 0, Math.PI * 2); pen.stroke() }
       if (icon === 'fault') line(pen, ink, [[-5, 9], [1, 2], [-1, -3], [5, -9]], 2)
+    } else if (icon === 'ember_will') {
+      poly(pen, '#ffc36b', [[0,-10], [2,-3], [6,-5], [7,2], [3,8], [-4,8], [-7,2], [-3,-2]])
+    } else if (effect.kind === 'rush') {
+      poly(pen, '#ff6975', [[1,-10], [7,1], [6,6], [2,9], [-4,8], [-7,3], [-5,-1]])
+    } else if (effect.kind === 'regen') {
+      poly(pen, '#96daa8', [[-7,6], [-6,-2], [0,-7], [8,-8], [7,0], [2,6]])
+      line(pen, ground, [[-6,6],[4,-4]])
     } else if (effect.kind === 'ward') {
       poly(pen, ink, [[-6, -6], [0, -4], [6, -6], [5, 2], [0, 8], [-5, 2]])
       diamond(pen, ground, 0, 0, 2, 3)

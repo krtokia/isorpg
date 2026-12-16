@@ -4,7 +4,7 @@ import { dungeonFloor } from '../../shared/src/floors.js'
 import { isRareGear } from '../../shared/src/boss-gear.js'
 import { MORPHS, MORPH_IDS, MORPH_DURATION_MS } from '../../shared/src/morph.js'
 import type { MorphId } from '../../shared/src/morph.js'
-import { isSkill, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
+import { availability, isSkill, KEEPER_BUFFS, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import {
   BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, FOOD_ITEMS, gearName, isGear,
@@ -221,7 +221,7 @@ export class ItemsUi {
     element('quickbar').append(control)
     return { control, picture, count, cooldown, item: undefined as Binding | null | undefined }
   })
-  private buffBadges = ([...BUFF_ITEMS, ...FOOD_ITEMS, 'experiencePotion', 'kilnHide', 'ashLens'] as const).map(item => {
+  private buffBadges = ([...BUFF_ITEMS, ...FOOD_ITEMS, 'experiencePotion', ...KEEPER_BUFFS, 'ashLens'] as const).map(item => {
     const skill = isSkill(item) ? item : undefined
     const buff = isSkill(item) ? undefined : ITEMS[item].buff
     const badge = document.createElement('div')
@@ -231,7 +231,15 @@ export class ItemsUi {
     const name = bindingName(item)
     badge.title = name
     const time = document.createElement('span')
-    badge.append(icon(item, 22), time)
+    if (buff === 'food_hp') time.id = 'food-time'
+    badge.append(icon(item, 22))
+    if (buff === 'experience' || buff === 'food_hp') {
+      const detail = document.createElement('span')
+      detail.className = 'buff-detail'
+      detail.textContent = buff === 'experience' ? `EXP ×${RULES.experience_multiplier} ·` : `HP +${RULES.food_hp_bonus} ·`
+      badge.append(detail)
+    }
+    badge.append(time)
     element('buffs').append(badge)
     return { badge, buff, skill, time, name, picture: badge.querySelector('canvas')! }
   })
@@ -315,8 +323,7 @@ export class ItemsUi {
       hasBuff ||= remaining > 0
       badge.hidden = remaining <= 0
       badge.classList.toggle('expiring', remaining > 0 && remaining <= BUFF_WARNING_MS)
-      const prefix = buff === 'experience' ? 'EXP ×2 · ' : buff === 'food_hp' ? `HP +${RULES.food_hp_bonus} · ` : ''
-      time.textContent = prefix + timeLabel(remaining)
+      time.textContent = timeLabel(remaining)
       const mageHaste = buff === 'spark' && player.job === 'weaver'
       const label = mageHaste ? SKILLS.haste.name : name
       if (badge.title !== label) {
@@ -518,7 +525,7 @@ export class ItemsUi {
       const verb = spec.kind === 'book' ? '익히기' : '사용'
       const use = button(verb, () => this.send({ type: 'use', item }), `${spec.name} ${verb}`)
       const bind = button('퀵바 등록', () => this.chooseSlot(item), `${spec.name} 퀵바 등록`)
-      const passive = spec.kind === 'material' || spec.kind === 'revive'
+      const passive = spec.kind === 'material' || spec.kind === 'revive' || (spec.kind === 'book' && availability(spec.skill) === 'retired')
       const row = itemRow(item, `${spec.name} × ${count}`, description(item),
         ...(passive ? [] : spec.kind === 'book' ? [use] : [use, bind]))
       row.draggable = !passive
