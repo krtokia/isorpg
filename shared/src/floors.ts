@@ -5,9 +5,10 @@ export { FLOORS }
 
 // Floor order is also the stair and waystone progression.
 export type DungeonPattern = 'slam' | 'volley' | 'summon' | 'rage' | 'blink'
-export type BossPattern = DungeonPattern | FieldBossPattern
+export type BossPattern = DungeonPattern | FieldBossPattern | 'knife_fan'
 export const PATTERN_NAMES: Record<BossPattern, string> = {
   slam: '내려치기', volley: '탄착', summon: '소환', rage: '광폭화', blink: '순간이동',
+  knife_fan: '칼 뿌리기',
   ...FIELD_PATTERN_NAMES,
 }
 

@@ -66,17 +66,17 @@ export function bossAction(monster: Monster, target: Player, map: MapId, area: A
   const boss = monster.boss!
   const walk = (p: Point) => isMonsterWalkable(p, map) && distance(p, monster.home) <= monster.spec.leash
   const floor = dungeonFloor(map)
-  const chief = monster.kind === 'bandit_chief'
-  if (!floor && !chief) {
+  if (monster.kind === 'bandit_chief') return chiefAction(monster, target, area, now, walk, hit)
+  if (!floor) {
     if (!isFieldBoss(monster.kind)) return false
     return fieldBossAction(monster, target, map, area, now, walk, hit, summon)
   }
-  const pattern = floor?.pattern ?? 'volley'
+  const pattern = floor.pattern
   if (boss.cast) {
     if (now < boss.cast.until) return true
     const { at, radius } = boss.cast.warning
     boss.cast = undefined
-    boss.readyAt = now + (chief ? RULES.bandit_volley_cooldown : pattern === 'summon' ? RULES.boss_summon_cooldown : RULES.boss_cooldown)
+    boss.readyAt = now + (pattern === 'summon' ? RULES.boss_summon_cooldown : RULES.boss_cooldown)
     area.events.push({ kind: 'bossCast', pattern, target: monster.id, from: monster.tile, at })
     if (pattern === 'rage') boss.enraged = true
     if (pattern === 'blink') monster.tile = at
@@ -89,7 +89,7 @@ export function bossAction(monster: Monster, target: Player, map: MapId, area: A
       monster.attackAt = now + monster.spec.attackMs
       for (const player of area.players.values()) {
         if (Math.hypot(at.x - player.tile.x, at.y - player.tile.y) <= radius && lineClear(at, player.tile, walk)) {
-          hit(player, Math.round(monster.spec.attack * (chief ? RULES.bandit_volley_power : RULES.boss_pattern_power)), pattern === 'volley' ? 'magic' : 'pattern')
+          hit(player, Math.round(monster.spec.attack * RULES.boss_pattern_power), pattern === 'volley' ? 'magic' : 'pattern')
         }
       }
     }
@@ -105,6 +105,48 @@ export function bossAction(monster: Monster, target: Player, map: MapId, area: A
   monster.target = target.id
   monster.direction = facing(monster.tile, target.tile)
   boss.cast = { warning: { pattern, at, radius: pattern === 'slam' ? RULES.boss_slam_radius : RULES.boss_radius }, until: now + RULES.boss_warning_ms }
+  return true
+}
+
+/** The tile at the target's back, or the free neighbor farthest from where the chief stood. */
+function tileBehind(monster: Monster, target: Player, walk: (p: Point) => boolean, area: Area): Point | undefined {
+  const stand = target.step?.to ?? target.tile
+  const back = DIRECTIONS[(target.direction + 4) % 8]
+  const behind = { x: stand.x + back.x, y: stand.y + back.y }
+  const taken = (p: Point) => [...area.monsters.values()].some(m => m !== monster && m.hp > 0 && samePoint(p, m.step?.to ?? m.tile))
+    || [...area.players.values()].some(pl => pl.hp > 0 && samePoint(p, pl.step?.to ?? pl.tile))
+  const gap = (p: Point) => Math.hypot(p.x - monster.tile.x, p.y - monster.tile.y)
+  const free = neighbors(stand, walk).filter(p => !taken(p)).sort((a, b) => gap(b) - gap(a))
+  return free.find(p => samePoint(p, behind)) ?? free[0]
+}
+
+// Bandit chief: vanishes behind the target without warning, then telegraphs knives thrown in every direction.
+function chiefAction(monster: Monster, target: Player, area: Area, now: number, walk: (p: Point) => boolean, hit: BossHit): boolean {
+  const boss = monster.boss!
+  if (boss.cast) {
+    if (now < boss.cast.until) return true
+    const { at, radius } = boss.cast.warning
+    boss.cast = undefined
+    boss.readyAt = now + RULES.bandit_knives_cooldown
+    monster.attackAt = now + monster.spec.attackMs
+    area.events.push({ kind: 'bossCast', pattern: 'knife_fan', target: monster.id, from: at, at })
+    for (const player of area.players.values()) {
+      if (Math.hypot(at.x - player.tile.x, at.y - player.tile.y) <= radius && lineClear(at, player.tile, walk)) {
+        hit(player, Math.round(monster.spec.attack * RULES.bandit_knives_power), 'pattern')
+      }
+    }
+    return true
+  }
+  if (boss.readyAt === 0) boss.readyAt = now + RULES.boss_opening_ms
+  if (now < boss.readyAt || !lineClear(monster.tile, target.tile, walk)) return false
+  const at = tileBehind(monster, target, walk, area)
+  if (!at) return false
+  area.events.push({ kind: 'bossCast', pattern: 'blink', target: monster.id, from: monster.tile, at })
+  monster.tile = at
+  monster.step = undefined
+  monster.target = target.id
+  monster.direction = facing(at, target.step?.to ?? target.tile)
+  boss.cast = { warning: { pattern: 'knife_fan', at, radius: RULES.bandit_knives_radius }, until: now + RULES.bandit_knives_warning_ms }
   return true
 }
 

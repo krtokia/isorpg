@@ -6,6 +6,7 @@ import { GroundWalk } from '../ground-walk.js'
 import { isBoss, isDungeonBoss, isFieldBoss, monsterName, MONSTERS } from '../../../shared/src/content.js'
 import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { MapId, Point } from '../../../shared/src/map.js'
+import { RULES } from '../../../shared/src/generated/tables.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
 import { ACTOR_ORIGIN, drawActor, drawIcon, itemIcon, ICONS } from './actors.js'
 import { directionVector, dropOffset, HALF_H, HALF_W, project, unproject } from './geometry.js'
@@ -560,6 +561,7 @@ export class Renderer extends Phaser.Scene {
     const figure = this.figures.get(event.target)
     const point = project(event.at)
     if (event.kind === 'bossCast') {
+      if (event.pattern === 'knife_fan') this.throwKnives(event.at)
       if (event.pattern === 'volley' || event.pattern === 'blink') {
         this.drawSkill({ ...event, kind: 'skill', skill: event.pattern === 'blink' ? 'hemStep' : 'bolt', caster: event.target })
       }
@@ -697,6 +699,21 @@ export class Renderer extends Phaser.Scene {
       }
       this.effectArt.add(bolt)
       this.tweens.add({ targets: bolt, x: end.x, y: end.y - 18, duration: 270, onComplete: () => this.finishEffect(bolt) })
+    }
+  }
+
+  private throwKnives(at: Point) {
+    const start = project(at), count = 12
+    for (let i = 0; i < count; i++) {
+      const angle = i / count * Math.PI * 2
+      const end = project({ x: at.x + Math.cos(angle) * RULES.bandit_knives_radius, y: at.y + Math.sin(angle) * RULES.bandit_knives_radius })
+      const knife = this.add.graphics().setPosition(start.x, start.y - 26).setDepth(2000)
+      knife.setRotation(Math.atan2(end.y - start.y, end.x - start.x))
+      knife.fillStyle(0xfff1c9, .3).fillTriangle(-26, 0, -4, -3, -4, 3)
+      knife.fillStyle(0x6d4a32, 1).fillRect(-9, -2, 7, 4)
+      knife.fillStyle(0xe3ebee, 1).fillTriangle(-2, -3.5, 13, 0, -2, 3.5)
+      this.effectArt.add(knife)
+      this.tweens.add({ targets: knife, x: end.x, y: end.y - 10, duration: 230, onComplete: () => this.finishEffect(knife) })
     }
   }
 

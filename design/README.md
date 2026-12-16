@@ -121,7 +121,7 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 
 외형 키는 `mossling`, `thornback`, `cinderKnight`, `caveBat`, `silkSpider`, `stoneBear`, `skeletonSoldier`, `skeletonKnight`, `poisonToad`, `darkCaster`, `scarecrow`, `tiller_machine`, `forest_wolf`, `goblin_slinger`, `treant`, `treant_root`, `zombie`, `skeleton_archer`, `necromancer`, `shield_trooper`, `spear_trooper`, `rebel_archer`, `bandit_blade`, `bandit_slinger`, `bandit_chief`입니다.
 
-소굴 일반 강도의 시야는 출현 구간의 `sight`, 두목은 `monsters.sight`를 씁니다. 두목의 확정 주머니 액수는 `monsters.gold`, 금귀걸이 기본 확률은 `drops.chance`입니다. `rules.gold_earring_bonus`는 기본 드랍 확률에 곱할 상대 증가분(0~1), `bandit_volley_cooldown`은 탄착 재사용(ms, 양의 정수), `bandit_volley_power`는 탄착 공격 배율(양수)입니다. 경고 시간과 반경은 기존 탄착 규칙을 공유합니다.
+소굴 일반 강도의 시야는 출현 구간의 `sight`, 두목은 `monsters.sight`를 씁니다. 두목의 확정 주머니 액수는 `monsters.gold`, 금귀걸이 기본 확률은 `drops.chance`입니다. `rules.gold_earring_bonus`는 기본 드랍 확률에 곱할 상대 증가분(0~1), `bandit_knives_cooldown`은 순간이동·칼 뿌리기 재사용(ms, 양의 정수), `bandit_knives_warning_ms`는 순간이동 뒤 칼을 던지기까지의 예고(ms, 양의 정수), `bandit_knives_radius`는 두목 둘레 반경(칸, 양수), `bandit_knives_power`는 공격 배율(양수)입니다.
 
 기본 드랍은 행마다 한 번 추첨합니다. 성공한 행에 대체품이 있으면 같은 난수에서 `original_share`만큼 원품을 유지하고 나머지 구간을 대체품이 균등하게 나눕니다. 이동석·층 보스 전용품·지상 보스 소모품/희귀 장비·경험치 물약은 별도 추첨입니다. 해당 확률은 `rules.csv`와 `field_bosses.csv`에서 편집합니다. 특정 층 보스만 주는 보너스 아이템과 확률은 `bosses.csv`에서 정합니다. 층 보스가 공통으로 쓰는 평타·시야·추격 한도·경험치 기본값은 `rules.csv`의 `boss_attack_ms`, `boss_sight`, `boss_leash`, `boss_xp`를 따릅니다.
 

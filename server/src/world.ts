@@ -879,7 +879,7 @@ export class World {
       return closest
     }
     const warning = target.boss?.cast?.warning
-    if (player.job === 'weaver' && warning && (warning.pattern === 'slam' || warning.pattern === 'volley' || warning.pattern === 'necro_aoe')) {
+    if (player.job === 'weaver' && warning && (warning.pattern === 'slam' || warning.pattern === 'volley' || warning.pattern === 'necro_aoe' || warning.pattern === 'knife_fan')) {
       const gapFromWarning = (p: Point) => Math.hypot(p.x - warning.at.x, p.y - warning.at.y)
       const current = gapFromWarning(player.tile)
       if (current <= warning.radius) {

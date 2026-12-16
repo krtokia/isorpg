@@ -138,6 +138,40 @@ describe('소굴 교전', () => {
     expect(world.state(id)!.self.auto.target).not.toBe(chief.id)
     expect(chief.hp).toBe(chief.spec.hp)
   })
+  it.each([
+    ['등 뒤가 비면 바로 등 뒤', {x:34,y:7}, 0, {x:33,y:7}],
+    ['등 뒤가 벽이면 빈 이웃 칸', {x:38,y:7}, 4, undefined],
+  ] as const)('두목은 예고 없이 순간이동한 뒤 사방 칼을 예고한다: %s', (_, tile, direction, expected) => {
+    for (const flee of [false,true]) {
+      const {world,id,mobs} = encounter(tile)
+      const player = world['players'].get(id)!
+      const chief = mobs.find(m=>m.kind==='bandit_chief')!
+      player.attackAt = chief.attackAt = Infinity
+      chief.tile = {x:tile.x + (direction ? -1 : 1),y:tile.y}
+      player.direction = direction
+      world.tick(100)
+      chief.boss!.readyAt = 200
+      chief.target = id
+      world.clearEvents()
+      world.tick(200)
+      const warning = chief.boss!.cast!.warning
+      expect(warning).toEqual({pattern:'knife_fan',at:chief.tile,radius:RULES.bandit_knives_radius})
+      expect(world.state(id)!.events.some(e=>e.kind==='bossCast' && e.pattern==='blink')).toBe(true)
+      expect(distance(chief.tile,player.tile)).toBe(1)
+      expect(isWalkable(chief.tile,'hideout')).toBe(true)
+      if (expected) expect(chief.tile).toEqual(expected)
+      if (flee) world.input(id,{type:'move',x:tile.x,y:tile.y + 4})
+      const thrown = 200 + RULES.bandit_knives_warning_ms
+      world.clearEvents()
+      advance(world,300,thrown - 100)
+      expect(world.state(id)!.events.some(e=>e.kind==='bossCast')).toBe(false)
+      world.tick(thrown)
+      const events = world.state(id)!.events
+      expect(events.some(e=>e.kind==='bossCast' && e.pattern==='knife_fan')).toBe(true)
+      expect(events.some(e=>e.kind==='hit' && e.attacker===chief.id && e.target===id)).toBe(!flee)
+      expect(chief.boss!.readyAt).toBe(thrown + RULES.bandit_knives_cooldown)
+    }
+  })
   it.each(['keeper','weaver'] as const)('%s 봇은 세 구간에서 사냥하고 두목의 바닥 예고를 이동으로 피한다', job => {
     for (const [level,x,y] of [[13,12,32],[18,17,21],[23,15,8]]) {
       const run = hunt(job,level,'hideout',{x,y},17)

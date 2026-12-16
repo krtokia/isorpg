@@ -124,7 +124,7 @@ function bossTable() {
   }
   return table(['위치', '보스', '종족', '패턴', 'HP', '공격', '방어', '재출현', '전용·보스 보상'],
     [...ZONES.map(fieldRow), ['강도 소굴 · 두목 방', mobName('bandit_chief','hideout'), RACE_NAMES.humanoid,
-      named(PATTERN_NAMES.volley,'volley'), MONSTERS.bandit_chief.hp, MONSTERS.bandit_chief.attack, MONSTERS.bandit_chief.defense,
+      `${PATTERN_NAMES.blink} + ${named(PATTERN_NAMES.knife_fan,'knife_fan')}`, MONSTERS.bandit_chief.hp, MONSTERS.bandit_chief.attack, MONSTERS.bandit_chief.defense,
       MONSTERS.bandit_chief.respawnMs / 1000 + '초', `금화 주머니 ${MONSTERS.bandit_chief.gold}금화 · ${MONSTERS.bandit_chief.loot.map(([id,chance]) => itemName(id) + ' (' + percent(chance) + ')').join(', ')}`],
       ...FLOORS.map(floorRow)])
 }
@@ -177,7 +177,7 @@ function render() {
     table(['변경 대상', '수정 위치', '작업 범위'], [
       ['이름·수치·가격', 'design/data의 직업·몹·장비·아이템 표, shop.csv, rules.csv 등', 'CSV에서 기존 값 수정'],
       ['지상 구역·보스', 'zones.csv, field_bosses.csv, monsters.csv, spawns.csv, drops.csv', 'CSV에서 구역 권장 레벨·배율·보스 보상·출현 수정'],
-      ['강도 소굴', 'hideout_sections.csv, hideout_spawns.csv, monsters.csv, drops.csv, rules.csv', '구간·무리 배치·보상과 두목 탄착 수치'],
+      ['강도 소굴', 'hideout_sections.csv, hideout_spawns.csv, monsters.csv, drops.csv, rules.csv', '구간·무리 배치·보상과 두목 칼 뿌리기 수치'],
       ['층 테마·보스 교체', 'floors.csv, bosses.csv, spawns.csv, items.csv', 'CSV에서 층 이름·접두어·배율, 기존 패턴·보스·이동석 연결 및 출현을 함께 수정'],
       ['드랍·전리품', 'drops.csv, drop_extensions.csv, bosses.csv, field_bosses.csv', 'CSV에서 기본 드랍·층별 대체품·보스 전용품 수정'],
       ['새 패턴·스킬 동작·전투 규칙', 'shared/src, server/src', '개발에서 판정·행동과 시험 추가'],

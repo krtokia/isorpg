@@ -10,7 +10,7 @@ export const ruleTypes = {
     'boss_summon_cooldown', 'boss_cooldown', 'boss_warning_ms', 'boss_attack_ms',
     'food_hp_duration_ms', 'revive_stone_cooldown_ms', 'plow_slam_length',
     'treant_heal_interval_ms', 'treant_heal_ticks', 'necro_revive_ms', 'necro_aoe_range',
-    'knight_bash_stun_ms', 'bandit_volley_cooldown',
+    'knight_bash_stun_ms', 'bandit_knives_cooldown', 'bandit_knives_warning_ms',
   ],
   uint: [
     'buff_warning_ms', 'xp_linear', 'xp_quadratic', 'damage_offset',
@@ -24,7 +24,7 @@ export const ruleTypes = {
     'experience_multiplier', 'xp_factor', 'soft_mid_divisor', 'soft_high_divisor',
     'growth_divisor', 'resource_factor', 'slow_factor', 'haste_cap',
     'hp_regen_divisor', 'mp_regen_divisor', 'magic_slow_factor', 'combat_crit_multiplier',
-    'bandit_volley_power', 'boss_pattern_power', 'boss_rage_interval',
+    'bandit_knives_power', 'bandit_knives_radius', 'boss_pattern_power', 'boss_rage_interval',
     'plow_slam_power', 'necro_aoe_power', 'knight_bash_power',
   ],
   probability: [

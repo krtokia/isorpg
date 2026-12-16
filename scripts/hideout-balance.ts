@@ -7,7 +7,6 @@ import { equipDestination, gearSpec } from '../shared/src/gear.js'
 import type { GearId } from '../shared/src/gear.js'
 import { distance, inChiefRoom, isWalkable } from '../shared/src/map.js'
 import type { MapId, Point } from '../shared/src/map.js'
-import { neighbors } from '../shared/src/path.js'
 import { SKILLS, SKILL_IDS } from '../shared/src/skills.js'
 import type { Job } from '../shared/src/skills.js'
 import { deriveStats } from '../shared/src/stats.js'
@@ -89,9 +88,9 @@ export function chiefFight(job: Job, dodge: boolean, seed: number) {
       if (!moving) {
         const { at, radius } = boss.warning
         const tile = { x: Math.round(me.x), y: Math.round(me.y) }
-        const safe = neighbors(tile, pt => isWalkable(pt,'hideout') && inChiefRoom(pt))
-          .filter(pt => Math.hypot(pt.x - at.x, pt.y - at.y) > radius)
-          .sort((a,b) => distance(a,boss) - distance(b,boss))[0]
+        const safe = Array.from({ length: 49 }, (_, i) => ({ x: tile.x + i % 7 - 3, y: tile.y + Math.floor(i / 7) - 3 }))
+          .filter(pt => isWalkable(pt,'hideout') && inChiefRoom(pt) && Math.hypot(pt.x - at.x, pt.y - at.y) > radius)
+          .sort((a,b) => distance(a,tile) - distance(b,tile) || distance(a,boss) - distance(b,boss))[0]
         if (safe) {
           world.input(id, { type: 'move', ...safe })
           moving = true

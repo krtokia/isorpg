@@ -36,7 +36,7 @@ try {
       if (key === 'chief') {
         const boss = traveler.state!.monsters.find(m => m.kind === 'bandit_chief')!
         await traveler.attack(boss)
-        await traveler.wait(s => s.monsters.some(m => m.kind === 'bandit_chief' && m.warning?.pattern === 'volley'),'탄착 예고')
+        await traveler.wait(s => s.monsters.some(m => m.kind === 'bandit_chief' && m.warning?.pattern === 'knife_fan'),'칼 뿌리기 예고')
         await page.waitForTimeout(170)
         assert((await page.locator('#target-kind').textContent())?.includes('예고'))
       } else {
