@@ -4,7 +4,7 @@ import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
 import { GroundWalk } from '../ground-walk.js'
 import { isBoss, isDungeonBoss, isFieldBoss, monsterName, MONSTERS } from '../../../shared/src/content.js'
-import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { FIELD_MAP, inWitchRoom, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { MapId, Point } from '../../../shared/src/map.js'
 import { RULES } from '../../../shared/src/generated/tables.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
@@ -48,14 +48,14 @@ const actorHeights = {
   self: 56, other: 56, skeletonSoldier: 55, skeletonKnight: 65, darkCaster: 61, poisonToad: 27,
   mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77,
   scarecrow: 62, forest_wolf: 44, goblin_slinger: 45, zombie: 54, skeleton_archer: 56,
-  shield_trooper: 61, bandit_blade: 52, bandit_slinger: 52, bandit_chief: 63, spear_trooper: 59, rebel_archer: 58, treant_root: 34,
+  imp: 33, floating_tome: 37, enchanted_armor: 62, manor_witch: 64, shield_trooper: 61, bandit_blade: 52, bandit_slinger: 52, bandit_chief: 63, spear_trooper: 59, rebel_archer: 58, treant_root: 34,
   tiller_machine: 72, treant: 80, necromancer: 80,
 }
 const actorWidths = {
   self: 19, other: 19, skeletonSoldier: 19, skeletonKnight: 23, darkCaster: 18, poisonToad: 22,
   mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 28,
   scarecrow: 22, forest_wolf: 24, goblin_slinger: 18, zombie: 19, skeleton_archer: 20,
-  shield_trooper: 24, bandit_blade: 22, bandit_slinger: 20, bandit_chief: 25, spear_trooper: 22, rebel_archer: 20, treant_root: 18,
+  imp: 18, floating_tome: 22, enchanted_armor: 25, manor_witch: 26, shield_trooper: 24, bandit_blade: 22, bandit_slinger: 20, bandit_chief: 25, spear_trooper: 22, rebel_archer: 20, treant_root: 18,
   tiller_machine: 34, treant: 34, necromancer: 30,
 }
 const merchantPoint = project(MERCHANT)
@@ -80,6 +80,7 @@ export class Renderer extends Phaser.Scene {
   private scenery: Phaser.GameObjects.GameObject[] = []
   private effectArt = new Set<Phaser.GameObjects.GameObject>()
   private miniBase!: HTMLCanvasElement
+  private baseZoom = 1
   private autoAim = false
 
   constructor(private minimap: HTMLCanvasElement, private onInput: (intent: MapInput, tile: Point) => void,
@@ -99,7 +100,8 @@ export class Renderer extends Phaser.Scene {
     this.markerArt = this.add.graphics().setDepth(-1001)
     const resize = () => {
       const { width, height } = this.scale.gameSize
-      this.cameras.main.setZoom(width < 600 ? 1 : height < 520 ? .95 : 1.22)
+      this.baseZoom = width < 600 ? 1 : height < 520 ? .95 : 1.22
+      this.cameras.main.setZoom(this.baseZoom)
     }
     resize()
     this.scale.on(Phaser.Scale.Events.RESIZE, resize)
@@ -195,7 +197,7 @@ export class Renderer extends Phaser.Scene {
         const key = `${map}/${tile.feature}/${variant}`
         if (!this.textures.exists(key)) this.textures.addCanvas(key, drawFeature(tile.feature, variant, map))
         const point = project({ x, y })
-        const object = this.add.image(point.x, point.y, key).setOrigin(.5, 107 / 132).setDepth(point.y)
+        const object = this.add.image(point.x, point.y, key).setOrigin(.5, 107 / 132).setDepth(map === 'manor' ? -1500 + point.y / 10 : point.y)
         if (tile.feature === 'cedar') object.setScale(.86 + tileNoise(x, y, 9) * .26)
         this.scenery.push(object)
       }
@@ -206,7 +208,7 @@ export class Renderer extends Phaser.Scene {
       this.mapLabel(merchantPoint, 67, MERCHANT.name)
     }
     for (const exit of exits) {
-      this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : exit.feature === 'hideout' ? 56 : -19, exit.name)
+      this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : exit.feature === 'manor' ? 82 : exit.feature === 'hideout' ? 56 : -19, exit.name)
     }
     this.miniBase = drawMinimapBase(this.minimap.width, this.minimap.height, map)
   }
@@ -292,7 +294,7 @@ export class Renderer extends Phaser.Scene {
       } : actor)
       const figure = this.figures.get(id) ?? this.newFigure(actor)
       this.updateFigure(actor, figure, point, now)
-      if (id === this.ownId) this.cameras.main.centerOn(point.x, point.y - 16)
+      if (id === this.ownId) this.followPlayer(point, actor, frame.state)
     }
 
     this.arrangeLabels()
@@ -302,9 +304,27 @@ export class Renderer extends Phaser.Scene {
     while (this.effects[0]?.showAt <= now) this.playEffect(this.effects.shift()!.event, now)
   }
 
+  private followPlayer(point: Point, actor: Actor, state: State) {
+    const camera = this.cameras.main
+    if (state.map === 'manor' && inWitchRoom(actor) && camera.width < 600) {
+      const images = state.monsters.filter(m => m.warning?.pattern === 'witch_split')
+      if (images.length) {
+        const points = [point, ...images.map(m => project(m))]
+        const xs = points.map(p => p.x), ys = points.map(p => p.y)
+        const left = Math.min(...xs) - 34, right = Math.max(...xs) + 34
+        const top = Math.min(...ys) - 90, bottom = Math.max(...ys) + 20
+        camera.setZoom(Math.min(this.baseZoom, camera.width / (right - left), camera.height * .7 / (bottom - top)))
+        camera.centerOn((left + right) / 2, (top + bottom) / 2)
+        return
+      }
+    }
+    if (camera.zoom !== this.baseZoom) camera.setZoom(this.baseZoom)
+    camera.centerOn(point.x, point.y - 16)
+  }
+
   private actorTexture(kind: Figure['kind'], actor: Actor) {
     const outfit = monsterView(actor) ? undefined : actor
-    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.orb ?? ''}/${outfit?.reflectShield ?? ''}/${outfit?.armored ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
+    const key = outfit?.morph ? `form/${outfit.morph}/${actor.direction}` : `${outfit?.job ?? ''}/${kind}/${actor.direction}/${outfit?.weapon ?? ''}/${outfit?.shield ?? ''}/${outfit?.orb ?? ''}/${outfit?.reflectShield ?? ''}/${outfit?.armored ?? ''}/${outfit?.manorPieces ?? ''}/${outfit?.helm ?? ''}/${outfit?.glow ?? ''}/${Number(!!outfit?.trophySlots?.weapon)}${Number(!!outfit?.trophySlots?.armor)}${Number(!!outfit?.trophySlots?.helm)}/${monsterView(actor) ? this.map : ''}`
     if (!this.textures.exists(key)) this.textures.addCanvas(key, drawActor(kind, actor.direction, outfit, this.map))
     return key
   }
@@ -439,6 +459,17 @@ export class Renderer extends Phaser.Scene {
         marks.lineStyle(1, color, .75).strokeEllipse(x, y, w - 7, h - 4, 64)
       }
     }
+    if (kind === 'floating_tome') {
+      const phase = now / 260 + actor.x
+      sprite.y -= 4 + Math.sin(phase)*3
+      const flap = 5 + Math.sin(phase*1.5)*4
+      marks.lineStyle(2,0xffe8bd,.95).lineBetween(-15,sprite.y-24,0,sprite.y-24-flap)
+      marks.lineBetween(0,sprite.y-24-flap,10,sprite.y-23)
+    }
+    if (monsterView(actor) && kind === 'manor_witch' && !actor.shadowless) {
+      marks.fillStyle(0x160f23,.94).fillEllipse(0,2,55,16)
+      marks.lineStyle(2,0xc4a9d2,.88).strokeEllipse(0,2,55,16)
+    }
     if (monsterView(actor) && actor.healing) {
       const pulse = 4 * Math.sin(now / 140)
       marks.lineStyle(2.5, 0x78eb91, .88).strokeEllipse(0, 1, 74 + pulse, 25 + pulse * .35)
@@ -515,7 +546,7 @@ export class Renderer extends Phaser.Scene {
     const exit = MAPS[this.map].exits.find(({ at, feature }) => {
       const portal = project(at)
       const gate = feature === 'gate'
-      return Math.abs(portal.x - point.x) <= (gate ? 34 : 27) && point.y >= portal.y - (gate ? 82 : feature === 'hideout' ? 60 : 42)
+      return Math.abs(portal.x - point.x) <= (gate ? 34 : 27) && point.y >= portal.y - (gate ? 82 : feature === 'manor' ? 84 : feature === 'hideout' ? 60 : 42)
         && point.y <= portal.y + 8
     })
     if (exit) {
@@ -622,7 +653,7 @@ export class Renderer extends Phaser.Scene {
         : event.reflect ? '반사 ' + event.damage
         : event.damage ? String(event.damage) + (event.critical ? '!' : event.reduced ? ' (방패)' : '')
         : '빗나감')
-      : event.kind === 'heal' ? '+' + event.amount : event.kind === 'enhance' ? (event.success ? '강화 성공' : '장비 소멸') : '레벨 상승'
+      : event.kind === 'heal' ? '+' + event.amount : event.kind === 'enhance' ? (event.success ? '강화 성공' : event.retained ? '보호 · 단계 유지' : '장비 소멸') : '레벨 상승'
     const color = event.kind === 'heal' ? '#c3de9f' : event.kind === 'level' ? '#ffe0a0'
       : event.kind === 'enhance' ? (event.success ? '#fbe098' : '#ffa68e')
       : event.reflect ? '#9ceeff' : event.reduced ? '#a9c5db'
@@ -631,7 +662,7 @@ export class Renderer extends Phaser.Scene {
       fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? (event.critical ? '32px' : event.reflect || event.reduced ? '17px' : '22px') : '12px', fontStyle: 'bold',
       color, stroke: '#282019', strokeThickness: 3, resolution: 2,
     }).setOrigin(.5, 1).setDepth(2001)
-    if (this.map === 'hideout') {
+    if (this.map === 'hideout' || this.map === 'manor') {
       // Leave the whole rising number clear of the stacked names in a crowded pack.
       const bounds = label.getBounds()
       bounds.y -= 29

@@ -70,7 +70,7 @@ function traits(g, id) {
   const result = []
   for (const [key, name] of Object.entries(bonuses)) if (g[key]) result.push(`${name} +${g[key]}`)
   for (const [key, name] of Object.entries(rates)) if (g[key]) result.push(`${name} +${percent(g[key])}`)
-  if (id === 'gold_earring') result.push(`강화 주문서·보스 고유 장비 드랍 확률 상대 +${percent(RULES.gold_earring_bonus)} (중복 안 됨)`)
+  if (id === 'gold_earring') result.push(`강화 주문서·보스 고유 장비 드랍 확률 상대 +${percent(RULES.gold_earring_bonus)} (중복 안 됨) · 일반·축복 적용, 보호 제외`)
   if (g.job || g.heavy) result.push(JOBS[g.job ?? 'keeper'].name + ' 전용')
   if (g.stun) result.push(`기절 ${percent(COMBAT.stunChance)} · ${COMBAT.stunMs / 1000}초 (보스 면역)`)
   if (g.safeLevel !== undefined) result.push('안전 강화 +' + g.safeLevel)

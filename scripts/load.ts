@@ -21,6 +21,8 @@ const duration = 60_000
 const fieldSpawns: Point[] = [{ x: 39, y: 32 }, { x: 46, y: 32 }]
 
 function scenario(index: number) {
+  if (index === 16 || index === 17) return { map: 'manor' as const, tile: index === 16 ? { x: 16, y: 19 } : { x: 14, y: 8 },
+    auto: index % 2 === 0, name: `부하${index + 1}` }
   if (index >= 18) return { map: 'hideout' as const, tile: index === 18 ? { x: 17, y: 21 } : { x: 14, y: 8 },
     auto: index % 2 === 0, name: `부하${index + 1}` }
   const floor = index < 2 ? undefined : FLOORS[(index - 2) % FLOORS.length]

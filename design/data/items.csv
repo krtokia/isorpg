@@ -41,3 +41,7 @@ book_scatter,마법서: 화염 폭발,book,book,12,,,,,,,scatter,
 rice_ball,주먹밥,food,riceBall,8,,,food_hp,,,,,
 tree_sap,정령의 수액,heal,sap,15,,220,,,,,,
 revive_stone,부활의 돌,revive,reviveStone,40,,,,,,,,소지 중 사망 시 1개 소모해 최대 HP 50%로 즉시 부활
+bless_blade,축복 무기 주문서,enhance,bless_blade,65,,,,,weapon,,,무기 강화 · 성공 시 +1~+3 · 실패 시 장비 소멸
+bless_coat,축복 방어구 주문서,enhance,bless_coat,65,,,,,armor,,,방어구 강화 · 성공 시 +1~+3 · 실패 시 장비 소멸
+ward_blade,보호 무기 주문서,enhance,ward_blade,90,,,,,weapon,,,무기 강화 · 성공 시 +1 · 실패 시 장비와 단계 유지
+ward_coat,보호 방어구 주문서,enhance,ward_coat,90,,,,,armor,,,방어구 강화 · 성공 시 +1 · 실패 시 장비와 단계 유지

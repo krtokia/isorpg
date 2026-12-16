@@ -1,0 +1,4 @@
+id,name,minY,minLevel,maxLevel,sight,color
+garden,시든 정원,26,30,33,4,#706845
+library,서재,14,33,37,4,#88485c
+gallery,갑옷 복도,0,37,40,4,#4b7191

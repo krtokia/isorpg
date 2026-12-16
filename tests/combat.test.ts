@@ -189,8 +189,8 @@ it.each(['skeletonKnight', 'vaultKnight'] as const)('모닝스타 평타의 짧�
   expect(stunned()).toBe(false)
 })
 
-it('추가된 근접 무기 여덟 종을 포함해 총 25종과 양손 도끼·철퇴를 검증한다', () => {
-  expect((Object.keys(GEAR_ITEMS) as GearId[]).filter(id => gearSpec(id).melee)).toHaveLength(25)
+it('저택 장검·대검을 포함한 근접 무기 총 27종과 양손 도끼·철퇴를 검증한다', () => {
+  expect((Object.keys(GEAR_ITEMS) as GearId[]).filter(id => gearSpec(id).melee)).toHaveLength(27)
   expect(GEAR_SLOTS).toHaveLength(13)
   for (const item of ['silverAxe','morningStar','zweihander'] as const) expect(isTwoHanded(item)).toBe(true)
 })

@@ -21,7 +21,7 @@
 
 `npm run data`는 모든 표를 검사한 뒤 [생성기](../scripts/data/generate.mjs)로 `shared/src/generated/tables.ts`를 만듭니다. 설치·dev·build 앞에서 자동 실행합니다. test도 TS를 먼저 생성하고, 현황 문서는 작업 사본과 현재 커밋이 생성 결과와 모두 일치하는지 검사합니다. 생성된 TS는 Git에서 제외합니다. 생성된 키로 아이템·몬스터·스킬 등의 TypeScript 유니온을 만들며 실행 중에는 파일을 읽지 않습니다. `check:data`는 검사만 실행합니다. 오류의 `파일.csv:줄`은 헤더를 포함한 실제 줄 번호입니다.
 
-16판으로 갱신한 기준 JSON과 현재 게임의 덤프는 아래 명령으로 바이트 단위까지 비교할 수 있습니다. 배열과 ID 순서를 보존하고 각 레코드의 키 순서를 정규화합니다. 드랍 기준값에는 몹별 각 추첨에서 결과가 바뀌는 확률 경계도 들어 있습니다.
+17판으로 갱신한 기준 JSON과 현재 게임의 덤프는 아래 명령으로 바이트 단위까지 비교할 수 있습니다. 배열과 ID 순서를 보존하고 각 레코드의 키 순서를 정규화합니다. 드랍 기준값에는 몹별 각 추첨에서 결과가 바뀌는 확률 경계도 들어 있습니다.
 
 ```sh
 node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data.json
@@ -48,6 +48,8 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | [shop.csv](data/shop.csv) | 상점에서 살 수 있는 모든 물건과 가격. 책의 스킬 가격도 여기서 읽음 |
 | [monsters.csv](data/monsters.csv) · [bosses.csv](data/bosses.csv) · [field_bosses.csv](data/field_bosses.csv) | 지상·동굴 일반 몹과 지상·층 보스의 능력치·패턴·보상 |
 | [zones.csv](data/zones.csv) · [floors.csv](data/floors.csv) · [spawns.csv](data/spawns.csv) | 지상 4구역 권장 레벨·배율·보스, 동굴 10층 연결, 지상(96×96)·동굴(40×40) 출현 좌표 |
+| [manor_sections.csv](data/manor_sections.csv) · [manor_spawns.csv](data/manor_spawns.csv) · [manor_layout.csv](data/manor_layout.csv) | 마녀의 저택 구간·무리·방·장식·계단·지상 연결로 |
+| [blessing.csv](data/blessing.csv) | 축복 강화 성공 뒤의 증가폭 분포 |
 | [hideout_sections.csv](data/hideout_sections.csv) · [hideout_spawns.csv](data/hideout_spawns.csv) | 강도 소굴 구간 경계·권장 레벨·색·인식 거리, 보초·무리·두목 출현 위치 |
 | [drops.csv](data/drops.csv) · [drop_extensions.csv](data/drop_extensions.csv) | 몹별 독립 추첨과 해당 층에서 추가되는 대체 장비 |
 | [jobs.csv](data/jobs.csv) | 직업별 기본 스탯·성장·시작 장비 |
@@ -56,7 +58,7 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 
 경험치는 `rules.csv`의 `xp_base`, `xp_linear`, `xp_quadratic`, `xp_knee`, `xp_factor`, `level_cap`으로 계산합니다. 예전 저장 경험치를 읽는 당시의 공식은 저장 호환 코드에 고정합니다. 장비는 한 사본씩, 나머지 물건은 공통 `stack_limit`까지 쌓입니다. 기본 가방 한도는 `bag_slots`입니다.
 
-맵 지형·벽·계단 좌표와 이동 경로, 공격 판정 순서·반올림·난수 소비 순서, 보스 행동·스킬 실행, 저장 이전, UI·렌더링·직접 조작은 코드에 둡니다. 설명 중 장착 비교, 레벨·지속 시간처럼 현재 수치에 의존하는 문구는 표를 읽어 화면에서 조합합니다. 아이콘·몬스터 외형·스킬 효과에 새 동작이 필요한 경우 개발에서 구현합니다.
+저택의 직사각형 배치는 manor_layout.csv에서 읽습니다. 기존 맵 지형·벽·계단 좌표와 이동 경로, 공격 판정 순서·반올림·난수 소비 순서, 보스 행동·스킬 실행, 저장 이전, UI·렌더링·직접 조작은 코드에 둡니다. 설명 중 장착 비교, 레벨·지속 시간처럼 현재 수치에 의존하는 문구는 표를 읽어 화면에서 조합합니다. 아이콘·몬스터 외형·스킬 효과에 새 동작이 필요한 경우 개발에서 구현합니다.
 
 ## 열 사전
 
@@ -112,6 +114,11 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | floors | `depth`, `map`, `name`, `level` | 1부터 연속인 층 번호, 고정 맵 ID, 표시 이름, 권장 레벨 | 양의 정수, 고유 ID, 문자열, 1~level_cap |
 | floors | `stats`, `rewards` | 몹 전투 능력치 배율, EXP·금화 배율 | 양수 |
 | floors | `prefix`, `color`, `stone`, `boss` | 몹 이름 접두어, 보스 색, 이동석, 보스 | 문자열, #RRGGBB, 해당 맵행 이동석과 bosses 참조 |
+| manor_sections | `id`, `name`, `minY`, `minLevel`, `maxLevel`, `sight`, `color` | garden/library/gallery의 이름·시작 y(포함)·권장 레벨·일반몹 인식 거리·구간 색 | hideout_sections와 같은 단위와 범위 |
+| manor_spawns | `monster`, `x`, `y`, `pack` | 저택 몹 ID, 출현 칸, 무리 키 | 내부 1~38의 서로 다른 빈 칸, 같은 구간 임프 2~4마리가 같은 키 사용. 단독은 빈 칸 |
+| manor_layout | `feature`, `x`, `y`, `endX`, `endY` | 직사각형의 양 끝 칸(포함). wall/shelf/effigy/bramble/candle/armor_stand/banner는 장애물, chamber는 마녀 방 | 저택 내부 1~38. stairsUp은 출구→저택 도착 칸, entrance는 지상 입구→기존 도로. 지상 내부 1~94. 지상 귀환은 입구에서 도로 쪽으로 한 칸 |
+| blessing | `gain`, `chance` | 성공한 축복 주문서 한 장의 증가 단계·조건부 확률 | 증가폭 1·2·3 순서의 양의 정수, 각 확률 0~1·합계 1 |
+| drops | `minCount`, `maxCount` | 한 더미의 최소·최대 수량(양 끝 포함) | 둘 다 빈 칸이면 1개. 양의 정수, 최소≤최대≤스택 한도. 가변 수량은 당첨 뒤 균등 추첨 |
 | hideout_sections | `id`, `name`, `minY` | 구간 ID와 이름, 시작 y좌표 | store/camp/guard, 문자열, 0~39 고유 정수. 현재 y 이하에서 가장 큰 경계 사용 |
 | hideout_sections | `minLevel`, `maxLevel`, `sight`, `color` | 권장 레벨 범위, 일반 강도의 출현 구간 인식 거리, 바닥·미니맵 구간 색 | 1~level_cap, 최소≤최대, 정수≥0(칸), #RRGGBB |
 | hideout_spawns | `monster`, `x`, `y`, `pack` | 독립 맵 hideout의 출현 종류, 칸, 함께 반응할 무리 ID | 일반 2종·두목 참조, 내부 1~38의 서로 다른 설 수 있는 칸. pack 빈 칸은 단독, 같은 ID는 같은 구간의 2~3명. 두목은 단독 1명 |
@@ -119,9 +126,11 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | drops | `monster`, `item`, `chance`, `alternatives` | 목록 주인, 원품, 독립 당첨 확률, 같은 추첨의 대체 장비 | 몹·보스 참조, 전체 아이템 참조, 확률, 선택 장비 ID 목록 |
 | drop_extensions | `item`, `minDepth`, `maxDepth`, `alternatives` | 기존 대체 풀이 있는 원품, 시작·끝 층(포함), 덧붙일 장비 | 장비 참조, 유효 층 정수, 장비 ID 목록. 같은 원품의 구간은 겹칠 수 없음 |
 
-외형 키는 `mossling`, `thornback`, `cinderKnight`, `caveBat`, `silkSpider`, `stoneBear`, `skeletonSoldier`, `skeletonKnight`, `poisonToad`, `darkCaster`, `scarecrow`, `tiller_machine`, `forest_wolf`, `goblin_slinger`, `treant`, `treant_root`, `zombie`, `skeleton_archer`, `necromancer`, `shield_trooper`, `spear_trooper`, `rebel_archer`, `bandit_blade`, `bandit_slinger`, `bandit_chief`입니다.
+외형 키는 `mossling`, `thornback`, `cinderKnight`, `caveBat`, `silkSpider`, `stoneBear`, `skeletonSoldier`, `skeletonKnight`, `poisonToad`, `darkCaster`, `scarecrow`, `tiller_machine`, `forest_wolf`, `goblin_slinger`, `treant`, `treant_root`, `zombie`, `skeleton_archer`, `necromancer`, `shield_trooper`, `spear_trooper`, `rebel_archer`, `bandit_blade`, `bandit_slinger`, `bandit_chief`, `imp`, `floating_tome`, `enchanted_armor`, `manor_witch`입니다.
 
 소굴 일반 강도의 시야는 출현 구간의 `sight`, 두목은 `monsters.sight`를 씁니다. 두목의 확정 주머니 액수는 `monsters.gold`, 금귀걸이 기본 확률은 `drops.chance`입니다. `rules.gold_earring_bonus`는 기본 드랍 확률에 곱할 상대 증가분(0~1), `bandit_knives_cooldown`은 순간이동·칼 뿌리기 재사용(ms, 양의 정수), `bandit_knives_warning_ms`는 순간이동 뒤 칼을 던지기까지의 예고(ms, 양의 정수), `bandit_knives_radius`는 두목 둘레 반경(칸, 양수), `bandit_knives_power`는 공격 배율(양수)입니다.
+
+저택 일반몹은 출현 구간의 인식 거리를 쓰고 마녀는 자기 방 안에서 교전합니다. `witch_decoys`는 가짜 수, `witch_min_gap`은 분신 간 최소 칸 거리입니다. `witch_interval_ms`는 분신 시작 사이 간격, `witch_warning_ms`는 제한 시간, `witch_open_ms`는 본체 발각 후 행동 중단 시간입니다. `witch_radius`와 `witch_decoy_radius`는 시간 초과와 가짜 타격 때의 폭발 반경(칸), `witch_blast_power`와 `witch_decoy_power`는 각각의 마법 공격 배율입니다.
 
 기본 드랍은 행마다 한 번 추첨합니다. 성공한 행에 대체품이 있으면 같은 난수에서 `original_share`만큼 원품을 유지하고 나머지 구간을 대체품이 균등하게 나눕니다. 이동석·층 보스 전용품·지상 보스 소모품/희귀 장비·경험치 물약은 별도 추첨입니다. 해당 확률은 `rules.csv`와 `field_bosses.csv`에서 편집합니다. 특정 층 보스만 주는 보너스 아이템과 확률은 `bosses.csv`에서 정합니다. 층 보스가 공통으로 쓰는 평타·시야·추격 한도·경험치 기본값은 `rules.csv`의 `boss_attack_ms`, `boss_sight`, `boss_leash`, `boss_xp`를 따릅니다.
 
@@ -152,8 +161,8 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 
 | value 범위 | rules.csv의 id |
 | --- | --- |
-| 양의 정수 | `tick_ms`, `player_step_ms`, `player_attack_ms`, `drop_lifetime_ms`, `potion_cooldown_ms`, `return_cast_ms`, `bag_slots`, `stack_limit`, `experience_duration`, `level_cap`, `xp_base`, `xp_knee`, `damage_spread`, `regen_ms`, `creation_cap`, `first_stat_level`, `morph_duration_ms`, `min_step_ms`, `min_attack_ms`, `combat_caster_range`, `combat_poison_duration`, `combat_poison_interval`, `combat_stun_ms`, `boss_summon_cooldown`, `boss_cooldown`, `boss_warning_ms`, `boss_attack_ms`, `food_hp_duration_ms`, `food_hp_bonus`, `revive_stone_cooldown_ms`, `plow_slam_length`, `treant_heal_interval_ms`, `treant_heal_ticks`, `necro_revive_ms`, `necro_aoe_range`, `knight_bash_stun_ms` |
+| 양의 정수 | `tick_ms`, `player_step_ms`, `player_attack_ms`, `drop_lifetime_ms`, `potion_cooldown_ms`, `return_cast_ms`, `bag_slots`, `stack_limit`, `experience_duration`, `level_cap`, `xp_base`, `xp_knee`, `damage_spread`, `regen_ms`, `creation_cap`, `first_stat_level`, `morph_duration_ms`, `min_step_ms`, `min_attack_ms`, `combat_caster_range`, `combat_poison_duration`, `combat_poison_interval`, `combat_stun_ms`, `boss_summon_cooldown`, `boss_cooldown`, `boss_warning_ms`, `boss_attack_ms`, `food_hp_duration_ms`, `food_hp_bonus`, `revive_stone_cooldown_ms`, `plow_slam_length`, `treant_heal_interval_ms`, `treant_heal_ticks`, `necro_revive_ms`, `necro_aoe_range`, `knight_bash_stun_ms`, `witch_interval_ms`, `witch_warning_ms`, `witch_open_ms`, `witch_decoys`, `witch_min_gap` |
 | 정수≥0 | `buff_warning_ms`, `xp_linear`, `xp_quadratic`, `damage_offset`, `creation_points`, `free_reset_level`, `reset_price`, `soft_first`, `soft_second`, `safe_mp`, `idle_mp`, `magic_recovery_ms`, `boss_opening_ms`, `boss_summon_limit`, `boss_slam_range`, `boss_sight`, `boss_leash`, `boss_xp`, `knight_bash_post_delay_ms` |
-| 양수 | `experience_multiplier`, `xp_factor`, `soft_mid_divisor`, `soft_high_divisor`, `growth_divisor`, `resource_factor`, `slow_factor`, `haste_cap`, `hp_regen_divisor`, `mp_regen_divisor`, `magic_slow_factor`, `combat_crit_multiplier`, `boss_pattern_power`, `boss_rage_interval`, `plow_slam_power`, `necro_aoe_power`, `knight_bash_power` |
+| 양수 | `experience_multiplier`, `xp_factor`, `soft_mid_divisor`, `soft_high_divisor`, `growth_divisor`, `resource_factor`, `slow_factor`, `haste_cap`, `hp_regen_divisor`, `mp_regen_divisor`, `magic_slow_factor`, `combat_crit_multiplier`, `boss_pattern_power`, `boss_rage_interval`, `plow_slam_power`, `necro_aoe_power`, `knight_bash_power`, `witch_radius`, `witch_decoy_radius`, `witch_blast_power`, `witch_decoy_power` |
 | 확률 0~1 | `death_xp_loss`, `default_miss`, `boss_potion_base`, `boss_potion_depth`, `mob_potion_base`, `mob_potion_depth`, `boss_stone`, `last_boss_stone`, `mob_stone`, `boss_next_stone`, `mob_next_stone`, `trophy_chance`, `original_share`, `block_cap`, `mage_block_factor`, `hit_cap`, `hit_base`, `keeper_hit_strength`, `hit_agility`, `evade_cap`, `evade_base`, `evade_agility`, `combat_crit_base`, `combat_crit_per_agility`, `combat_crit_cap`, `combat_spell_crit_base`, `combat_spell_crit_per_magic`, `combat_spell_crit_cap`, `combat_mr_cap`, `combat_poison_chance`, `combat_poison_hp_fraction`, `combat_stun_chance`, `boss_rage_hp`, `boss_summon_hp`, `revive_stone_hp_fraction`, `treant_heal_trigger`, `treant_heal_fraction` |
 | 실수≥0 | `attack_growth`, `haste_agility`, `heal_magic`, `combat_caster_armor_factor`, `boss_slam_radius`, `boss_radius`, `necro_aoe_radius` |

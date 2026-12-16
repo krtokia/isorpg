@@ -37,7 +37,7 @@ it('지팡이와 로브는 착용 중 마력·마나에 더해지고 벗으면 M
   world.input(id, { type: 'equip', gearId: 2 })
   world.input(id, { type: 'equip', gearId: 1 })
   expect(world.state(id)!.self).toMatchObject({ stats: BASE_STATS.weaver, attack: 7, defense: 0, mp: 54, maxMp: 54 })
-  expect(rollLoot('cinderKnight', () => 0)).toContainEqual({ kind: 'item', item: 'mageStaff', amount: 1 })
+  expect(rollLoot('cinderKnight', () => 0)).toContainEqual({ kind: 'item', item: 'crystalStaff', amount: 1 })
   expect(rollLoot('basaltTusk', () => 0, 'vault')).toContainEqual({ kind: 'item', item: 'crystalStaff', amount: 1 })
 })
 

@@ -7,7 +7,7 @@ import type { MorphId } from '../../shared/src/morph.js'
 import { availability, isSkill, KEEPER_BUFFS, JOBS, SKILLS, skillDescription } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
 import {
-  BUFF_ITEMS, BUFF_WARNING_MS, enhancementChance, ENHANCEMENT, FOOD_ITEMS, gearName, isGear,
+  BUFF_ITEMS, BUFF_WARNING_MS, isBlessed, isWard, scrollRange, enhancementChance, ENHANCEMENT, FOOD_ITEMS, gearName, isGear,
   ITEM_IDS, ITEMS, SHOP_IDS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
 import { enhancementType, equipDestination, gearSpec, gearPower, isTwoHanded, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
@@ -122,7 +122,7 @@ function gearDescription(self: SelfView, gear: Gear, job: PlayerView['job']) {
     if (job === 'weaver') effects.push('마법 기본 공격 공속 ×1')
     if (isTwoHanded(gear.item) && self.equipped.shield !== null) effects.push('장착 시 방패 해제')
   }
-  if (gear.item === 'gold_earring') effects.push(`강화 주문서·보스 고유 장비 드랍 확률 상대 +${RULES.gold_earring_bonus * 100}% (중복 안 됨)`)
+  if (gear.item === 'gold_earring') effects.push(`강화 주문서·보스 고유 장비 드랍 확률 상대 +${RULES.gold_earring_bonus * 100}% (중복 안 됨) · 일반·축복 적용, 보호 제외`)
   if (slot === 'weapon') {
     effects.unshift((isTwoHanded(gear.item) ? '양손 ' : '한손 ') + (next.melee?.name ?? '지팡이'))
   }
@@ -436,10 +436,10 @@ export class ItemsUi {
       const chance = enhancementChance(slot, gear.level + 1, gear.item)
       const safeLevel = gearSpec(gear.item).safeLevel
       const safety = safeLevel ? ' · 안전 +' + safeLevel : ''
-      return button(`${gearName(gear)}${safety}${worn ? ' · 장착 중' : ''} → +${gear.level + 1} · ${Math.round(chance * 100)}%`,
+      return button(`${gearName(gear)}${safety}${worn ? ' · 장착 중' : ''} → ${scrollRange(scroll, gear.level)} · ${Math.round(chance * 100)}%`,
         () => this.selectEnhancement(scroll, gear))
     })
-    this.showChoice('강화할 장비 선택', eligible.length ? `기본 안전 강화 +${ENHANCEMENT[slot].safe}까지` : '강화할 장비가 없습니다.', options)
+    this.showChoice('강화할 장비 선택', eligible.length ? `${ITEMS[scroll].name} · 기본 안전 +${ENHANCEMENT[slot].safe} · ${isWard(scroll) ? '실패해도 장비 유지' : '안전선 이후 실패 시 장비 소멸'}` : '강화할 장비가 없습니다.', options)
   }
 
   private selectEnhancement(scroll: ScrollId, gear: Gear) {
@@ -448,9 +448,11 @@ export class ItemsUi {
       this.send({ type: 'enhance', scroll, gearId: gear.id, level: gear.level, confirmRisk })
       this.dialog.close()
     }
+    const consequence = isWard(scroll) ? '실패해도 장비와 단계가 유지됩니다.'
+      : isBlessed(scroll) ? `성공 시 ${scrollRange(scroll,0)} · 실패하면 장비가 사라집니다.` : '실패하면 사라집니다.'
     if (chance === 1) submit(false)
     else this.showChoice('강화 확인',
-      `${gearName(gear)} → +${gear.level + 1} · 성공 확률 ${Math.round(chance * 100)}%\n실패하면 사라집니다.`,
+      `${gearName(gear)} → ${scrollRange(scroll, gear.level)} · 성공 확률 ${Math.round(chance * 100)}%\n${ITEMS[scroll].name} · ${consequence}`,
       [button('강화하기', () => submit(true)), button('취소', () => this.dialog.close())])
   }
 

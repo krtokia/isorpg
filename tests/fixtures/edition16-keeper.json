@@ -1,0 +1,157 @@
+{
+  "morph": null,
+  "morphRemainingMs": 0,
+  "lastMorph": null,
+  "allocated": {
+    "strength": 6,
+    "agility": 2,
+    "vitality": 4,
+    "magic": 0,
+    "mana": 0
+  },
+  "creationPending": false,
+  "freeReset": false,
+  "statNoticePending": false,
+  "level": 32,
+  "job": "keeper",
+  "skills": [
+    "rattle",
+    "ember_will",
+    "kilnHide",
+    "ash_breath"
+  ],
+  "wards": {
+    "ember_will": 300000,
+    "kilnHide": 300000,
+    "ash_breath": 180000
+  },
+  "skillCooldowns": {},
+  "mp": 121,
+  "xp": 0,
+  "gold": 0,
+  "inventory": {
+    "dewInk": 60,
+    "royalTonic": 15,
+    "pinewind": 2,
+    "flintPulse": 2,
+    "bladeScript": 3
+  },
+  "gear": [
+    {
+      "id": 1,
+      "item": "shortSword",
+      "level": 6
+    },
+    {
+      "id": 2,
+      "item": "pineVest",
+      "level": 4
+    },
+    {
+      "id": 3,
+      "item": "leatherHelm",
+      "level": 4
+    },
+    {
+      "id": 4,
+      "item": "leatherGloves",
+      "level": 4
+    },
+    {
+      "id": 5,
+      "item": "leatherGreaves",
+      "level": 4
+    },
+    {
+      "id": 6,
+      "item": "leatherBoots",
+      "level": 4
+    },
+    {
+      "id": 7,
+      "item": "squareShield",
+      "level": 4
+    },
+    {
+      "id": 8,
+      "item": "hideBelt",
+      "level": 0
+    },
+    {
+      "id": 9,
+      "item": "redEarring",
+      "level": 0
+    },
+    {
+      "id": 10,
+      "item": "lifeNecklace",
+      "level": 0
+    },
+    {
+      "id": 11,
+      "item": "strengthRing",
+      "level": 0
+    },
+    {
+      "id": 12,
+      "item": "gold_earring",
+      "level": 0
+    }
+  ],
+  "equipped": {
+    "weapon": 1,
+    "helm": 3,
+    "armor": 2,
+    "gloves": 4,
+    "greaves": 5,
+    "boots": 6,
+    "shield": 7,
+    "belt": 8,
+    "necklace": 10,
+    "earring": 9,
+    "earringRight": null,
+    "ringLeft": 11,
+    "ringRight": null
+  },
+  "nextGearId": 13,
+  "quickbar": [
+    "rattle",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "buffs": {},
+  "map": "hideout",
+  "autoSettings": {
+    "radius": 6,
+    "healHp": 75,
+    "returnHp": 25,
+    "pickupRadius": 6,
+    "pickup": "gold",
+    "boss": false,
+    "haste": true,
+    "experience": false,
+    "priority": [
+      "rattle"
+    ],
+    "blink": false,
+    "maintainMorph": false,
+    "maintainWard": true,
+    "skillHealHp": 45,
+    "mpFloor": 0
+  },
+  "tile": {
+    "x": 10,
+    "y": 22
+  },
+  "hp": 425,
+  "name": "소굴기사",
+  "owner": "검증계정",
+  "slot": 0
+}

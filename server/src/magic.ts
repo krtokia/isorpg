@@ -91,11 +91,14 @@ export function finishCast(player: Player, area: Area, now: number, damage: (mob
   emit({ kind: 'skill', skill, caster: player.id, target: mob?.id ?? player.id, from: player.tile, at })
   if ('power' in effect) {
     const targets = effect.kind === 'wave' ? victims(player, area, at, effect.radius) : [mob!]
+    if (effect.kind === 'wave' && targets.some(m => m.boss?.cast?.warning.pattern === 'witch_split')) {
+      targets.sort((a,b) => Number(!!a.summoner) - Number(!!b.summoner))
+    }
     const bonus = player.job === 'weaver' && player.morph ? MORPHS[player.morph].spellPower : 1
     const stats = deriveStats(player, now)
     for (const target of targets) {
       const hit = Math.round(stats.attackBySize[target.spec.size] * effect.power * bonus)
-      if (effect.kind === 'stun') {
+      if (effect.kind === 'stun' && target.kind !== 'manor_witch') {
         target.stunnedUntil = now + effect.duration
         target.step = undefined
       }

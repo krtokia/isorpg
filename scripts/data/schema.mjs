@@ -8,8 +8,10 @@ const bonus = {
 const gear = { id: 'id', order: 'positiveInt', name: 'text', icon: 'key', sell: 'uint', power: 'uint' }
 const race = 'slime|beast|undead|poison|caster|construct|humanoid|plant'
 const shape = 'mossling|thornback|cinderKnight|caveBat|silkSpider|stoneBear|skeletonSoldier|skeletonKnight|poisonToad|darkCaster'
-  + '|scarecrow|tiller_machine|forest_wolf|goblin_slinger|treant|treant_root|zombie|skeleton_archer|necromancer|shield_trooper|spear_trooper|rebel_archer|bandit_blade|bandit_slinger|bandit_chief'
+  + '|scarecrow|tiller_machine|forest_wolf|goblin_slinger|treant|treant_root|zombie|skeleton_archer|necromancer|shield_trooper|spear_trooper|rebel_archer|bandit_blade|bandit_slinger|bandit_chief|imp|floating_tome|enchanted_armor|manor_witch'
 
+const section = { name: 'text', minY: 'uint', minLevel: 'positiveInt', maxLevel: 'positiveInt', sight: 'uint', color: 'color' }
+const packSpawn = { monster: 'key', x: 'uint', y: 'uint', pack: 'key?' }
 export const schemas = {
   items: { id: 'id', name: 'text', kind: 'mana|heal|speed|experience|food|revive|material|morph|return|enhance|waystone|book',
     icon: 'key', sell: 'uint', restore: 'uint?', heal: 'uint?', buff: 'key?', job: 'key?', slot: 'weapon|armor?',
@@ -33,10 +35,14 @@ export const schemas = {
     prefix: 'text', color: 'color', stone: 'key', boss: 'key' },
   bosses: { id: 'id', name: 'text', race, pattern: 'slam|volley|summon|rage|blink', hp: 'positiveInt', attack: 'nonnegative',
     defense: 'uint', stepMs: 'positiveInt', respawnMs: 'positiveInt', gold: 'uint', lootGroup: 'key', trophies: 'keys', bonusItem: 'key?', bonusChance: 'probability?' },
-  hideout_sections: { id: 'store|camp|guard', name: 'text', minY: 'uint', minLevel: 'positiveInt', maxLevel: 'positiveInt', sight: 'uint', color: 'color' },
-  hideout_spawns: { monster: 'key', x: 'uint', y: 'uint', pack: 'key?' },
+  hideout_sections: { id: 'store|camp|guard', ...section },
+  hideout_spawns: packSpawn,
+  manor_sections: { id: 'garden|library|gallery', ...section },
+  manor_spawns: packSpawn,
+  manor_layout: { feature: 'wall|shelf|effigy|bramble|candle|armor_stand|banner|chamber|entrance|stairsUp', x: 'uint', y: 'uint', endX: 'uint', endY: 'uint' },
+  blessing: { gain: 'positiveInt', chance: 'probability' },
   spawns: { map: 'key', monster: 'key', x: 'uint', y: 'uint' },
-  drops: { monster: 'key', item: 'key', chance: 'probability', alternatives: 'keys?' },
+  drops: { monster: 'key', item: 'key', chance: 'probability', alternatives: 'keys?', minCount: 'positiveInt?', maxCount: 'positiveInt?' },
   drop_extensions: { item: 'key', minDepth: 'positiveInt', maxDepth: 'positiveInt', alternatives: 'keys' },
   jobs: { id: 'id', name: 'text', range: 'positiveInt', strength: 'uint', agility: 'uint', vitality: 'uint', magic: 'uint',
     mana: 'uint', hpBase: 'positiveInt', mpBase: 'positiveInt', hpGrowth: 'uint', mpGrowth: 'uint', defenseGrowth: 'nonnegative',

@@ -135,18 +135,19 @@ describe('8판 장비', () => {
       slots += bagSlots(p) - initial
     }
     expect(Math.abs(slots / 1000 - 4.1)).toBeLessThan(.15)
-    const early = new Set<string>(), late = new Set<string>()
+    const early = new Set<string>(), late = new Set<string>(), knight = new Set<string>()
     for (const kind of Object.keys(MONSTERS) as MonsterKind[]) {
       const map = FLOORS.find(f => f.boss === kind)?.map ?? 'field'
-      const found = MONSTERS[kind].tone === 'crypt' ? late : early
+      const found = kind === 'cinderKnight' ? knight : MONSTERS[kind].tone === 'crypt' ? late : early
       for (let i = 0; i < 10000; i++) {
         for (const loot of rollLoot(kind, random, map)) if (loot.kind === 'item') found.add(loot.item)
       }
     }
     for (const item of Object.keys(GEAR_ITEMS) as GearId[]) {
       expect(ITEM_IDS).toContain(item)
-      if (GEAR_ITEMS[item].buy === null) expect(early.has(item) || late.has(item)).toBe(true)
+      if (GEAR_ITEMS[item].buy === null) expect(early.has(item) || late.has(item) || knight.has(item)).toBe(true)
     }
+    for (const item of ['plateHelm', 'plateGloves', 'plateGreaves', 'plateBoots']) expect(knight.has(item)).toBe(true)
     for (const item of ['plateHelm', 'plateGloves', 'plateGreaves', 'plateBoots', 'mightRing', 'magicRing', 'recoveryBelt', 'springNecklace', 'sageEarring']) {
       expect(early.has(item)).toBe(false)
       expect(late.has(item)).toBe(true)

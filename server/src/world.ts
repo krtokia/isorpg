@@ -15,19 +15,20 @@ import type { Aim } from './magic.js'
 import { availability, isKeeperBuff, learnedSkills, isSkill, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import {
   acceptsGear, gearSpec, isTwoHanded, isBoss, equipDestination, enhancementType, wornSlot, BUFF_ITEMS, deathXpLoss, DROP_LIFETIME_MS, enhancementChance, gainXp, gearName,
-  isGear, isScroll, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
+  isGear, isScroll, isBlessed, isWard, scrollGain, ITEMS, MAP_COMBAT, HEAL_ITEMS, monsterStats, PLAYER_STEP_MS, POTION_COOLDOWN_MS, RETURN_CAST_MS, rollDamage, rollLoot,
   BUFFS, SPEED_BUFFS, xpNeeded,
 } from '../../shared/src/content.js'
 import { maintainsBuff } from '../../shared/src/auto.js'
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
 import {
-  floorEntrance, distance, exitAt, facing, FIELD_MAP, hideoutSection, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
+  floorEntrance, distance, exitAt, facing, FIELD_MAP, MAPS, inWitchRoom, isSideMap, sideSection, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
 } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 import { canStep, findPath, findPathToAny, lineClear, neighbors } from '../../shared/src/path.js'
 import type { Walkable } from '../../shared/src/path.js'
 import type { BossWarning, GameMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../shared/src/protocol.js'
+import { resetEmptyWitchRoom, strikeImage, witchAction } from './witch.js'
 import { arrive, position, stepTo } from './motion.js'
 import type { Motion } from './motion.js'
 import { autoDrops, autoSupplies, autoTargets, autoWalkable } from './auto.js'
@@ -141,7 +142,7 @@ export class World {
   private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string, retinue?: boolean, pack?: string): string {
     const id = this.id('m')
     const spec = monsterStats(kind, map)
-    if (map === 'hideout' && kind !== 'bandit_chief') spec.sight = hideoutSection(at).sight
+    if (isSideMap(map) && !isBoss(kind)) spec.sight = sideSection(map, at).sight
     if (summoner && !retinue && kind !== 'treant_root') spec.hp = Math.round(spec.hp * RULES.boss_summon_hp)
     const monster: Monster = {
       id, kind, spec, pack, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
@@ -185,7 +186,9 @@ export class World {
   }
 
   private changeMap(player: Player, map: MapId, tile: Point) {
-    this.area(player.map).players.delete(player.id)
+    const previous = this.area(player.map)
+    previous.players.delete(player.id)
+    if (player.map === 'manor') resetEmptyWitchRoom(previous)
     player.cast = undefined
     player.slowedUntil = undefined
     player.stunnedUntil = undefined
@@ -246,6 +249,7 @@ export class World {
     if (!player) return
     const area = this.area(player.map)
     area.players.delete(id)
+    if (player.map === 'manor') resetEmptyWitchRoom(area)
     area.view.players = area.view.players.filter(view => view.id !== id)
     this.players.delete(id)
   }
@@ -517,18 +521,21 @@ export class World {
     consume(player, scroll)
     const success = chance === 1 || this.random() < chance
     const beforeName = gearName(gear)
-    if (success) gear.level = nextLevel
-    else {
+    const retained = !success && isWard(scroll)
+    if (success) gear.level += scrollGain(scroll, this.random)
+    else if (!retained) {
       removeGear(player, gear)
       this.clampHealth(player)
     }
-    const text = success ? `${player.name} 님이 ${gearName(gear)} 강화에 성공했습니다.`
-      : `${player.name} 님의 ${beforeName} 장비가 강화에 실패해 사라졌습니다.`
-    this.emit(player, { kind: 'enhance', target: player.id, at: player.tile, success, text,
-      announce: !success || nextLevel >= 7 })
-    if (!success || nextLevel >= 7) this.announcements.push({ map: player.map, text })
+    const scrollText = isBlessed(scroll) || isWard(scroll) ? ITEMS[scroll].name + '로 ' : ''
+    const text = success ? `${player.name} 님이 ${scrollText}${gearName(gear)} 강화에 성공했습니다.`
+      : retained ? `${player.name} 님의 ${beforeName} 강화 실패 · 보호 주문서만 소모했습니다.`
+      : `${player.name} 님의 ${beforeName} 장비가 ${scrollText}강화에 실패해 사라졌습니다.`
+    this.emit(player, { kind: 'enhance', target: player.id, at: player.tile, success, retained, text,
+      announce: !success || gear.level >= 7 })
+    if (!success || gear.level >= 7) this.announcements.push({ map: player.map, text })
     console.log(JSON.stringify({ event: 'enhance', player: player.name, item: ITEMS[gear.item].name,
-      before: level, after: success ? nextLevel : null, success }))
+      before: level, after: success || retained ? gear.level : null, success }))
   }
 
   private canTrade(player: Player) {
@@ -580,6 +587,7 @@ export class World {
     for (const player of this.players.values()) this.updatePlayer(player, previous)
     for (const [map, area] of this.areas) {
       if (!area.players.size && map !== FIELD_MAP) continue
+      if (map === 'manor') resetEmptyWitchRoom(area)
       for (const monster of area.monsters.values()) {
         if (!area.players.size) {
           if (monster.kind !== 'necromancer' || (!monster.target && !monster.returning)) continue
@@ -610,6 +618,8 @@ export class World {
             orb: equippedGear(player, 'shield')?.item === 'crystalOrb' || undefined,
             reflectShield: equippedGear(player, 'shield')?.item === 'reflect_shield' || undefined,
             stunned: this.isStunned(player) || undefined,
+            manorPieces: (['armor','gloves','greaves','boots'] as const)
+              .filter(slot => equippedGear(player,slot)?.item === 'manor_' + slot).join(' ') || undefined,
             weapon: spec?.slot === 'weapon' ? spec.icon : null,
             helm: head?.slot === 'helm' ? head.icon : null,
             armored: !!armor && ITEMS[armor.item].icon !== 'robe',
@@ -619,6 +629,7 @@ export class World {
         }),
         monsters: [...area.monsters.values()].filter(monster => monster.hp > 0).map((monster): MonsterView => ({
           ...position(monster, now), id: monster.id, kind: monster.kind, size: monster.spec.size, race: monster.spec.race, direction: monster.direction,
+          shadowless: monster.kind === 'manor_witch' && !!monster.summoner || undefined,
           warning: monster.boss?.cast?.warning, enraged: monster.boss?.enraged || undefined,
           healing: !!monster.boss?.healing || undefined,
           stunned: monster.stunnedUntil > now, slowed: monster.slowedUntil > now, hp: monster.hp, maxHp: monster.spec.hp,
@@ -930,6 +941,7 @@ export class World {
   }
 
   private damageMonster(player: Player, monster: Monster, area: Area, base: number, type: AttackType, stats: DerivedStats) {
+    if (monster.kind === 'manor_witch' && (!inWitchRoom(player.tile) || !area.monsters.has(monster.id) || !area.players.has(player.id))) return
     const { damage: rawDamage, critical } = attackDamage(base, type, monster.spec.race, stats, this.random)
     const reduced = !!(rawDamage && monster.spec.frontReduction && isFrontAttack(player.tile, monster.tile, monster.direction))
     const damage = reduced ? applyFrontReduction(rawDamage, monster.spec.frontReduction!) : rawDamage
@@ -942,12 +954,13 @@ export class World {
       critical: critical || undefined, reduced: reduced || undefined,
     })
     if (!damage) return
+    if (this.resolveImage(monster, area)) return
     this.leech(player, Math.min(monster.hp, damage), stats.maxHp)
     monster.hp = Math.max(0, monster.hp - damage)
     if (monster.hp > 0) {
-      if ((player.map === FIELD_MAP || player.map === 'hideout') && !monster.target && !monster.spec.immobile
+      if ((player.map === FIELD_MAP || isSideMap(player.map)) && !monster.target && !monster.spec.immobile
         && !(monster.kind === 'necromancer' && monster.returning) && isMonsterWalkable(player.tile, player.map)
-        && distance(player.tile, monster.home) <= monster.spec.leash) {
+        && distance(player.tile, monster.home) <= monster.spec.leash && (monster.kind !== 'manor_witch' || inWitchRoom(player.tile))) {
         monster.target = player.id
         monster.returning = false
         this.alertPack(monster, player, player.map, area)
@@ -956,6 +969,12 @@ export class World {
     }
     if (monster.pack) this.alertPack(monster, player, player.map, area)
     this.killMonster(player, monster, area)
+  }
+
+  private resolveImage(monster: Monster, area: Area) {
+    if (monster.kind !== 'manor_witch') return false
+    if (!area.monsters.has(monster.id)) return true
+    return strikeImage(monster, area, this.now, (victim, power) => this.damagePlayer(monster, victim, power, 'magic'))
   }
 
   private leech(player: Player, dealt: number, maxHp: number) {
@@ -976,7 +995,7 @@ export class World {
     }
     if (monster.boss) {
       const floor = dungeonFloor(player.map)
-      const place = floor ? `바위 동굴 ${floor.depth}층` : monster.spec.zone ? ZONE_BY_ID[monster.spec.zone].name : player.map === 'hideout' ? '강도 소굴' : '지상'
+      const place = floor ? `바위 동굴 ${floor.depth}층` : monster.spec.zone ? ZONE_BY_ID[monster.spec.zone].name : isSideMap(player.map) ? MAPS[player.map].name : '지상'
       this.announcements.push({ text: `${player.name} 님이 ${place}의 ${monster.spec.name} 처치에 성공했습니다.` })
       resetBoss(monster, area, true)
     }
@@ -1041,11 +1060,12 @@ export class World {
 
   private nextRoamAt(map: MapId) {
     // Guards hold their posts between fights so a patrol never merges two camps.
-    return map === 'hideout' ? Infinity : this.now + (2200 + this.random() * 3600)
+    return isSideMap(map) ? Infinity : this.now + (2200 + this.random() * 3600)
   }
 
   private updateMonster(monster: Monster, map: MapId, area: Area) {
     const { spec } = monster
+    if (monster.kind === 'manor_witch' && monster.summoner) return
     if (!monster.hp) {
       if (this.now >= monster.respawnAt) {
         Object.assign(monster, {
@@ -1057,6 +1077,12 @@ export class World {
       return
     }
     if (monster.boss?.healing) tickBossHealing(monster, area, this.now)
+    // The split deadline runs even when its previous target walks out of sight.
+    if (monster.kind === 'manor_witch' && monster.boss?.cast) {
+      const target = [...area.players.values()].find(p => inWitchRoom(p.tile))
+      if (target) this.actWitch(monster, target, area)
+      return
+    }
     const since = monster.arrivedAt ?? this.now
     if (monster.step || monster.stunnedUntil > this.now) return
     if (spec.immobile) {
@@ -1075,10 +1101,11 @@ export class World {
     }
     const stepMs = monster.slowedUntil > this.now ? spec.stepMs * MAGIC.slowFactor : spec.stepMs
     const withinLeash = (point: Point) => isMonsterWalkable(point, map) && distance(point, monster.home) <= spec.leash
+      && (monster.kind !== 'manor_witch' || inWitchRoom(point))
     const target = monster.target ? area.players.get(monster.target) : undefined
-    if (monster.target && (!target || !withinLeash(target.tile) || (map !== 'hideout' && distance(monster.tile, target.tile) > spec.sight + 2))) {
+    if (monster.target && (!target || !withinLeash(target.tile) || (!isSideMap(map) && distance(monster.tile, target.tile) > spec.sight + 2))) {
       monster.target = undefined
-      monster.returning = true
+      monster.returning = monster.kind !== 'manor_witch'
       if (monster.kind === 'necromancer') resetBoss(monster, area)
     }
     if (monster.returning) {
@@ -1098,12 +1125,13 @@ export class World {
 
     const nearby = [...area.players.values()]
       .filter(player => withinLeash(player.tile) && distance(monster.tile, player.tile) <= spec.sight
-        && (map !== 'hideout' || lineClear(monster.tile, player.tile, withinLeash)))
+        && (!isSideMap(map) || lineClear(monster.tile, player.tile, withinLeash)))
       .sort((a, b) => distance(monster.tile, a.tile) - distance(monster.tile, b.tile))
     const candidates = monster.target && target ? [target] : nearby
     const atkKind: AttackType = spec.race === 'caster' ? 'magic' : (spec.attackKind ?? 'melee')
     const atkRange = spec.race === 'caster' ? COMBAT.casterRange : (spec.range ?? 1)
     for (const player of candidates) {
+      if (monster.kind === 'manor_witch' && this.actWitch(monster, player, area)) return
       if (monster.boss && bossAction(monster, player, map, area, this.now,
         (victim, power, type, stunMs) => this.damagePlayer(monster, victim, power, type, stunMs),
         (kind, at, retinue) => {
@@ -1144,6 +1172,11 @@ export class World {
     }
   }
 
+  private actWitch(witch: Monster, target: Player, area: Area) {
+    return witchAction(witch, target, area, this.now, this.random, () => this.id('m'),
+      (victim, power) => this.damagePlayer(witch, victim, power, 'magic'))
+  }
+
   private hitPlayer(monster: Monster, player: Player, type: AttackType) {
     if (this.now < monster.attackAt || isSafe(player.tile, player.map)) return
     monster.direction = facing(monster.tile, player.tile)
@@ -1175,6 +1208,7 @@ export class World {
       if (reflected > 0) {
         const area = this.area(player.map)
         this.emit(player, { kind: 'hit', attacker: player.id, target: monster.id, at: monster.tile, damage: reflected, reflect: true })
+        if (this.resolveImage(monster, area)) return
         this.leech(player, Math.min(monster.hp, reflected), stats.maxHp)
         monster.hp = Math.max(0, monster.hp - reflected)
         if (monster.hp <= 0) this.killMonster(player, monster, area, true)

@@ -20,7 +20,7 @@ export function itemIcon(item: ItemId): Icon {
 }
 export const ICONS = new Set<Icon>(['gold', ...ITEM_IDS.map(itemIcon)])
 export const ACTOR_ORIGIN = { x: 40 / 112, y: 80 / 94 }
-type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'glow' | 'trophySlots'> & {
+type Outfit = Pick<PlayerView, 'job' | 'weapon' | 'armored' | 'manorPieces' | 'glow' | 'trophySlots'> & {
   shield?: boolean; orb?: boolean; reflectShield?: boolean; morph?: MorphId | null; helm?: PlayerView['helm']
 }
 
@@ -176,7 +176,15 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
     else shield(pen)
     pen.restore()
   }
-  if (outfit?.weapon === 'staff') {
+  if (outfit?.weapon === 'manor_blade' || outfit?.weapon === 'manor_greatblade') {
+    const large = outfit.weapon === 'manor_greatblade'
+    sword(pen,13,-19,.8 + aim.x*.28,large,outfit.glow)
+    line(pen,'#d5af6f',[[10,-24],[13,-21],[20,-20],[19,-25]],2)
+    diamond(pen,'#c26087',14,-21,3,4)
+  } else if (outfit?.weapon === 'manor_staff') {
+    line(pen,'#aa917a',[[11,-4],[17,-44]],3)
+    diamond(pen,'#c495e7',17,-45,5,8,'#f0daaa')
+  } else if (outfit?.weapon === 'staff') {
     line(pen, '#967451', [[12, -4], [17, -43]], 3)
     diamond(pen, outfit?.glow ? '#ffe5a5' : '#9be9df', 17, -44, 4, 6)
   } else if (outfit?.weapon && isBlade(outfit.weapon)) {
@@ -210,6 +218,19 @@ function traveler(pen: Pen, direction: number, kind: 'self' | 'other' | 'merchan
     poly(pen, '#788481', [[lean - 11, -47], [lean - 9, -56], [lean - 2, -60], [lean + 6, -58],
       [lean + 11, -51], [lean + 9, -45], [lean + 4, -47], [lean - 9, -44]], '#35413d')
     line(pen, '#d0ba8c', [[lean - 10, -47], [lean, -50], [lean + 9, -50]], 2)
+  }
+  if (outfit?.helm === 'manor_helm') {
+    poly(pen,'#aa7190',[[lean-9,-50],[lean-5,-60],[lean,-58],[lean+4,-63],[lean+8,-51]],'#d7b490')
+  }
+  const pieces = outfit?.manorPieces ?? ''
+  if (pieces.includes('armor')) {
+    poly(pen,'#685365',[[-9,-34],[1,-37],[9,-34],[8,-24],[0,-20],[-9,-25]],'#d0b48b')
+    diamond(pen,'#de9aa6',0,-29,4,5)
+  }
+  for (const side of [-1,1]) {
+    if (pieces.includes('gloves')) diamond(pen,'#ad7889',side*12,-24,4,5,'#e1c697')
+    if (pieces.includes('greaves')) diamond(pen,'#85667e',side*5,-12,3.5,5,'#c3a994')
+    if (pieces.includes('boots')) line(pen,'#ceadb1',[[side*5-3,-4],[side*5+3,-4],[side*5+4,0]],2)
   }
   if (outfit?.trophySlots?.armor) {
     line(pen, '#f7c967', [[-10,-34],[0,-28],[10,-34]], 2)
@@ -589,9 +610,45 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
       const { shape, tone } = MONSTERS[kind]
       const dungeonEye = floor?.color ?? (tone === 'cave' ? '#f5d98b' : tone === 'crypt' ? '#96e3df' : undefined)
       if (tone === 'cave') pen.filter = 'saturate(.48) brightness(.83)'
-      if (tone === 'crypt') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
+      if (tone === 'crypt' && map !== 'manor') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
       if (floor && floor.depth > 2) pen.filter = `saturate(.70) hue-rotate(${floor.depth * 24}deg) brightness(.82)`
       switch (shape) {
+        case 'manor_witch': {
+          const lean = directionVector(direction).x*3
+          poly(pen,'#4c3659',[[-7,-40],[7,-40],[11,-20],[19,-4],[3,-8],[-7,-4],[-17,-8],[-10,-25]],'#b39ab7')
+          line(pen,'#b9819c',[[-5,-36],[-1,-25],[-7,-11]],2.5)
+          oval(pen,'#b49caa',lean,-44,7,8)
+          poly(pen,'#47304e',[[-18,-48],[-6,-54],[2,-70],[12,-72],[7,-65],[9,-55],[18,-49],[4,-46]],'#bc9abe')
+          line(pen,'#d5b16d',[[-5,-54],[2,-52],[9,-54]],2)
+          line(pen,'#baa37f',[[14,-4],[19,-39],[17,-45]],2.5)
+          diamond(pen,'#f5ace8',18,-44,4,6)
+          break
+        }
+        case 'floating_tome':
+          poly(pen,'#873c54',[[-20,-24],[-4,-17],[1,-18],[18,-26],[17,-12],[1,-6],[-18,-12]],'#dbb984')
+          for (const s of [-1,1]) {
+            poly(pen,'#e5d4b3',[[0,-18],[s*8,-24],[s*18,-24],[s*16,-13],[s*5,-12],[0,-8]],'#baa389')
+            line(pen,'#926c69',[[s*4,-16],[s*9,-19],[s*14,-19]],1.4)
+          }
+          break
+        case 'imp':
+          for (const s of [-1,1]) {
+            poly(pen,'#813d50',[[s*4,-15],[s*18,-24],[s*16,-12],[s*10,-14],[s*7,-9]],'#b36a63')
+            line(pen,'#844d4a',[[s*4,-8],[s*7,-2],[s*10,0]],3)
+          }
+          oval(pen,'#a46055',0,-13,7,9)
+          oval(pen,'#bc7962',0,-23,8,7)
+          for (const s of [-1,1]) {
+            poly(pen,'#d4b285',[[s*4,-27],[s*10,-34],[s*8,-25]])
+            oval(pen,'#ffdf80',s*3,-24,1.7,1.1)
+          }
+          break
+        case 'enchanted_armor':
+          knight(pen,direction,'#a3f3ff')
+          poly(pen,'#263945',[[-10,-48],[6,-50],[9,-45],[-5,-42]],'#9bb8c3')
+          line(pen,'#a2edee',[[-7,-46],[5,-48]],2.3)
+          diamond(pen,'#a1e9ee',0,-28,3,5)
+          break
         case 'bandit_blade': case 'bandit_slinger': case 'bandit_chief': bandit(pen, direction, shape); break
         case 'poisonToad': poisonToad(pen, direction); break
         case 'darkCaster': shadowCaster(pen, direction); break
@@ -653,7 +710,29 @@ export function drawIcon(target: HTMLCanvasElement, icon: Icon, rare = false) {
   pen.restore()
 }
 
+const manorIcons: Partial<Record<Icon,Icon>> = {
+  manor_armor:'mail', manor_helm:'helm', manor_gloves:'gloves', manor_greaves:'greaves',
+  manor_boots:'boots', manor_blade:'blade', manor_greatblade:'greatblade', manor_staff:'staff',
+}
 function drawIconBody(pen: Pen, icon: Icon) {
+  const manor = manorIcons[icon]
+  if (manor) {
+    pen.save()
+    pen.filter = 'sepia(.45) hue-rotate(278deg)'
+    drawIconBody(pen,manor)
+    pen.restore()
+    diamond(pen,'#bc6888',8,7,5,6,'#f2d199')
+    diamond(pen,'#f5d4ca',8,7,2,3)
+    return
+  }
+  if (icon.startsWith('bless_') || icon.startsWith('ward_')) {
+    const ward = icon.startsWith('ward_')
+    poly(pen,ward ? '#8ed9cf' : '#f2cf78',[[-10,-10],[7,-12],[11,-8],[9,-4],[9,10],[-8,12],[-11,8],[-8,4]],'#52454d')
+    if (ward) poly(pen,'#387c84',[[-7,-6],[6,-7],[5,0],[0,5],[-5,1]],'#eef9df')
+    else poly(pen,'#ad6c33',[[0,-10],[2,-5],[7,-4],[2,-1],[1,4],[-2,0],[-7,-2],[-2,-5]],'#fff2b1')
+    line(pen,'#68536e',icon.endsWith('blade') ? [[-5,9],[4,4]] : [[-4,5],[4,5],[3,8],[0,10],[-3,8],[-4,5]],2)
+    return
+  }
   if (isBlade(icon)) {
     const scale = icon === 'zweihander' ? .68 : icon === 'damascus' ? .82 : .93
     pen.scale(scale, scale)

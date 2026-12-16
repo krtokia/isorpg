@@ -31,7 +31,7 @@ describe('전투 수치', () => {
     expect(rollLoot('mossling', () => .2)[1]).toEqual({ kind: 'item', item: 'emberTonic', amount: 1 })
     const rolls = [.9, .05, .9, .9]
     expect(rollLoot('mossling', () => rolls.shift()!)[1]).toMatchObject({ item: 'bronzeSplinter' })
-    expect(rollLoot('cinderKnight', () => .3)[1]).toMatchObject({ item: 'duskBrand' })
+    expect(rollLoot('cinderKnight', () => .1)[1]).toMatchObject({ item: 'basaltBrand' })
   })
 })
 

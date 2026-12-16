@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it('16판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
+it('17판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
   const before = readFileSync('tests/fixtures/edition13-data.json', 'utf8')
   expect(snapshotJson()).toBe(before)
   expect(SHOP_IDS).toEqual(JSON.parse(before).shop)
@@ -31,6 +31,10 @@ function edit(file, before, after) {
 }
 const check = () => validate(readTables(dir))
 it.each([
+  ['manor_spawns','imp,9,32,west','imp,10,32,west',/manor_spawns.csv:3.*중복/],
+  ['manor_layout','shelf,4,16,9,16','shelf,4,16,40,16',/manor_layout.csv:.*범위/],
+  ['blessing','2,0.3','2,0.4',/blessing.csv:.*합계/],
+  ['drops','manaStone,0.12,,3,5','manaStone,0.12,,6,5',/drops.csv:.*수량/],
   ['hideout_spawns','bandit_blade,7,32,','bandit_blade,7,32,chain',/hideout_spawns.csv:2.*단독/],
   ['hideout_spawns','bandit_slinger,16,34,','bandit_slinger,7,32,',/hideout_spawns.csv:4.*중복/],
   ['hideout_sections','camp,안쪽 숙영지,15,15,20','camp,안쪽 숙영지,15,21,20',/hideout_sections.csv:3.*범위/],
@@ -131,7 +135,7 @@ it('현황을 결정적으로 생성하고 빌드 후에도 작업 사본 및 �
   expect(first).toContain('| 고급 물약 (fineTonic) | HP 65 회복 |')
   expect(first).toContain('늪의\\|여왕 (poolCrown)')
   expect(first).toMatch(/미스릴 단검 .*1~4층 드랍/)
-  expect(first).toMatch(/은도끼 .*5~10층 드랍/)
+  expect(first).toMatch(/은도끼 .*지상, 5~10층, 마녀의 저택 드랍/)
   rmSync(statusPath)
   execFileSync('npm', ['run', 'status'], options)
   expect(readFileSync(statusPath, 'utf8')).toBe(first)

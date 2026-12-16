@@ -1,4 +1,4 @@
-import { HIDEOUT_SPAWNS, CONSUMABLES, SPEED_BUFFS, FOOD_ITEMS, RULES, MONSTERS as monsters, LOCAL_TIER_IDS, SPAWNS, DROP_EXTENSIONS, SHOP_IDS } from './generated/tables.js'
+import { HIDEOUT_SPAWNS, MANOR_SPAWNS, BLESSING, CONSUMABLES, SPEED_BUFFS, FOOD_ITEMS, RULES, MONSTERS as monsters, LOCAL_TIER_IDS, SPAWNS, DROP_EXTENSIONS, SHOP_IDS } from './generated/tables.js'
 import { COMBAT } from './combat.js'
 import type { AttackType, Race } from './combat.js'
 import type { MonsterSize } from './melee.js'
@@ -58,6 +58,24 @@ export function isScroll(item: ItemId): item is ScrollId {
   return ITEMS[item].kind === 'enhance'
 }
 
+export function isWard(scroll: ScrollId) { return scroll === 'ward_blade' || scroll === 'ward_coat' }
+export function isBlessed(scroll: ScrollId) { return scroll === 'bless_blade' || scroll === 'bless_coat' }
+export function scrollGain(scroll: ScrollId, random: () => number) {
+  if (!isBlessed(scroll)) return 1
+  const roll = random()
+  let cumulative = 0
+  for (const { gain, chance } of BLESSING) {
+    cumulative += chance
+    // Compare the decimal CSV boundary (0.6 + 0.3 has a binary rounding error).
+    if (roll < Number(cumulative.toPrecision(15))) return gain
+  }
+  return BLESSING[BLESSING.length - 1].gain
+}
+
+export function scrollRange(scroll: ScrollId, level: number) {
+  return isBlessed(scroll) ? `+${level + BLESSING[0].gain}~+${level + BLESSING[BLESSING.length - 1].gain}` : `+${level + 1}`
+}
+
 export function actionTimes(buffs: BuffTimes, now: number, bloodRush = false) {
   let stepMs: number = PLAYER_STEP_MS
   let attackMs: number = PLAYER_ATTACK_MS
@@ -77,6 +95,7 @@ export type MonsterShape = 'mossling' | 'thornback' | 'cinderKnight' | 'caveBat'
   | 'skeletonSoldier' | 'skeletonKnight' | 'poisonToad' | 'darkCaster'
   | 'scarecrow' | 'tiller_machine' | 'forest_wolf' | 'goblin_slinger' | 'treant' | 'treant_root'
   | 'zombie' | 'skeleton_archer' | 'necromancer' | 'shield_trooper' | 'spear_trooper' | 'rebel_archer'
+  | 'imp' | 'floating_tome' | 'enchanted_armor' | 'manor_witch'
   | 'bandit_blade' | 'bandit_slinger' | 'bandit_chief'
 
 interface MonsterSpec {
@@ -97,7 +116,7 @@ interface MonsterSpec {
   xp: number
   gold: number
   goldChance: number
-  loot: readonly (readonly [ItemId, number, (readonly GearId[])?])[]
+  loot: readonly (readonly [ItemId, number, (readonly GearId[] | null)?, number?, number?])[]
   zone?: FieldZoneId
   localDefense?: number
   localAttackMs?: number
@@ -127,7 +146,7 @@ export function isDungeonBoss(kind: MonsterKind): kind is DungeonBoss {
 }
 
 export function isBoss(kind: MonsterKind): boolean {
-  return kind === 'bandit_chief' || isFieldBoss(kind) || isDungeonBoss(kind)
+  return kind === 'manor_witch' || kind === 'bandit_chief' || isFieldBoss(kind) || isDungeonBoss(kind)
 }
 
 export function monsterName(kind: MonsterKind, map: MapId) {
@@ -143,6 +162,7 @@ type Spawn = { kind: MonsterKind; at: Point; pack?: string }
 
 export const MAP_COMBAT: Record<MapId, { stats: number; rewards: number; spawns: readonly Spawn[] }> = {
   field: { stats: 1, rewards: 1, spawns: SPAWNS.field },
+  manor: { stats: 1, rewards: 1, spawns: MANOR_SPAWNS },
   hideout: { stats: 1, rewards: 1, spawns: HIDEOUT_SPAWNS },
   ...floorTable(FLOORS.map(f => [f.map, { stats: f.stats, rewards: f.rewards, spawns: SPAWNS[f.map] }] as const)),
 }
@@ -228,20 +248,20 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
   const loot: Loot[] = []
   // A guaranteed reward skips the probability roll.
   if (gold > 0 && (goldChance === 1 || random() < goldChance)) loot.push({ kind: 'gold', amount: gold })
-  for (const [item, baseChance, alternatives] of items as MonsterSpec['loot']) {
-    const eligible = isScroll(item) || (kind === 'bandit_chief' && item === 'gold_earring')
+  for (const [item, baseChance, alternatives, minCount = 1, maxCount = minCount] of items as MonsterSpec['loot']) {
+    const eligible = (isScroll(item) && !isWard(item)) || (kind === 'bandit_chief' && item === 'gold_earring')
     const chance = earringChance(baseChance, eligible && wearingGoldEarring)
     const roll = random()
     if (roll < chance) {
       const fraction = roll / chance
-      let pool: readonly GearId[] | undefined = alternatives
+      let pool: readonly GearId[] | undefined = alternatives ?? undefined
       if (floor && pool) {
         const extra = DROP_EXTENSIONS.find(r => r.item === item && r.minDepth <= floor.depth && r.maxDepth >= floor.depth)
         if (extra) pool = [...pool, ...extra.alternatives]
       }
       const share = RULES.original_share
       const chosen = pool && fraction >= share ? pool[Math.floor((fraction - share) / (1 - share) * pool.length)] : item
-      loot.push({ kind: 'item', item: chosen, amount: 1 })
+      loot.push({ kind: 'item', item: chosen, amount: minCount === maxCount ? minCount : minCount + Math.floor(random() * (maxCount - minCount + 1)) })
     }
   }
   if (!floor && isFieldBoss(kind)) {

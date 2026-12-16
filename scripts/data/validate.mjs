@@ -26,33 +26,34 @@ function variant(row, key, fields) {
     if (!required.includes(column) && row[column] !== undefined) fail(row, `${key}=${row[key]}에서 '${column}'은 빈 칸이어야 합니다.`)
   }
 }
-function validateHideout(t, monsterIds, levelCap) {
-  const sections = t.hideout_sections
-  requireKeys(unique(sections, 'id'), ['store', 'camp', 'guard'], 'hideout_sections')
-  if (!unique(sections, 'minY').has(0)) throw Error('hideout_sections.csv:1 첫 구간 좌표가 필요합니다.')
+function validateSideMap(t, map, kinds, boss, required, levelCap, monsterIds) {
+  const sections = t[map + '_sections']
+  const spawns = t[map + '_spawns']
+  requireKeys(unique(sections, 'id'), required, map + '_sections')
+  if (!unique(sections, 'minY').has(0)) throw Error(map + '_sections.csv:1 첫 구간 좌표가 필요합니다.')
   for (const section of sections) {
     if (section.minY >= 40 || section.minLevel > section.maxLevel || section.maxLevel > levelCap) fail(section, '구간 좌표·권장 레벨 범위 오류')
   }
-  const bandits = new Set(['bandit_blade', 'bandit_slinger', 'bandit_chief'])
+  const allowed = new Set(kinds)
   const packs = new Map()
   const occupied = new Set()
-  for (const s of t.hideout_spawns) {
+  for (const s of spawns) {
     ref(s, 'monster', monsterIds)
-    ref(s, 'monster', bandits)
+    ref(s, 'monster', allowed)
     const tile = s.x + ',' + s.y
-    if (!s.x || !s.y || s.x >= 39 || s.y >= 39 || occupied.has(tile)) fail(s, '소굴 출현 좌표 범위 또는 중복 오류')
+    if (!s.x || !s.y || s.x >= 39 || s.y >= 39 || occupied.has(tile)) fail(s, '출현 좌표 범위 또는 중복 오류')
     occupied.add(tile)
     const section = sections.filter(r => r.minY <= s.y).sort((a,b) => b.minY - a.minY)[0]
     if (s.pack) {
-      if (section.id === 'store' || s.monster === 'bandit_chief') fail(s, '보초·두목은 단독 출현입니다.')
+      if (section.id === 'store' || s.monster === boss || (map === 'manor' && s.monster !== 'imp')) fail(s, '보초·두목은 단독 출현입니다.')
       const members = packs.get(s.pack) ?? []
       if (members.some(m => m !== section.id)) fail(s, '무리는 한 구간에 배치하세요.')
       packs.set(s.pack, [...members, section.id])
     }
   }
-  for (const [id, members] of packs) if (![2,3].includes(members.length)) fail(t.hideout_spawns.find(s => s.pack === id), '무리는 2~3명입니다.')
-  if (t.hideout_spawns.filter(s => s.monster === 'bandit_chief').length !== 1) throw Error('hideout_spawns.csv:1 두목은 한 명입니다.')
-  for (const s of t.spawns) if (bandits.has(s.monster)) fail(s, '강도는 소굴에 배치하세요.')
+  for (const [id, members] of packs) if (members.length < 2 || members.length > (map === 'manor' ? 4 : 3)) fail(spawns.find(s => s.pack === id), '무리 크기 범위 오류')
+  if (spawns.filter(s => s.monster === boss).length !== 1) throw Error(map + '_spawns.csv:1 보스는 한 명입니다.')
+  for (const s of t.spawns) if (allowed.has(s.monster)) fail(s, map + '에만 배치하세요.')
 }
 
 export function validate(t) {
@@ -63,6 +64,7 @@ export function validate(t) {
     items: unique(items, 'id'), monsters: unique(monsters, 'id'), maps: unique(t.floors, 'map'),
     skills: unique(t.skills, 'id'), morphs: unique(t.morphs, 'id'), jobs: unique(t.jobs, 'id'),
   }
+  if (ids.maps.has('manor')) fail(t.floors.find(f => f.map === 'manor'), '저택은 독립 맵입니다.')
   if (ids.maps.has('hideout')) fail(t.floors.find(f => f.map === 'hideout'), '소굴은 독립 맵입니다.')
   if (ids.maps.has('field')) fail(t.floors.find(r => r.map === 'field'), '지상 맵 ID 중복')
   ids.maps.add('field')
@@ -179,7 +181,29 @@ export function validate(t) {
     if (bosses.has(s.monster) && !t.floors.some(f => f.map === s.map && f.boss === s.monster)) fail(s,'해당 층의 보스가 아닙니다.')
     if (fieldBossIds.has(s.monster) && s.map !== 'field') fail(s,'지상 보스는 field에만 배치합니다.')
   }
-  validateHideout(t, monsterIds, rules.level_cap.value)
+  validateSideMap(t, 'hideout', ['bandit_blade','bandit_slinger','bandit_chief'], 'bandit_chief', ['store','camp','guard'], rules.level_cap.value, monsterIds)
+  validateSideMap(t, 'manor', ['imp','floating_tome','enchanted_armor','manor_witch'], 'manor_witch', ['garden','library','gallery'], rules.level_cap.value, monsterIds)
+  const landmarks = ['entrance','chamber','stairsUp']
+  for (const key of landmarks) if (t.manor_layout.filter(r => r.feature === key).length !== 1) throw Error('manor_layout.csv:1 필수 지점 ' + key)
+  for (const r of t.manor_layout) {
+    const limit = r.feature === 'entrance' ? 95 : 39
+    if (r.feature === 'entrance' && ((r.x === r.endX) === (r.y === r.endY))) fail(r,'입구 길은 도로까지 한 축으로 연결하세요.')
+    if (r.feature === 'stairsUp' && Math.abs(r.x-r.endX) + Math.abs(r.y-r.endY) !== 1) fail(r,'계단 도착 칸은 바로 옆에 두세요.')
+    if (!r.x || !r.y || r.x > r.endX || r.y > r.endY || r.endX >= limit || r.endY >= limit) fail(r,'저택 지형 좌표 범위 오류')
+  }
+  const chamber = t.manor_layout.find(r => r.feature === 'chamber')
+  const inside = (x,y,r) => x >= r.x && x <= r.endX && y >= r.y && y <= r.endY
+  const obstacles = t.manor_layout.filter(r => !landmarks.includes(r.feature))
+  const stairs = t.manor_layout.find(r => r.feature === 'stairsUp')
+  if (obstacles.some(r => inside(stairs.x,stairs.y,r) || inside(stairs.endX,stairs.endY,r))) fail(stairs,'계단과 도착 칸이 막혔습니다.')
+  for (const s of t.manor_spawns) {
+    if (obstacles.some(r => inside(s.x,s.y,r)) || inside(s.x,s.y,stairs)) fail(s,'출현 지점이 막혔습니다.')
+    if (inside(s.x,s.y,chamber) !== (s.monster === 'manor_witch')) fail(s,'마녀의 방 배치 오류')
+  }
+  const gains = unique(t.blessing, 'gain')
+  requireKeys(gains, [1,2,3], 'blessing')
+  if (gains.size !== 3 || t.blessing.some((r,i) => r.gain !== i + 1) || Math.abs(t.blessing.reduce((s,r) => s + r.chance,0) - 1) > 1e-12)
+    throw Error('blessing.csv:1 증가폭 순서 또는 확률 합계 오류')
   const groups = new Set(t.drops.map(r => r.monster))
   const trophies = new Set()
   for (const b of t.bosses) {
@@ -195,6 +219,8 @@ export function validate(t) {
   for (const d of t.drops) {
     ref(d,'monster',ids.monsters)
     ref(d,'item',ids.items)
+    if (d.maxCount > rules.stack_limit.value || (d.maxCount > 1 && (gearIds.has(d.item) || d.alternatives))) fail(d,'드랍 수량은 비장비 스택 범위여야 합니다.')
+    if ((d.minCount === undefined) !== (d.maxCount === undefined) || d.minCount > d.maxCount) fail(d,'드랍 수량 범위 오류')
     if (d.alternatives) ref(d,'alternatives',gearIds)
   }
   for (const m of monsters) ref(m,'lootGroup',groups)

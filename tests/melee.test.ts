@@ -16,7 +16,7 @@ describe('크기별 무기와 방패', () => {
   it('근접 무기 전체가 계열과 피해 두 개를 가지고 +1마다 양쪽에 2씩 더한다', () => {
     for (const item of Object.keys(GEAR_ITEMS) as GearId[]) {
       const spec = gearSpec(item)
-      if (spec.slot !== 'weapon' || spec.icon === 'staff') continue
+      if (spec.slot !== 'weapon' || spec.icon === 'staff' || spec.icon === 'manor_staff') continue
       expect(spec.melee).toBeDefined()
       for (const size of ['small', 'large'] as const) {
         expect(gearPower({ id: 1, item, level: 3 }, size)).toBe(spec.melee![size] + 6)

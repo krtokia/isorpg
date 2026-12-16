@@ -8,7 +8,7 @@ import type { SkillId } from '../../shared/src/skills.js'
 import { EntryUi } from './entry-ui.js'
 import Phaser from 'phaser'
 import { formatXp, isBoss, LEVEL_CAP, monsterName, MONSTERS, QUICKBAR_KEYS } from '../../shared/src/content.js'
-import { areaName, FIELD_MAP, fieldZone, hideoutSection, inChiefRoom, TOWN_NAME } from '../../shared/src/map.js'
+import { areaName, FIELD_MAP, fieldZone, isSideMap, sideSection, inWitchRoom, inChiefRoom, TOWN_NAME } from '../../shared/src/map.js'
 import { ZONE_BY_ID } from '../../shared/src/zones.js'
 import type { MapId } from '../../shared/src/map.js'
 import type { ClientMessage, LobbyMessage, ServerMessage } from '../../shared/src/protocol.js'
@@ -167,11 +167,12 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
   const area = element('area-name')
   area.textContent = areaName(map, player, self.safe)
   const zoneId = map === FIELD_MAP && !self.safe ? fieldZone(player) : undefined
-  const section = map === 'hideout' ? hideoutSection(player) : undefined
+  const section = isSideMap(map) ? sideSection(map, player) : undefined
   const zone = zoneId ? ZONE_BY_ID[zoneId] : section
-  const chiefRoom = section && inChiefRoom(player)
-  const sectionName = chiefRoom ? '두목 방' : zone?.name
-  const levels = zone && (chiefRoom ? String(zone.maxLevel) : `${zone.minLevel}~${zone.maxLevel}`)
+  const chiefRoom = map === 'hideout' && inChiefRoom(player)
+  const witchRoom = map === 'manor' && inWitchRoom(player)
+  const sectionName = chiefRoom ? '두목 방' : witchRoom ? '마녀의 방' : zone?.name
+  const levels = zone && (chiefRoom || witchRoom ? String(zone.maxLevel) : `${zone.minLevel}~${zone.maxLevel}`)
   element('map-name').textContent = zone ? `${sectionName} (Lv.${levels})` : area.textContent
   area.closest('.place')?.toggleAttribute('data-wild', !self.safe)
   const floor = dungeonFloor(map)
@@ -197,10 +198,10 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
     element('target-name').textContent = monsterName(target.kind, map)
     const status = target.warning ? PATTERN_NAMES[target.warning.pattern] + ' 예고'
       : target.healing ? '자가치유 중'
-      : target.enraged ? '광폭화' : isBoss(target.kind) ? '우두머리' : ''
+      : target.enraged ? '광폭화' : target.kind === 'manor_witch' ? '그림자가 있는 마녀가 본체' : isBoss(target.kind) ? '우두머리' : ''
     const spec = MONSTERS[target.kind]
     const mobZoneId = map === FIELD_MAP ? ('zone' in spec ? spec.zone : fieldZone(target)) : undefined
-    const levelRange = target.kind === 'bandit_chief' ? `권장 Lv.${hideoutSection(target).maxLevel}` : mobZoneId ? `권장 Lv.${ZONE_BY_ID[mobZoneId].minLevel}~${ZONE_BY_ID[mobZoneId].maxLevel}` : ''
+    const levelRange = isSideMap(map) && isBoss(target.kind) ? `권장 Lv.${sideSection(map, target).maxLevel}` : mobZoneId ? `권장 Lv.${ZONE_BY_ID[mobZoneId].minLevel}~${ZONE_BY_ID[mobZoneId].maxLevel}` : ''
     element('target-kind').textContent = [SIZE_NAMES[target.size], RACE_NAMES[target.race], levelRange, status].filter(Boolean).join(' · ')
     meter('target-hp', target.hp, target.maxHp)
   }

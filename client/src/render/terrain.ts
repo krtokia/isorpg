@@ -1,5 +1,5 @@
 import { dungeonFloor } from '../../../shared/src/floors.js'
-import { FIELD_MAP, fieldZone, getTile, hideoutSection, inChiefRoom, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { FIELD_MAP, fieldZone, getTile, hideoutSection, sideSection, inWitchRoom, inChiefRoom, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { Feature, MapId, Point } from '../../../shared/src/map.js'
 import { HALF_H, HALF_W, project } from './geometry.js'
 
@@ -78,7 +78,28 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
   pen.translate(px, py)
   diamond(pen, color, 0, 0, HALF_W + 0.5, HALF_H + 0.4)
 
-  if (map === 'hideout') {
+  if (map === 'manor') {
+    const section = sideSection(map, { x,y })
+    diamond(pen, section.color + '94', 0,0,HALF_W,HALF_H)
+    if (section.id === 'garden') {
+      if (tone > .40) {
+        line(pen,'#453c36',[[-22,3],[-13,0],[-9,2],[1,-2],[9,0],[17,-3]],2)
+        line(pen,'#baa174',[[-9,2],[-7,-3],[-4,-4]])
+        line(pen,'#97875e',[[9,0],[12,3],[17,4]])
+      }
+    } else if (section.id === 'library') {
+      const rug = x % 12 >= 3 && x % 12 <= 6
+      diamond(pen,rug ? '#76354b' : '#594039',0,0,32,16)
+      line(pen,rug ? '#b68c56' : '#735342',[[-32,0],[0,16],[32,0]])
+      if (rug) diamond(pen,'#9f6466',0,0,6,3,'#cab17f')
+    } else {
+      const colors = ['#a86693','#548b93','#b38d64','#686baf']
+      const glass = (x + y) % 9 < 2
+      diamond(pen,glass ? colors[(x + 2*y)%4] : inWitchRoom({x,y}) ? '#66516c' : '#455362',0,0,32,16)
+      line(pen,'#72818b',[[-32,0],[0,16],[32,0]])
+      if (glass) line(pen,'#ddcda388',[[-17,-7],[15,8]])
+    }
+  } else if (map === 'hideout') {
     const section = hideoutSection({ x, y })
     diamond(pen, (inChiefRoom({ x, y }) ? '#a24329' : section.color) + '72', 0, 0, HALF_W, HALF_H)
     if (section.id === 'store') {
@@ -508,6 +529,57 @@ export function drawFeature(feature: Feature, variant: number, map: MapId) {
   const pen = texture.getContext('2d')!
   pen.translate(54, 107)
   switch (feature) {
+    case 'manor':
+      house(pen,false)
+      for (const x of [-26,24]) {
+        prism(pen,x,-5,10,5,44,['#a8a099','#776d70','#514b58'])
+        poly(pen,'#48374e',[[x-14,-49],[x-3,-81],[x+14,-49],[x,-43]],'#332937')
+        diamond(pen,'#e4b279',x,-31,3,6)
+      }
+      poly(pen,'#211e29',[[-7,1],[-7,-16],[0,-23],[7,-16],[7,1]],'#ae9385')
+      line(pen,'#675d43',[[-22,-4],[-17,-12],[-19,-18],[-13,-25],[-14,-30]],3)
+      break
+    case 'shelf':
+      prism(pen,0,0,21,8,23,['#917353','#654839','#453640'])
+      for (const side of [-1,1]) for (const y of [-14,-4]) {
+        for (let i=1;i<=5;i++) {
+          const x = side * i * 3.3, top = y - i * 1.2
+          line(pen,['#aa6265','#64918d','#c3a477','#8680a2','#aea67f'][i-1],[[x,top],[x+side,top+6]],2.6)
+        }
+        line(pen,'#c49a62',[[0,y+8],[side*20,y+1]],1.6)
+      }
+      break
+    case 'bramble':
+      for (let i=-2;i<=2;i++) {
+        const x=i*6
+        oval(pen,'#515337',x,-4,8,5)
+        line(pen,'#94815f',[[x,0],[x+4,-5],[x-1,-10],[x+2,-14]],2)
+      }
+      break
+    case 'effigy':
+      prism(pen,0,0,13,6,6,['#aba798','#79776c','#575a54'])
+      poly(pen,'#9b9a88',[[-7,-7],[-5,-20],[-9,-22],[-6,-27],[1,-26],[5,-22],[9,-20],[6,-14],[7,-7]],'#52554e')
+      line(pen,'#454a45',[[-5,-20],[0,-17],[-2,-13],[4,-10]])
+      oval(pen,'#ada995',12,0,5,4)
+      break
+    case 'armor_stand':
+      prism(pen,0,0,13,5,3,['#aa8b71','#655047','#494348'])
+      line(pen,'#8a7761',[[0,-1],[0,-32]],3)
+      poly(pen,'#82929c',[[-12,-29],[-5,-33],[5,-32],[12,-28],[9,-23],[6,-24],[5,-14],[0,-10],[-6,-14],[-7,-24],[-10,-23]],'#3c4652')
+      diamond(pen,'#b9b2ac',0,-36,6,7,'#4a5060')
+      break
+    case 'banner':
+      line(pen,'#b99372',[[0,0],[0,-40],[-9,-37],[9,-42]],2.8)
+      poly(pen,'#833f55',[[-8,-36],[8,-40],[8,-19],[1,-12],[-8,-15]],'#bc9b69')
+      diamond(pen,'#d6b778',0,-26,3,5)
+      break
+    case 'candle':
+      for (const i of [-1,0,1]) {
+        const x=i*5, y=-20+Math.abs(i)*5
+        line(pen,'#b69260',[[0,-3],[0,-10],[x,-11],[x,y]],2)
+        oval(pen,'#ffe5a4',x,y-2,2,4)
+      }
+      break
     case 'standard':
       dungeonWall(pen, map, variant)
       line(pen, '#513b2e', [[0,-28],[0,-66]], 4)
@@ -572,6 +644,8 @@ export function drawMinimapBase(width: number, height: number, map: MapId) {
           : zone === 'forest' ? (tile.feature === 'cedar' ? '#3f5a3e' : '#2d472e')
           : zone === 'deadlands' ? (tile.ground === 'mire' ? '#7a6258' : '#5d544a')
           : tile.ground === 'stone' ? '#7a6c5a' : '#63453c'
+      } else if (map === 'manor') {
+        pen.fillStyle = tile.feature ? '#33313c' : inWitchRoom({x,y}) ? '#be87b0' : sideSection(map,{x,y}).color
       } else if (map === 'hideout') {
         pen.fillStyle = (tile.feature === 'wall' || tile.feature === 'standard') ? '#242424' : tile.feature === 'campfire' ? '#ffcc72'
           : inChiefRoom({ x, y }) ? '#be7151' : hideoutSection({ x, y }).color

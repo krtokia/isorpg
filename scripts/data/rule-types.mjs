@@ -1,7 +1,7 @@
 // Expected formula inputs and their domains. Values live in rules.csv.
 export const ruleTypes = {
   positiveInt: [
-    'tick_ms', 'player_step_ms', 'player_attack_ms', 'drop_lifetime_ms',
+    'witch_decoys', 'witch_min_gap', 'witch_interval_ms', 'witch_warning_ms', 'witch_open_ms', 'tick_ms', 'player_step_ms', 'player_attack_ms', 'drop_lifetime_ms',
     'potion_cooldown_ms', 'return_cast_ms', 'bag_slots',
     'stack_limit', 'experience_duration', 'level_cap', 'xp_base',
     'xp_knee', 'damage_spread', 'regen_ms', 'creation_cap',
@@ -24,7 +24,7 @@ export const ruleTypes = {
     'experience_multiplier', 'xp_factor', 'soft_mid_divisor', 'soft_high_divisor',
     'growth_divisor', 'resource_factor', 'slow_factor', 'haste_cap',
     'hp_regen_divisor', 'mp_regen_divisor', 'magic_slow_factor', 'combat_crit_multiplier',
-    'bandit_knives_power', 'bandit_knives_radius', 'boss_pattern_power', 'boss_rage_interval',
+    'witch_radius', 'witch_blast_power', 'witch_decoy_power', 'witch_decoy_radius', 'bandit_knives_power', 'bandit_knives_radius', 'boss_pattern_power', 'boss_rage_interval',
     'plow_slam_power', 'necro_aoe_power', 'knight_bash_power',
   ],
   probability: [

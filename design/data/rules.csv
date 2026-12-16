@@ -120,3 +120,12 @@ bandit_knives_power,6.6,강도 두목 칼 뿌리기 피해 배율
 bandit_knives_cooldown,5200,강도 두목 순간이동·칼 뿌리기 재사용(ms)
 bandit_knives_warning_ms,1300,강도 두목 순간이동 뒤 칼 뿌리기 예고(ms)
 bandit_knives_radius,2.2,강도 두목 칼 뿌리기 반경(칸)
+witch_interval_ms,15000,분신 시작 사이 간격 ms
+witch_warning_ms,5000,분신 예고 시간 ms
+witch_open_ms,2000,본체 발각 후 행동 중단 ms
+witch_radius,4.2,분신 폭발 반경 칸
+witch_blast_power,5.4,시간 초과 마법 공격 배율
+witch_decoy_power,1.25,가짜 타격 시 마법 공격 배율
+witch_decoy_radius,1.8,가짜 타격 시 폭발 반경 칸
+witch_decoys,2,본체 외 분신 수
+witch_min_gap,2,분신 간 최소 칸 거리

@@ -43,3 +43,8 @@ clothGloves,86,천 장갑,gloves,gloves,4,0,,,,,,,,1,,,,,,,,,,,,,,
 forest_greaves,101,숲의 각반,greaves,greaves,42,3,,,,,,,,,,,2,2,,,,,,,,,,
 reflect_shield,103,반사 방패,shield,reflectShield,75,4,0.2,true,,,,,,,,,,,,,,,,,,,,0.35
 mana_helm,104,마력의 투구,helm,manaHelm,75,3,,,weaver,,,,,,,20,,5,,,,,,,,,,
+manor_armor,106,장미 문장 흉갑,armor,manor_armor,91,18,,,,,,,,,,,,,,,,,,,,,,
+manor_helm,107,장미 문장 투구,helm,manor_helm,35,5,,,,,,,,,,,,,,,,,,,,,,
+manor_gloves,108,장미 문장 장갑,gloves,manor_gloves,35,5,,,,,,,,,,,,,,,,,,,,,,
+manor_greaves,109,장미 문장 각반,greaves,manor_greaves,35,5,,,,,,,,,,,,,,,,,,,,,,
+manor_boots,110,장미 문장 장화,boots,manor_boots,35,5,,,,,,,,,,,,,,,,,,,,,,

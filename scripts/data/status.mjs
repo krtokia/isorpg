@@ -7,8 +7,8 @@ import { COMBAT, RACE_NAMES } from '../../shared/src/combat.ts'
 import { FLOORS, dungeonFloor, PATTERN_NAMES } from '../../shared/src/floors.ts'
 import { FIELD_BOSSES, ZONES, ZONE_BY_ID } from '../../shared/src/zones.ts'
 import { ENHANCEMENT, GEAR_SLOTS, GEAR_ITEMS } from '../../shared/src/gear.ts'
-import { GROWTH, HIDEOUT_SECTIONS, LOCAL_TIER_IDS, RULES } from '../../shared/src/generated/tables.ts'
-import { TOWN_NAME, MAPS, fieldZone, hideoutSection } from '../../shared/src/map.ts'
+import { BLESSING, GROWTH, LOCAL_TIER_IDS, RULES } from '../../shared/src/generated/tables.ts'
+import { TOWN_NAME, MAPS, fieldZone, SIDE_SECTIONS, sideSection } from '../../shared/src/map.ts'
 import { SIZE_NAMES } from '../../shared/src/melee.ts'
 import { MORPHS } from '../../shared/src/morph.ts'
 import { JOBS, SKILL_IDS, SKILLS, skillDescription } from '../../shared/src/skills.ts'
@@ -32,8 +32,8 @@ function overview() {
     ['레벨', `상한 ${RULES.level_cap} · ${RULES.xp_knee}레벨까지 필요 경험치가 이차식으로 증가하고 이후 레벨마다 ×${RULES.xp_factor}`],
     ['장비', `${GEAR_SLOTS.length}칸 · 무기, 투구, 갑옷, 장갑, 각반, 부츠, 방패, 벨트, 목걸이, 양쪽 귀걸이·반지`],
     ['가방', `기본 ${BAG_SLOTS}칸 + 벨트 보너스. 미착용 장비는 사본당 1칸, 비장비는 종류당 1칸에 최대 ${STACK_LIMIT}개`],
-    ['맵', `${named(TOWN_NAME + '·지상 ' + ZONES.length + '구역', 'field')} + 강도 소굴 단층 + 바위 동굴 ${FLOORS.length}개 층`],
-    ['몬스터', `일반 몹 ${mobs.length - bossCount}종 + 보스 ${bossCount}종 (지상 ${fieldBossCount} · 강도 두목 1 · 층 보스 ${FLOORS.length}) = ${mobs.length}종 · 고유 ID 기준`],
+    ['맵', `${named(TOWN_NAME + '·지상 ' + ZONES.length + '구역', 'field')} + 마녀의 저택 단층 + 강도 소굴 단층 + 바위 동굴 ${FLOORS.length}개 층`],
+    ['몬스터', `일반 몹 ${mobs.length - bossCount}종 + 보스 ${bossCount}종 (지상 ${fieldBossCount} · 마녀 1 · 강도 두목 1 · 층 보스 ${FLOORS.length}) = ${mobs.length}종 · 고유 ID 기준`],
     ['아이템', `장비 ${gearCount}종 + 소모품·재료·책 ${itemCount - gearCount}종 = ${itemCount}종`],
   ])
 }
@@ -63,12 +63,12 @@ function mapTable() {
       spawnList(false), spawnList(true), itemName(floor.stone)]
   })
   return table(['맵·구역', '권장 Lv.', '능력치 / 보상', '일반 몹 · 크기 / 종족 / 마릿수', '보스 · 크기 / 종족 / 마릿수', '도착 이동석'],
-    [...fieldRows, ...HIDEOUT_SECTIONS.map(section => {
-      const spawns = MAP_COMBAT.hideout.spawns.filter(s => hideoutSection(s.at).id === section.id)
+    [...fieldRows, ...Object.entries(SIDE_SECTIONS).flatMap(([map, sections]) => sections.map(section => {
+      const spawns = MAP_COMBAT[map].spawns.filter(s => sideSection(map,s.at).id === section.id)
       const list = boss => [...new Set(spawns.map(s => s.kind))].filter(id => isBoss(id) === boss)
-        .map(id => `${mobName(id,'hideout')} · ${SIZE_NAMES[MONSTERS[id].size]} / 인간형 / ${spawns.filter(s => s.kind === id).length}`).join('\n') || '—'
-      return ['강도 소굴 · ' + section.name, `${section.minLevel}~${section.maxLevel}`, '×1 / ×1', list(false), list(true), '—']
-    }), ...floorRows])
+        .map(id => `${mobName(id,map)} · ${SIZE_NAMES[MONSTERS[id].size]} / ${RACE_NAMES[MONSTERS[id].race]} / ${spawns.filter(s => s.kind === id).length}`).join('\n') || '—'
+      return [MAPS[map].name + ' · ' + section.name, `${section.minLevel}~${section.maxLevel}`, '×1 / ×1', list(false), list(true), '—']
+    })), ...floorRows])
 }
 
 function monsterTable() {
@@ -123,7 +123,9 @@ function bossTable() {
         ...(floor.bonusItem ? [`${itemName(floor.bonusItem)} (${percent(floor.bonusChance)})`] : [])].join('\n')]
   }
   return table(['위치', '보스', '종족', '패턴', 'HP', '공격', '방어', '재출현', '전용·보스 보상'],
-    [...ZONES.map(fieldRow), ['강도 소굴 · 두목 방', mobName('bandit_chief','hideout'), RACE_NAMES.humanoid,
+    [...ZONES.map(fieldRow), ['마녀의 저택 · 마녀의 방', mobName('manor_witch','manor'), RACE_NAMES.caster,
+      PATTERN_NAMES.witch_split, MONSTERS.manor_witch.hp, MONSTERS.manor_witch.attack, MONSTERS.manor_witch.defense,
+      MONSTERS.manor_witch.respawnMs / 1000 + '초', '보호·축복 주문서, 장미 문장 장비와 무기'], ['강도 소굴 · 두목 방', mobName('bandit_chief','hideout'), RACE_NAMES.humanoid,
       `${PATTERN_NAMES.blink} + ${named(PATTERN_NAMES.knife_fan,'knife_fan')}`, MONSTERS.bandit_chief.hp, MONSTERS.bandit_chief.attack, MONSTERS.bandit_chief.defense,
       MONSTERS.bandit_chief.respawnMs / 1000 + '초', `금화 주머니 ${MONSTERS.bandit_chief.gold}금화 · ${MONSTERS.bandit_chief.loot.map(([id,chance]) => itemName(id) + ' (' + percent(chance) + ')').join(', ')}`],
       ...FLOORS.map(floorRow)])
@@ -149,7 +151,7 @@ function ruleSections() {
       ['정면 방패·기절', `방패병은 바라보는 정면 3방향(±45°) 피격 피해를 크게 줄이며 측면·후면은 정상 피해를 받는다. 몹의 기절 공격에 맞으면 지속 시간 동안 이동·공격·물약·스킬이 모두 중단된다.`],
       ['음식 버프·부활의 돌', `주먹밥은 ${r.food_hp_duration_ms / 60000}분간 최대 HP를 +${r.food_hp_bonus} 높이며 재사용 시 시간만 갱신한다. 부활의 돌 소지 중 사망하면 사망 처리 전에 1개를 소모해 제자리에서 최대 HP의 ${percent(r.revive_stone_hp_fraction)}로 즉시 부활하며 ${r.revive_stone_cooldown_ms / 1000}초간 재발동하지 않는다.`],
     ]),
-    '### 강화', '안전선까지 확정 성공한다. 이후 실패하면 주문서와 장비를 잃는다. 장신구는 강화할 수 없다. 개별 안전선은 무기 표의 특성에 표시했다.',
+    '### 강화', `안전선까지 확정 성공한다. 일반·축복은 위험 강화 실패 시 장비가 사라지고 보호는 단계를 유지한다. 축복은 성공 시 ${BLESSING.map(r => '+' + r.gain + ' (' + percent(r.chance) + ')').join(' · ')} 중 한 번 추첨한다. 장신구는 강화할 수 없다. 개별 안전선은 무기 표의 특성에 표시했다.`,
     table(['대상', '기본 안전선', '+1당 증가', '안전선 다음 단계부터 성공률 (마지막 값 유지)'],
       Object.entries(ENHANCEMENT).map(([type, e]) => [type === 'weapon' ? '무기' : '방어구·방패',
         '+' + e.safe, (type === 'weapon' ? '공격 +' : '방어 +') + e.bonus, e.chances.map(percent).join(' → ')])),
@@ -177,6 +179,7 @@ function render() {
     table(['변경 대상', '수정 위치', '작업 범위'], [
       ['이름·수치·가격', 'design/data의 직업·몹·장비·아이템 표, shop.csv, rules.csv 등', 'CSV에서 기존 값 수정'],
       ['지상 구역·보스', 'zones.csv, field_bosses.csv, monsters.csv, spawns.csv, drops.csv', 'CSV에서 구역 권장 레벨·배율·보스 보상·출현 수정'],
+      ['마녀의 저택', 'manor_sections.csv, manor_spawns.csv, manor_layout.csv, blessing.csv, drops.csv, rules.csv', '구간·출현·지형·분신·강화·드랍'],
       ['강도 소굴', 'hideout_sections.csv, hideout_spawns.csv, monsters.csv, drops.csv, rules.csv', '구간·무리 배치·보상과 두목 칼 뿌리기 수치'],
       ['층 테마·보스 교체', 'floors.csv, bosses.csv, spawns.csv, items.csv', 'CSV에서 층 이름·접두어·배율, 기존 패턴·보스·이동석 연결 및 출현을 함께 수정'],
       ['드랍·전리품', 'drops.csv, drop_extensions.csv, bosses.csv, field_bosses.csv', 'CSV에서 기본 드랍·층별 대체품·보스 전용품 수정'],

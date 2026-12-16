@@ -19,7 +19,7 @@ export function generate(t) {
     return item
   })
   const itemSpec = ({ id, description, ...spec }) => ({ ...spec, buy: buy(id) })
-  const loot = group(t.drops,'monster',r => r.alternatives ? [r.item,r.chance,r.alternatives] : [r.item,r.chance])
+  const loot = group(t.drops,'monster',r => r.minCount ? [r.item,r.chance,r.alternatives ?? null,r.minCount,r.maxCount] : r.alternatives ? [r.item,r.chance,r.alternatives] : [r.item,r.chance])
   const monsters = index(t.monsters, ({ id, localTier, lootGroup, ...m }) => ({ ...m, loot: loot[lootGroup] }))
   const bossById = new Map(t.bosses.map(r => [r.id,r]))
   const dungeonBossBase = {
@@ -35,6 +35,8 @@ export function generate(t) {
     return { ...f, ...pick(b,['name','pattern','hp','attack','defense','stepMs','bonusItem','bonusChance']) }
   })
   const combatKey = k => k.slice('combat_'.length).replace(/_([a-z])/g, (_, c) => c.toUpperCase())
+  const sections = rows => [...rows].sort((a,b) => b.minY - a.minY)
+  const packs = rows => rows.map(({ monster, x, y, pack }) => ({ kind: monster, at: { x, y }, pack }))
   const tables = {
     FAMILIES: families, GEAR: gearItems,
     CONSUMABLES: index(t.items.filter(i => i.kind !== 'book'),itemSpec),
@@ -46,8 +48,10 @@ export function generate(t) {
     SHOP_IDS: t.shop.map(r => r.item),
     TROPHIES: index(t.bosses,r => r.trophies),
     ZONES: t.zones,
-    HIDEOUT_SECTIONS: [...t.hideout_sections].sort((a,b) => b.minY - a.minY),
-    HIDEOUT_SPAWNS: t.hideout_spawns.map(({ monster, x, y, pack }) => ({ kind: monster, at: { x, y }, pack })),
+    HIDEOUT_SECTIONS: sections(t.hideout_sections),
+    HIDEOUT_SPAWNS: packs(t.hideout_spawns),
+    MANOR_SECTIONS: sections(t.manor_sections), MANOR_SPAWNS: packs(t.manor_spawns),
+    MANOR_LAYOUT: t.manor_layout, BLESSING: t.blessing,
     FIELD_BOSSES: index(t.field_bosses, ({ id, ...fb }) => fb),
     FLOORS: floors,
     MAP_NAMES: Object.fromEntries(t.floors.map(r => [r.map,r.name])),

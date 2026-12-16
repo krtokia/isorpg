@@ -86,7 +86,8 @@ export interface PlayerView extends Point {
   reflectShield?: boolean
   stunned?: boolean
   weapon: (typeof ITEMS)[WeaponId]['icon'] | null
-  helm: 'helm' | 'hood' | 'manaHelm' | null
+  helm: 'helm' | 'hood' | 'manaHelm' | 'manor_helm' | null
+  manorPieces?: string
   trophySlots?: { weapon: boolean; helm: boolean; armor: boolean }
   armored: boolean
   glow: number
@@ -96,6 +97,7 @@ export interface BossWarning { pattern: BossPattern; at: Point; radius: number; 
 
 export interface MonsterView extends Point {
   id: string
+  shadowless?: boolean
   warning?: BossWarning
   enraged?: boolean
   healing?: boolean
@@ -151,7 +153,7 @@ export type GameEvent =
   | { kind: 'rushHp'; target: string; at: Point; amount: number }
   | { kind: 'heal'; source?: 'ash_breath'; target: string; at: Point; amount: number }
   | { kind: 'return'; target: string; at: Point }
-  | { kind: 'enhance'; target: string; at: Point; success: boolean; text: string; announce: boolean }
+  | { kind: 'enhance'; target: string; at: Point; success: boolean; retained?: boolean; text: string; announce: boolean }
   | { kind: 'notice'; target: string; at: Point; text: string }
 
 export type ServerMessage =

@@ -1,4 +1,4 @@
-import { HIDEOUT_SECTIONS, MAP_NAMES, SPAWNS } from './generated/tables.js'
+import { HIDEOUT_SECTIONS, MANOR_LAYOUT, MANOR_SECTIONS, MAP_NAMES, SPAWNS } from './generated/tables.js'
 import { FLOORS, floorTable } from './floors.js'
 import type { DungeonMap, Floor } from './floors.js'
 import { ZONE_BY_ID } from './zones.js'
@@ -10,6 +10,7 @@ export type Ground = 'grass' | 'path' | 'stone' | 'water' | 'mire' | 'cave' | 'c
 export type Feature = 'cedar' | 'wall' | 'house' | 'hall' | 'rock' | 'lantern' | 'marker' | 'shrine'
   | 'torch' | 'gate' | 'stairsUp' | 'stairsDown'
   | 'fence' | 'gravestone' | 'dead_tree' | 'palisade' | 'fort_gate' | 'barracks' | 'hideout'
+  | 'manor' | 'shelf' | 'effigy' | 'bramble' | 'candle' | 'armor_stand' | 'banner'
   | 'grain' | 'crate' | 'tent' | 'campfire' | 'hoard' | 'standard'
 
 export interface Tile {
@@ -26,6 +27,14 @@ export const MAP_SIZE = 96
 export const SPAWN: Point = { x: 31, y: 32 }
 export const MERCHANT = { x: 33, y: 31, name: '상인' }
 export const HIDEOUT = { at: { x: 56, y: 29 }, name: '강도 소굴 입구' } as const
+const porch = MANOR_LAYOUT.find(r => r.feature === 'entrance')!
+const stairs = MANOR_LAYOUT.find(r => r.feature === 'stairsUp')!
+const chamber = MANOR_LAYOUT.find(r => r.feature === 'chamber')!
+export const MANOR = { at: { x: porch.x, y: porch.y }, name: '마녀의 저택 입구' }
+const manorReturn = { x: porch.x + Math.sign(porch.endX - porch.x), y: porch.y + Math.sign(porch.endY - porch.y) }
+export function inWitchRoom(p: Point) {
+  return p.x >= chamber.x && p.x <= chamber.endX && p.y >= chamber.y && p.y <= chamber.endY
+}
 export const CAVE_ENTRANCE: Point = { x: 58, y: 66 }
 export const CAVE_ARRIVAL: Point = { x: 57, y: 66 }
 export const MAP_SEED = 2759
@@ -116,6 +125,7 @@ roadRect(52, 72, 77, 73)
 // Town North Gate (28..29, 26) -> Deadlands -> Necropolis (80, 22) -> Outpost North Gate (76..77, 47)
 roadRect(28, 14, 29, 25)
 roadRect(28, 14, 77, 15)
+roadRect(porch.x, porch.y, porch.endX, porch.endY)
 roadRect(76, 15, 77, 79)
 roadRect(77, 21, 81, 23)
 // Outpost courtyard -> Black Knight Keep (83, 79)
@@ -256,14 +266,16 @@ for (const { at } of SPAWNS.field) {
 }
 
 export const FIELD_MAP = 'field'
-export type MapId = 'field' | 'hideout' | DungeonMap
+export type MapId = 'field' | SideMap | DungeonMap
+export type SideMap = 'hideout' | 'manor'
+export function isSideMap(map: MapId): map is SideMap { return map === 'hideout' || map === 'manor' }
 
 interface Exit {
   at: Point
   to: MapId
   arrival: Point
   name: string
-  feature: 'gate' | 'stairsUp' | 'stairsDown' | 'hideout'
+  feature: 'gate' | 'stairsUp' | 'stairsDown' | SideMap
 }
 
 interface MapSpec {
@@ -342,7 +354,12 @@ function floorMap(floor: Floor): MapSpec {
 }
 
 export function hideoutSection(point: Point) {
-  return HIDEOUT_SECTIONS.find(section => point.y >= section.minY)!
+  return sideSection('hideout', point)
+}
+
+export const SIDE_SECTIONS = { hideout: HIDEOUT_SECTIONS, manor: MANOR_SECTIONS }
+export function sideSection(map: SideMap, point: Point) {
+  return SIDE_SECTIONS[map].find(section => point.y >= section.minY)!
 }
 
 export function inChiefRoom(point: Point) {
@@ -369,14 +386,28 @@ function hideoutMap(): MapSpec {
     exits: [{ at: { x: 3, y: 37 }, to: FIELD_MAP, arrival: hideoutReturn, name: '경작지로', feature: 'stairsUp' }] }
 }
 
+function manorMap(): MapSpec {
+  const ground = dungeon('crypt', [], [])
+  for (const r of MANOR_LAYOUT) {
+    if (r.feature === 'entrance' || r.feature === 'stairsUp' || r.feature === 'chamber') continue
+    for (let y = r.y; y <= r.endY; y++) {
+      for (let x = r.x; x <= r.endX; x++) ground[y][x].feature = r.feature
+    }
+  }
+  return { name: '마녀의 저택', size: ground.length, ground,
+    exits: [{ at: { x: stairs.x, y: stairs.y }, to: FIELD_MAP, arrival: manorReturn, name: '죽음의 땅으로', feature: 'stairsUp' }] }
+}
+
 export const MAPS: Record<MapId, MapSpec> = {
   field: {
     name: WORLD_NAME, size: MAP_SIZE, ground: tiles,
     exits: [{ at: CAVE_ENTRANCE, to: 'hollow', arrival: floorEntrance(FLOORS[0]), name: '바위 동굴 입구', feature: 'gate' },
-      { at: HIDEOUT.at, to: 'hideout', arrival: { x: 4, y: 37 }, name: HIDEOUT.name, feature: 'hideout' }],
+      { at: HIDEOUT.at, to: 'hideout', arrival: { x: 4, y: 37 }, name: HIDEOUT.name, feature: 'hideout' },
+      { at: MANOR.at, to: 'manor', arrival: { x: stairs.endX, y: stairs.endY }, name: MANOR.name, feature: 'manor' }],
   },
   ...floorTable(FLOORS.map(f => [f.map, floorMap(f)] as const)),
   hideout: hideoutMap(),
+  manor: manorMap(),
 }
 
 export const MAP_IDS = Object.keys(MAPS) as MapId[]
@@ -411,7 +442,7 @@ export function isSafe(point: Point, map: MapId = FIELD_MAP): boolean {
 export function isWalkable(point: Point, map: MapId = FIELD_MAP): boolean {
   const tile = getTile(point, map)
   return !!tile && tile.ground !== 'water'
-    && (!tile.feature || ['lantern', 'marker', 'torch', 'gate', 'stairsUp', 'stairsDown', 'hideout'].includes(tile.feature))
+    && (!tile.feature || ['lantern', 'marker', 'torch', 'gate', 'stairsUp', 'stairsDown', 'hideout', 'manor'].includes(tile.feature))
 }
 
 export function isMonsterWalkable(point: Point, map: MapId = FIELD_MAP): boolean {

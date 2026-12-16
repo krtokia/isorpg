@@ -20,5 +20,5 @@ export function locations(maps) {
     else ranges.push([depth, depth])
   }
   const floors = ranges.map(([a, b]) => a === b ? a : `${a}~${b}`).join('·')
-  return [maps.has('field') && '지상', floors && floors + '층', maps.has('hideout') && '강도 소굴'].filter(Boolean).join(', ')
+  return [maps.has('field') && '지상', floors && floors + '층', maps.has('hideout') && '강도 소굴', maps.has('manor') && '마녀의 저택'].filter(Boolean).join(', ')
 }
