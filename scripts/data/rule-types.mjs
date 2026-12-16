@@ -2,7 +2,7 @@
 export const ruleTypes = {
   positiveInt: [
     'witch_decoys', 'witch_min_gap', 'witch_interval_ms', 'witch_warning_ms', 'witch_open_ms', 'tick_ms', 'player_step_ms', 'player_attack_ms', 'drop_lifetime_ms',
-    'potion_cooldown_ms', 'return_cast_ms', 'bag_slots',
+    'teleport_cooldown_ms', 'teleport_min_distance', 'potion_cooldown_ms', 'return_cast_ms', 'bag_slots',
     'stack_limit', 'experience_duration', 'level_cap', 'xp_base',
     'xp_knee', 'damage_spread', 'regen_ms', 'creation_cap',
     'first_stat_level', 'morph_duration_ms', 'min_step_ms', 'min_attack_ms',

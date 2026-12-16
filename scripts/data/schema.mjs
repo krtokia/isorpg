@@ -13,7 +13,7 @@ const shape = 'mossling|thornback|cinderKnight|caveBat|silkSpider|stoneBear|skel
 const section = { name: 'text', minY: 'uint', minLevel: 'positiveInt', maxLevel: 'positiveInt', sight: 'uint', color: 'color' }
 const packSpawn = { monster: 'key', x: 'uint', y: 'uint', pack: 'key?' }
 export const schemas = {
-  items: { id: 'id', name: 'text', kind: 'mana|heal|speed|experience|food|revive|material|morph|return|enhance|waystone|book',
+  items: { id: 'id', name: 'text', kind: 'mana|heal|speed|experience|food|revive|material|morph|return|enhance|waystone|teleport|travel|book',
     icon: 'key', sell: 'uint', restore: 'uint?', heal: 'uint?', buff: 'key?', job: 'key?', slot: 'weapon|armor?',
     destination: 'key?', skill: 'key?', description: 'text?' },
   weapons: { ...gear, slot: 'weapon', family: 'key?', small: 'uint?', large: 'uint?', speed: 'positive?',
@@ -40,6 +40,7 @@ export const schemas = {
   manor_sections: { id: 'garden|library|gallery', ...section },
   manor_spawns: packSpawn,
   manor_layout: { feature: 'wall|shelf|effigy|bramble|candle|armor_stand|banner|chamber|entrance|stairsUp', x: 'uint', y: 'uint', endX: 'uint', endY: 'uint' },
+  destinations: { id: 'id', category: 'hunt|dungeon|boss', name: 'text', map: 'key', x: 'uint', y: 'uint' },
   blessing: { gain: 'positiveInt', chance: 'probability' },
   spawns: { map: 'key', monster: 'key', x: 'uint', y: 'uint' },
   drops: { monster: 'key', item: 'key', chance: 'probability', alternatives: 'keys?', minCount: 'positiveInt?', maxCount: 'positiveInt?' },
@@ -61,7 +62,7 @@ export const schemas = {
 }
 
 export const itemFields = { heal: ['heal'], mana: ['restore'], speed: ['buff'], experience: ['buff'], food: ['buff'],
-  revive: [], enhance: ['slot'], waystone: ['destination'], book: ['skill'], material: [], morph: [], return: [] }
+  revive: [], enhance: ['slot'], waystone: ['destination'], book: ['skill'], material: [], morph: [], return: [], teleport: [], travel: [] }
 export const effectFields = { strike: ['power'], wave: ['power', 'radius'], stun: ['power', 'duration'],
   slow: ['power', 'duration'], ward: ['stat', 'bonus', 'duration'], heal: ['fraction'], haste: ['moveSpeed'], blink: [],
   regen: ['duration', 'interval', 'fraction'], rush: ['duration', 'interval', 'attackSpeed', 'leech', 'drain', 'hpFloor', 'material', 'cost'] }

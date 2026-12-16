@@ -10,6 +10,7 @@ import {
   BUFF_ITEMS, BUFF_WARNING_MS, isBlessed, isWard, scrollRange, enhancementChance, ENHANCEMENT, FOOD_ITEMS, gearName, isGear,
   ITEM_IDS, ITEMS, SHOP_IDS, QUICKBAR_KEYS, SPEED_BUFFS,
 } from '../../shared/src/content.js'
+import { DESTINATIONS, DESTINATION_GROUPS, DESTINATION_IDS, destinationLevel } from '../../shared/src/travel.js'
 import { enhancementType, equipDestination, gearSpec, gearPower, isTwoHanded, GEAR_SLOTS, slotName, wornSlot } from '../../shared/src/gear.js'
 import { attackLabel, basicRange, shieldBlockChance, STAT_NAMES } from '../../shared/src/stats.js'
 import type { Binding, ConsumableId, Gear, ItemId, ScrollId } from '../../shared/src/content.js'
@@ -58,7 +59,7 @@ function description(item: ConsumableId): string {
     case 'mana': return `MP ${spec.restore} 회복`
     case 'heal': return `HP ${spec.heal} 회복`
     case 'waystone': return `${MAP_NAMES[spec.destination]} 입구 · 권장 레벨 ${dungeonFloor(spec.destination)!.level} · 시전 ${RULES.return_cast_ms / 1000}초`
-    case 'return': case 'material': case 'enhance': case 'revive': return ''
+    case 'return': case 'material': case 'enhance': case 'revive': case 'teleport': case 'travel': return ''
     case 'food': {
       const minutes = RULES.food_hp_duration_ms / 60_000
       return `${minutes}분간 최대 HP +${RULES.food_hp_bonus} · 재사용 시 지속 시간 갱신`
@@ -426,6 +427,29 @@ export class ItemsUi {
     this.dialog.classList.add('form-picker')
   }
 
+  chooseDestination() {
+    const groups = Object.entries(DESTINATION_GROUPS).map(([group, label]) => {
+      const ids = DESTINATION_IDS.filter(id => DESTINATIONS[id].category === group)
+      return button(`${label} · ${ids.length}곳`, () => {
+        const options = ids.map(id => {
+          const place = DESTINATIONS[id]
+          const option = button('', () => {
+            this.send({ type: 'travel', destination: id })
+            this.dialog.close()
+          })
+          const name = document.createElement('strong'), level = document.createElement('small')
+          name.textContent = place.name
+          level.textContent = `Lv.${destinationLevel(place)}`
+          option.append(name, level)
+          return option
+        })
+        this.showChoice(label, '주문서 1장 · 이동할 곳을 고르세요.', [...options, button('← 뒤로', () => this.chooseDestination())], true)
+        this.dialog.classList.add('place-picker')
+      })
+    })
+    this.showChoice('어디로 이동할까요?', '축복 순간이동 주문서', groups)
+  }
+
   chooseEnhancement(scroll: ScrollId) {
     const self = this.self
     if (!self) return
@@ -457,7 +481,7 @@ export class ItemsUi {
   }
 
   private showChoice(title: string, detail: string, options: HTMLButtonElement[], grid = false) {
-    this.dialog.classList.remove('form-picker')
+    this.dialog.classList.remove('form-picker', 'place-picker')
     element('selection-title').textContent = title
     this.detail.hidden = !detail
     this.detail.textContent = detail

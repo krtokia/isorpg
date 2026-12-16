@@ -129,3 +129,5 @@ witch_decoy_power,1.25,가짜 타격 시 마법 공격 배율
 witch_decoy_radius,1.8,가짜 타격 시 폭발 반경 칸
 witch_decoys,2,본체 외 분신 수
 witch_min_gap,2,분신 간 최소 칸 거리
+teleport_cooldown_ms,3000,순간이동 주문서 재사용(ms)
+teleport_min_distance,10,순간이동 주문서 최소 이동 거리(칸)

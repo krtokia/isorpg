@@ -2,6 +2,7 @@ import type { Race } from './combat.js'
 import type { MonsterSize } from './melee.js'
 import type { BossPattern } from './floors.js'
 import type { MorphId } from './morph.js'
+import type { DestinationId } from './travel.js'
 import type { DerivedStats, Stat, Stats } from './stats.js'
 import type { Job, SkillId } from './skills.js'
 import type { Binding, BuffTimes, ConsumableId, Equipment, Gear, GearSlot, Inventory, ItemId, ITEMS, WeaponId, Loot, MonsterKind, ScrollId } from './content.js'
@@ -57,6 +58,7 @@ export type GameMessage =
   | { type: 'enhance'; scroll: ScrollId; gearId: number; level: number; confirmRisk: boolean }
   | { type: 'morph'; form: MorphId }
   | { type: 'cancelMorph' }
+  | { type: 'travel'; destination: DestinationId }
   | { type: 'allocate'; stat: Stat }
   | { type: 'resetStats'; cost: number }
   | { type: 'autoToggle' }
@@ -165,5 +167,6 @@ export type ServerMessage =
   | { type: 'chat'; name: string; text: string }
   | { type: 'notice'; text: string }
   | { type: 'chooseMorph' }
+  | { type: 'chooseDestination' }
   | { type: 'chooseEnhancement'; scroll: ScrollId }
   | { type: 'error'; text: string }

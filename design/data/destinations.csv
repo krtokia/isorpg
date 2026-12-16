@@ -1,0 +1,40 @@
+id,category,name,map,x,y
+hunt_farmland,hunt,마을 앞 경작지,field,38,38
+hunt_forest,hunt,위험한 숲,field,45,62
+hunt_deadlands,hunt,죽음의 땅,field,25,11
+hunt_outpost,hunt,반란군 주둔지,field,68,69
+hunt_store,hunt,소굴 · 약탈품 창고,hideout,14,31
+hunt_camp,hunt,소굴 · 안쪽 숙영지,hideout,17,24
+hunt_guard,hunt,소굴 · 두목 방 앞,hideout,23,12
+hunt_garden,hunt,저택 · 시든 정원,manor,15,36
+hunt_library,hunt,저택 · 서재,manor,13,15
+hunt_gallery,hunt,저택 · 갑옷 복도,manor,11,13
+hunt_floor1,hunt,바위 동굴 1층,hollow,23,25
+hunt_floor2,hunt,바위 동굴 2층,vault,25,13
+hunt_floor3,hunt,바위 동굴 3층,grotto3,14,13
+hunt_floor4,hunt,바위 동굴 4층,grotto4,26,14
+hunt_floor5,hunt,바위 동굴 5층,grotto5,13,14
+hunt_floor6,hunt,바위 동굴 6층,grotto6,25,13
+hunt_floor7,hunt,바위 동굴 7층,grotto7,14,13
+hunt_floor8,hunt,바위 동굴 8층,grotto8,26,14
+hunt_floor9,hunt,바위 동굴 9층,grotto9,13,14
+hunt_floor10,hunt,바위 동굴 10층,grotto10,25,13
+gate_hideout,dungeon,강도 소굴 앞,field,60,29
+gate_manor,dungeon,마녀의 저택 앞,field,46,11
+gate_cave,dungeon,바위 동굴 앞,field,60,66
+boss_tiller,boss,경작 기계,field,51,53
+boss_treant,boss,나무정령,field,31,72
+boss_necromancer,boss,강령술사,field,78,13
+boss_knight,boss,흑기사,field,91,70
+boss_chief,boss,강도 두목,hideout,26,12
+boss_witch,boss,마녀,manor,26,3
+boss_floor1,boss,물웅덩이 여왕,hollow,26,26
+boss_floor2,boss,심연의 흑기사,vault,35,25
+boss_floor3,boss,겹바위 거인,grotto3,4,25
+boss_floor4,boss,갈비뼈 파수꾼,grotto4,27,10
+boss_floor5,boss,그늘 실잣는 이,grotto5,12,10
+boss_floor6,boss,가마불 심장,grotto6,31,25
+boss_floor7,boss,서릿날개 비룡,grotto7,4,25
+boss_floor8,boss,쇠뿔 사슴왕,grotto8,27,10
+boss_floor9,boss,수정가루 큰나방,grotto9,12,10
+boss_floor10,boss,단층의 큰아귀,grotto10,31,25

@@ -179,7 +179,7 @@ function render() {
     table(['변경 대상', '수정 위치', '작업 범위'], [
       ['이름·수치·가격', 'design/data의 직업·몹·장비·아이템 표, shop.csv, rules.csv 등', 'CSV에서 기존 값 수정'],
       ['지상 구역·보스', 'zones.csv, field_bosses.csv, monsters.csv, spawns.csv, drops.csv', 'CSV에서 구역 권장 레벨·배율·보스 보상·출현 수정'],
-      ['마녀의 저택', 'manor_sections.csv, manor_spawns.csv, manor_layout.csv, blessing.csv, drops.csv, rules.csv', '구간·출현·지형·분신·강화·드랍'],
+      ['마녀의 저택', 'destinations.csv, manor_sections.csv, manor_spawns.csv, manor_layout.csv, blessing.csv, drops.csv, rules.csv', '구간·출현·지형·분신·강화·드랍'],
       ['강도 소굴', 'hideout_sections.csv, hideout_spawns.csv, monsters.csv, drops.csv, rules.csv', '구간·무리 배치·보상과 두목 칼 뿌리기 수치'],
       ['층 테마·보스 교체', 'floors.csv, bosses.csv, spawns.csv, items.csv', 'CSV에서 층 이름·접두어·배율, 기존 패턴·보스·이동석 연결 및 출현을 함께 수정'],
       ['드랍·전리품', 'drops.csv, drop_extensions.csv, bosses.csv, field_bosses.csv', 'CSV에서 기본 드랍·층별 대체품·보스 전용품 수정'],

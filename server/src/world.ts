@@ -3,6 +3,8 @@ import { applyFrontReduction, attackDamage, COMBAT, isFrontAttack, magicDamage, 
 import type { AttackType } from '../../shared/src/combat.js'
 import { dungeonFloor, FLOOR_BY_MAP } from '../../shared/src/floors.js'
 import type { Waystone } from '../../shared/src/floors.js'
+import { DESTINATIONS, landingTiles } from '../../shared/src/travel.js'
+import type { DestinationId } from '../../shared/src/travel.js'
 import { ZONE_BY_ID } from '../../shared/src/zones.js'
 import { isTrophy } from '../../shared/src/boss-gear.js'
 import { bossAction, resetBoss, tickBossHealing } from './boss.js'
@@ -52,7 +54,7 @@ export interface Player extends Omit<Progress, 'buffs' | 'skillCooldowns' | 'mor
   regenAt: number
   cast?: Aim & { until: number }
   cooldowns: Partial<Record<Binding, number>>
-  travel?: { item: Waystone | 'homeSeal'; until: number }
+  travel?: { item: Waystone | 'homeSeal' | 'bless_teleport'; until: number; to: { map: MapId; at: Point } }
   shop: boolean
   intent?: Intent
   auto?: { center: Point; action: AutoAction; roamAt: number; stoneHintUntil?: number }
@@ -91,7 +93,7 @@ interface Drop {
 
 type State = Extract<ServerMessage, { type: 'state' }>
 type GameplayMessage = Exclude<GameMessage, { type: 'chat' }>
-type Reply = Extract<ServerMessage, { type: 'notice' | 'chooseEnhancement' | 'chooseMorph' }>
+type Reply = Extract<ServerMessage, { type: 'notice' | 'chooseEnhancement' | 'chooseMorph' | 'chooseDestination' }>
 
 function notice(text: string): Reply {
   return { type: 'notice', text }
@@ -259,7 +261,7 @@ export class World {
     if (!player || player.hp <= 0) return
     const area = this.area(player.map)
     if (this.isStunned(player)) {
-      if (message.type === 'use' || message.type === 'quickUse' || message.type === 'morph') {
+      if (message.type === 'use' || message.type === 'quickUse' || message.type === 'morph' || message.type === 'travel') {
         return notice('기절 상태에서는 행동할 수 없습니다.')
       }
       if (message.type === 'move' || message.type === 'attack' || message.type === 'pickup' || message.type === 'shopOpen') return
@@ -267,6 +269,8 @@ export class World {
     switch (message.type) {
       case 'morph':
         return this.transform(player, message.form)
+      case 'travel':
+        return this.travelTo(player, message.destination)
       case 'cancelMorph':
         if (player.morph) {
           this.clearMorph(player)
@@ -472,6 +476,8 @@ export class World {
     if (spec.kind === 'material') return notice('가속을 시전할 때 마력석을 사용합니다.')
     if (spec.kind === 'revive') return notice('소지 중 사망하면 자동으로 1개 소모해 부활합니다.')
     if (spec.kind === 'morph') return { type: 'chooseMorph' }
+    if (spec.kind === 'travel') return { type: 'chooseDestination' }
+    if (spec.kind === 'teleport') return this.scatter(player, item)
     if ('job' in spec && spec.job !== player.job) return notice(`${JOBS[spec.job].name}만 쓸 수 있다.`)
     if (spec.kind === 'book') {
       const error = learnError(player, spec.skill)
@@ -487,7 +493,9 @@ export class World {
       if (player.travel) return
       player.intent = undefined
       player.cast = undefined
-      player.travel = { item: spec.kind === 'return' ? 'homeSeal' : FLOOR_BY_MAP[spec.destination].stone, until: this.now + RETURN_CAST_MS }
+      const floor = spec.kind === 'waystone' ? FLOOR_BY_MAP[spec.destination] : undefined
+      player.travel = { item: floor?.stone ?? 'homeSeal', until: this.now + RETURN_CAST_MS,
+        to: floor ? { map: floor.map, at: floorEntrance(floor) } : { map: FIELD_MAP, at: SPAWN } }
       return
     }
     if (spec.kind === 'heal') {
@@ -508,6 +516,32 @@ export class World {
       for (const id of HEAL_ITEMS) player.cooldowns[id] = this.now + POTION_COOLDOWN_MS
     }
     player.cooldowns[item] = this.now + POTION_COOLDOWN_MS
+  }
+
+  // A plain scroll jumps at once within the current map.
+  private scatter(player: Player, item: ConsumableId): Reply | undefined {
+    const area = this.area(player.map)
+    const taken = [...area.monsters.values()].filter(m => m.hp > 0)
+    const spots = landingTiles(player.map).filter(p => distance(p, player.tile) >= RULES.teleport_min_distance
+      && !taken.some(m => samePoint(m.tile, p) || (m.step && samePoint(m.step.to, p))))
+    if (!spots.length) return notice('순간이동할 자리가 없습니다.')
+    player.travel = undefined
+    consume(player, item)
+    this.changeMap(player, player.map, spots[Math.floor(this.random() * spots.length)])
+    player.cooldowns[item] = this.now + RULES.teleport_cooldown_ms
+    this.emit(player, { kind: 'return', target: player.id, at: player.tile })
+  }
+
+  private travelTo(player: Player, id: DestinationId): Reply | undefined {
+    if (!player.inventory.bless_teleport) return notice('축복 순간이동 주문서가 없습니다.')
+    if (player.travel || this.now < (player.cooldowns.bless_teleport ?? 0)) return
+    if (player.step) return notice('멈춘 뒤 주문서를 사용하세요.')
+    const { map, at } = DESTINATIONS[id]
+    this.stopAuto(player)
+    player.intent = undefined
+    player.cast = undefined
+    player.shop = false
+    player.travel = { item: 'bless_teleport', until: this.now + RETURN_CAST_MS, to: { map, at } }
   }
 
   private enhance(player: Player, { scroll, gearId, level, confirmRisk }: Extract<GameMessage, { type: 'enhance' }>) {
@@ -705,7 +739,7 @@ export class World {
       return
     }
     if (player.travel) {
-      const { item, until } = player.travel
+      const { item, until, to } = player.travel
       if (item === 'homeSeal' && isSafe(player.tile, player.map)) {
         this.stopAuto(player)
         player.cast = undefined
@@ -713,8 +747,7 @@ export class World {
       } else if (this.now >= until) {
         player.travel = undefined
         if (consume(player, item)) {
-          const floor = item === 'homeSeal' ? undefined : FLOOR_BY_MAP[ITEMS[item].destination]
-          this.changeMap(player, floor?.map ?? FIELD_MAP, floor ? floorEntrance(floor) : SPAWN)
+          this.changeMap(player, to.map, to.at)
           player.cooldowns[item] = this.now + POTION_COOLDOWN_MS
           this.emit(player, { kind: 'return', target: player.id, at: player.tile })
         }

@@ -45,3 +45,5 @@ bless_blade,축복 무기 주문서,enhance,bless_blade,65,,,,,weapon,,,무기 �
 bless_coat,축복 방어구 주문서,enhance,bless_coat,65,,,,,armor,,,방어구 강화 · 성공 시 +1~+3 · 실패 시 장비 소멸
 ward_blade,보호 무기 주문서,enhance,ward_blade,90,,,,,weapon,,,무기 강화 · 성공 시 +1 · 실패 시 장비와 단계 유지
 ward_coat,보호 방어구 주문서,enhance,ward_coat,90,,,,,armor,,,방어구 강화 · 성공 시 +1 · 실패 시 장비와 단계 유지
+teleport_scroll,순간이동 주문서,teleport,teleport_scroll,8,,,,,,,,지금 있는 맵의 임의 위치로 즉시 이동
+bless_teleport,축복 순간이동 주문서,travel,bless_teleport,45,,,,,,,,사냥터·던전 앞·보스 앞 중 골라서 이동

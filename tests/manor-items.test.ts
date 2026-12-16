@@ -106,7 +106,7 @@ describe('저택 드랍',() => {
           .some(d => d.kind === 'item' && d.item === item)
       }
       expect(drop(false)).toBe(false)
-      expect(drop(true)).toBe(item.startsWith('bless_'))
+      expect(drop(true)).toBe(item === 'bless_blade' || item === 'bless_coat')
     }
   })
   it('흑기사 일반 장비만 상향하고 두 주문서·고유품·기술서 확률을 보존한다',() => {

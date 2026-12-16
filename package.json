@@ -20,6 +20,7 @@
     "screens": "tsx scripts/screens.ts",
     "screens:6": "tsx scripts/morph-screens.ts",
     "account": "tsx server/src/account-cli.ts",
+    "screens:18": "tsx scripts/teleport-screens.ts",
     "screens:17": "tsx scripts/manor-screens.ts",
     "balance:17": "tsx scripts/manor-balance.ts",
     "screens:16": "tsx scripts/hideout-screens.ts",

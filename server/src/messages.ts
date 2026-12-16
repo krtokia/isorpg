@@ -1,4 +1,5 @@
 import { isMorph } from '../../shared/src/morph.js'
+import { isDestination } from '../../shared/src/travel.js'
 import { validCreation, STAT_NAMES } from '../../shared/src/stats.js'
 import type { Stat } from '../../shared/src/stats.js'
 import { isJob, isSkill } from '../../shared/src/skills.js'
@@ -103,6 +104,9 @@ export function parseMessage(text: string): ClientMessage | undefined {
       break
     case 'morph':
       if (isMorph(value.form)) return { type, form: value.form }
+      break
+    case 'travel':
+      if (isDestination(value.destination)) return { type, destination: value.destination }
       break
     case 'cancelMorph':
     case 'autoToggle':

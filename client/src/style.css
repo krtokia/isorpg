@@ -344,6 +344,9 @@ progress::-moz-progress-bar { background: #c86b54; }
 #stat-reset { flex-shrink: 0; }
 #shop-reset { margin-top: 6px; min-height: 32px; }
 
+.place-picker #selection-options button { display: grid; align-content: center; gap: 2px; min-height: 46px; padding: 6px 8px; text-align: left; word-break: keep-all; }
+.place-picker #selection-options small { font-size: 11px; color: #dfc58a; }
+.place-picker #selection-options button:last-child { grid-column: 1 / -1; text-align: center; }
 #selection.form-picker { pointer-events: auto; width: min(650px, calc(100% - 24px)); max-height: 92dvh; }
 .form-picker #selection-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .form-picker #selection-options button { display: flex; align-items: center; gap: 4px; text-align: left; padding: 7px; min-height: 91px; }

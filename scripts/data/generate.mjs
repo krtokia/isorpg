@@ -52,6 +52,7 @@ export function generate(t) {
     HIDEOUT_SPAWNS: packs(t.hideout_spawns),
     MANOR_SECTIONS: sections(t.manor_sections), MANOR_SPAWNS: packs(t.manor_spawns),
     MANOR_LAYOUT: t.manor_layout, BLESSING: t.blessing,
+    DESTINATIONS: index(t.destinations, ({ id, x, y, ...spec }) => ({ ...spec, at: { x, y } })),
     FIELD_BOSSES: index(t.field_bosses, ({ id, ...fb }) => fb),
     FLOORS: floors,
     MAP_NAMES: Object.fromEntries(t.floors.map(r => [r.map,r.name])),

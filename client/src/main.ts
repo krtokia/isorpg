@@ -212,7 +212,7 @@ function updateState(state: Extract<ServerMessage, { type: 'state' }>) {
     if (event.target !== ownId) continue
     if (event.kind === 'level') line(`레벨 ${player.level}에 도달했습니다.` + (player.level >= FIRST_STAT_LEVEL ? ' 상태창에서 능력치를 배분하세요.' : ''))
     if (event.kind === 'respawn') line(`${TOWN_NAME}에서 부활했습니다.`)
-    if (event.kind === 'return') line(map === 'field' ? `${TOWN_NAME}으로 귀환했습니다.` : `${areaName(map, player)} 입구에 도착했습니다.`)
+    if (event.kind === 'return') line(self.safe ? `${TOWN_NAME}로 귀환했습니다.` : `${areaName(map, player)}에 도착했습니다.`)
     if (event.kind === 'notice') line(event.text)
   }
 }
@@ -279,6 +279,9 @@ function connect(first: LobbyMessage) {
         break
       case 'chooseMorph':
         items.chooseMorph()
+        break
+      case 'chooseDestination':
+        items.chooseDestination()
         break
       case 'chooseEnhancement':
         items.chooseEnhancement(message.scroll)

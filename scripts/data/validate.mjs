@@ -108,7 +108,7 @@ export function validate(t) {
   const stones = t.items.filter(i => i.kind === 'waystone')
   for (const i of t.items) {
     variant(i,'kind',itemFields)
-    if (['material','return','enhance','revive'].includes(i.kind) && !i.description) fail(i,'고정 설명 description 칸이 비었습니다.')
+    if (['material','return','enhance','revive','teleport','travel'].includes(i.kind) && !i.description) fail(i,'고정 설명 description 칸이 비었습니다.')
     if (i.job) ref(i,'job',ids.jobs)
     if (i.kind === 'speed') ref(i,'buff',buffs)
     if (i.kind === 'experience' && i.buff !== 'experience') fail(i, '경험치 물약 buff 값은 experience입니다.')
@@ -199,6 +199,13 @@ export function validate(t) {
   for (const s of t.manor_spawns) {
     if (obstacles.some(r => inside(s.x,s.y,r)) || inside(s.x,s.y,stairs)) fail(s,'출현 지점이 막혔습니다.')
     if (inside(s.x,s.y,chamber) !== (s.monster === 'manor_witch')) fail(s,'마녀의 방 배치 오류')
+  }
+  const travelMaps = new Set(['field','hideout','manor',...ids.maps])
+  unique(t.destinations, 'id')
+  for (const d of t.destinations) {
+    ref(d, 'map', travelMaps)
+    const size = d.map === 'field' ? 96 : 40
+    if (!d.x || !d.y || d.x >= size - 1 || d.y >= size - 1) fail(d, '목적지 좌표 범위 오류')
   }
   const gains = unique(t.blessing, 'gain')
   requireKeys(gains, [1,2,3], 'blessing')

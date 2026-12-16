@@ -725,6 +725,14 @@ function drawIconBody(pen: Pen, icon: Icon) {
     diamond(pen,'#f5d4ca',8,7,2,3)
     return
   }
+  if (icon === 'teleport_scroll' || icon === 'bless_teleport') {
+    const blessed = icon === 'bless_teleport'
+    poly(pen, blessed ? '#f2cf78' : '#d7b77f', [[-10,-10],[7,-12],[11,-8],[9,-4],[9,10],[-8,12],[-11,8],[-8,4]], '#52454d')
+    oval(pen, blessed ? '#7d4fa6' : '#3f7f9c', 0, 0, 6, 7)
+    oval(pen, blessed ? '#e7c8ff' : '#bfeaf2', 0, 0, 3, 4)
+    if (blessed) line(pen, '#fff2b1', [[-7,-7],[-5,-9],[-7,-9],[-5,-7]], 1.4)
+    return
+  }
   if (icon.startsWith('bless_') || icon.startsWith('ward_')) {
     const ward = icon.startsWith('ward_')
     poly(pen,ward ? '#8ed9cf' : '#f2cf78',[[-10,-10],[7,-12],[11,-8],[9,-4],[9,10],[-8,12],[-11,8],[-8,4]],'#52454d')
