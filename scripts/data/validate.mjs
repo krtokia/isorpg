@@ -26,6 +26,35 @@ function variant(row, key, fields) {
     if (!required.includes(column) && row[column] !== undefined) fail(row, `${key}=${row[key]}에서 '${column}'은 빈 칸이어야 합니다.`)
   }
 }
+function validateHideout(t, monsterIds, levelCap) {
+  const sections = t.hideout_sections
+  requireKeys(unique(sections, 'id'), ['store', 'camp', 'guard'], 'hideout_sections')
+  if (!unique(sections, 'minY').has(0)) throw Error('hideout_sections.csv:1 첫 구간 좌표가 필요합니다.')
+  for (const section of sections) {
+    if (section.minY >= 40 || section.minLevel > section.maxLevel || section.maxLevel > levelCap) fail(section, '구간 좌표·권장 레벨 범위 오류')
+  }
+  const bandits = new Set(['bandit_blade', 'bandit_slinger', 'bandit_chief'])
+  const packs = new Map()
+  const occupied = new Set()
+  for (const s of t.hideout_spawns) {
+    ref(s, 'monster', monsterIds)
+    ref(s, 'monster', bandits)
+    const tile = s.x + ',' + s.y
+    if (!s.x || !s.y || s.x >= 39 || s.y >= 39 || occupied.has(tile)) fail(s, '소굴 출현 좌표 범위 또는 중복 오류')
+    occupied.add(tile)
+    const section = sections.filter(r => r.minY <= s.y).sort((a,b) => b.minY - a.minY)[0]
+    if (s.pack) {
+      if (section.id === 'store' || s.monster === 'bandit_chief') fail(s, '보초·두목은 단독 출현입니다.')
+      const members = packs.get(s.pack) ?? []
+      if (members.some(m => m !== section.id)) fail(s, '무리는 한 구간에 배치하세요.')
+      packs.set(s.pack, [...members, section.id])
+    }
+  }
+  for (const [id, members] of packs) if (![2,3].includes(members.length)) fail(t.hideout_spawns.find(s => s.pack === id), '무리는 2~3명입니다.')
+  if (t.hideout_spawns.filter(s => s.monster === 'bandit_chief').length !== 1) throw Error('hideout_spawns.csv:1 두목은 한 명입니다.')
+  for (const s of t.spawns) if (bandits.has(s.monster)) fail(s, '강도는 소굴에 배치하세요.')
+}
+
 export function validate(t) {
   const gear = [...t.weapons, ...t.armors, ...t.accessories]
   const items = [...t.items, ...gear]
@@ -34,6 +63,7 @@ export function validate(t) {
     items: unique(items, 'id'), monsters: unique(monsters, 'id'), maps: unique(t.floors, 'map'),
     skills: unique(t.skills, 'id'), morphs: unique(t.morphs, 'id'), jobs: unique(t.jobs, 'id'),
   }
+  if (ids.maps.has('hideout')) fail(t.floors.find(f => f.map === 'hideout'), '소굴은 독립 맵입니다.')
   if (ids.maps.has('field')) fail(t.floors.find(r => r.map === 'field'), '지상 맵 ID 중복')
   ids.maps.add('field')
   const sources = { items: [items,'id','items'], monsters: [monsters,'id','monsters'], maps: [t.floors,'map','floors'],
@@ -149,6 +179,7 @@ export function validate(t) {
     if (bosses.has(s.monster) && !t.floors.some(f => f.map === s.map && f.boss === s.monster)) fail(s,'해당 층의 보스가 아닙니다.')
     if (fieldBossIds.has(s.monster) && s.map !== 'field') fail(s,'지상 보스는 field에만 배치합니다.')
   }
+  validateHideout(t, monsterIds, rules.level_cap.value)
   const groups = new Set(t.drops.map(r => r.monster))
   const trophies = new Set()
   for (const b of t.bosses) {

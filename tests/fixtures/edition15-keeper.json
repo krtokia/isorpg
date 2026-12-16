@@ -1,0 +1,100 @@
+{
+  "morph": null,
+  "morphRemainingMs": 0,
+  "lastMorph": null,
+  "allocated": {
+    "strength": 6,
+    "vitality": 4,
+    "agility": 2,
+    "magic": 0,
+    "mana": 0
+  },
+  "creationPending": false,
+  "freeReset": false,
+  "statNoticePending": false,
+  "job": "keeper",
+  "mp": 28,
+  "skills": [
+    "rattle",
+    "ember_will",
+    "kilnHide",
+    "ash_breath"
+  ],
+  "wards": {
+    "ember_will": 17500
+  },
+  "skillCooldowns": {},
+  "level": 25,
+  "xp": 412,
+  "gold": 615,
+  "inventory": {
+    "waystone2": 2,
+    "book_blood_rush": 1
+  },
+  "gear": [
+    {
+      "id": 1,
+      "item": "bronzeSplinter",
+      "level": 0
+    },
+    {
+      "id": 2,
+      "item": "pineVest",
+      "level": 0
+    }
+  ],
+  "equipped": {
+    "weapon": 1,
+    "helm": null,
+    "armor": 2,
+    "gloves": null,
+    "greaves": null,
+    "boots": null,
+    "shield": null,
+    "belt": null,
+    "necklace": null,
+    "earring": null,
+    "earringRight": null,
+    "ringLeft": null,
+    "ringRight": null
+  },
+  "nextGearId": 3,
+  "quickbar": [
+    "rattle",
+    "kilnHide",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "buffs": {},
+  "map": "vault",
+  "autoSettings": {
+    "radius": 8,
+    "healHp": 50,
+    "returnHp": 25,
+    "pickupRadius": 4,
+    "pickup": "all",
+    "boss": false,
+    "haste": true,
+    "experience": false,
+    "priority": [],
+    "blink": false,
+    "maintainMorph": false,
+    "maintainWard": true,
+    "skillHealHp": 45,
+    "mpFloor": 15
+  },
+  "tile": {
+    "x": 5,
+    "y": 6
+  },
+  "hp": 68,
+  "name": "저장기사",
+  "owner": "소굴시험",
+  "slot": 0
+}

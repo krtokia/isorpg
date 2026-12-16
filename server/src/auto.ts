@@ -1,12 +1,12 @@
 import { BAG_SLOTS, isBoss } from '../../shared/src/content.js'
 import type { MonsterKind } from '../../shared/src/content.js'
 import type { AutoSettings } from '../../shared/src/auto.js'
-import { distance, exitAt, isHideoutAt, isWalkable } from '../../shared/src/map.js'
+import { distance, exitAt, isWalkable } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 import type { DropView } from '../../shared/src/protocol.js'
 
 export function autoWalkable(map: MapId, center: Point, radius: number) {
-  return (point: Point) => distance(point, center) <= radius && isWalkable(point, map) && !exitAt(point, map) && !isHideoutAt(point, map)
+  return (point: Point) => distance(point, center) <= radius && isWalkable(point, map) && !exitAt(point, map)
 }
 
 export function autoSupplies(settings: AutoSettings, hp: number, maxHp: number, hasHeal: boolean, slots: number, capacity: number = BAG_SLOTS) {

@@ -3,7 +3,7 @@ import { MORPHS } from '../../shared/src/morph.js'
 import { isBoss, SPEED_BUFFS } from '../../shared/src/content.js'
 import { availability, JOBS, MAGIC, SKILLS } from '../../shared/src/skills.js'
 import type { SkillId } from '../../shared/src/skills.js'
-import { distance, exitAt, facing, FIELD_MAP, isHideoutAt, isMonsterWalkable, isWalkable, MERCHANT, samePoint } from '../../shared/src/map.js'
+import { distance, exitAt, facing, FIELD_MAP, isMonsterWalkable, isWalkable, MERCHANT, samePoint } from '../../shared/src/map.js'
 import type { Point } from '../../shared/src/map.js'
 import { lineClear } from '../../shared/src/path.js'
 import type { GameEvent } from '../../shared/src/protocol.js'
@@ -48,7 +48,7 @@ export function castError(player: Player, aim: Aim, area: Area, now: number) {
     if (!visibleEnemy(player, mob.tile, spec.range)) return '사거리 또는 시야 밖입니다.'
   } else if (spec.target === 'ground') {
     const p = aim.point
-    if (!p || samePoint(player.tile, p) || distance(player.tile, p) > spec.range || exitAt(p, player.map) || isHideoutAt(p, player.map)
+    if (!p || samePoint(player.tile, p) || distance(player.tile, p) > spec.range || exitAt(p, player.map)
       || !lineClear(player.tile, p, t => isWalkable(t, player.map))) return '보이는 사거리 안의 바닥을 고르세요.'
     if (player.map === FIELD_MAP && samePoint(p, MERCHANT)) return '상인이 서 있는 자리입니다.'
     if ([...area.players.values(), ...area.monsters.values()].some(actor => actor.hp > 0 &&

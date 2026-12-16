@@ -122,6 +122,7 @@ function gearDescription(self: SelfView, gear: Gear, job: PlayerView['job']) {
     if (job === 'weaver') effects.push('마법 기본 공격 공속 ×1')
     if (isTwoHanded(gear.item) && self.equipped.shield !== null) effects.push('장착 시 방패 해제')
   }
+  if (gear.item === 'gold_earring') effects.push(`강화 주문서·보스 고유 장비 드랍 확률 상대 +${RULES.gold_earring_bonus * 100}% (중복 안 됨)`)
   if (slot === 'weapon') {
     effects.unshift((isTwoHanded(gear.item) ? '양손 ' : '한손 ') + (next.melee?.name ?? '지팡이'))
   }

@@ -47,6 +47,10 @@ export function equippedGear(bag: Bag, slot: GearSlot): Gear | null {
   return bag.gear.find(gear => gear.id === bag.equipped[slot]) ?? null
 }
 
+export function wearsGoldEarring(bag: Bag): boolean {
+  return equippedGear(bag, 'earring')?.item === 'gold_earring' || equippedGear(bag, 'earringRight')?.item === 'gold_earring'
+}
+
 export function removeGear(bag: Bag, gear: Gear) {
   bag.gear.splice(bag.gear.indexOf(gear), 1)
   for (const slot of GEAR_SLOTS) {

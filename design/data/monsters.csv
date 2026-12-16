@@ -25,3 +25,6 @@ necromancer,강령술사,undead,large,necromancer,field,4600,72,13,1200,7,11,560
 shield_trooper,방패병,humanoid,large,shield_trooper,field,460,48,11,1320,5,10,540,18000,165,96,1,,shield_trooper,false,outpost,,,,,,,0.55,,,,,
 spear_trooper,창병,humanoid,small,spear_trooper,field,350,49,8,1080,5,10,400,17000,132,84,1,,shield_trooper,false,outpost,,2,melee,,,,,,,,,
 rebel_archer,반란군 궁수,humanoid,small,rebel_archer,field,295,45,7,1160,6,10,420,17000,124,78,1,,shield_trooper,false,outpost,,5,ranged,arrow,,,,,,,,
+bandit_blade,강도 칼잡이,humanoid,small,bandit_blade,field,205,31,5,1100,2,8,420,30000,22,102,1,,bandit_blade,false,,,,,,,,,,,,,
+bandit_slinger,강도 돌팔매꾼,humanoid,small,bandit_slinger,field,180,28,4,1260,2,8,420,30000,20,96,1,,bandit_blade,false,,,4,ranged,stone,,,,,,,,
+bandit_chief,강도 두목,humanoid,large,bandit_chief,field,3400,58,12,1300,6,6,480,120000,240,490,1,,bandit_chief,false,,,,,,,,,,,,,

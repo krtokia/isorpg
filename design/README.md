@@ -21,7 +21,7 @@
 
 `npm run data`는 모든 표를 검사한 뒤 [생성기](../scripts/data/generate.mjs)로 `shared/src/generated/tables.ts`를 만듭니다. 설치·dev·build 앞에서 자동 실행합니다. test도 TS를 먼저 생성하고, 현황 문서는 작업 사본과 현재 커밋이 생성 결과와 모두 일치하는지 검사합니다. 생성된 TS는 Git에서 제외합니다. 생성된 키로 아이템·몬스터·스킬 등의 TypeScript 유니온을 만들며 실행 중에는 파일을 읽지 않습니다. `check:data`는 검사만 실행합니다. 오류의 `파일.csv:줄`은 헤더를 포함한 실제 줄 번호입니다.
 
-15판으로 갱신한 기준 JSON과 현재 게임의 덤프는 아래 명령으로 바이트 단위까지 비교할 수 있습니다. 배열과 ID 순서를 보존하고 각 레코드의 키 순서를 정규화합니다. 드랍 기준값에는 몹별 각 추첨에서 결과가 바뀌는 확률 경계도 들어 있습니다.
+16판으로 갱신한 기준 JSON과 현재 게임의 덤프는 아래 명령으로 바이트 단위까지 비교할 수 있습니다. 배열과 ID 순서를 보존하고 각 레코드의 키 순서를 정규화합니다. 드랍 기준값에는 몹별 각 추첨에서 결과가 바뀌는 확률 경계도 들어 있습니다.
 
 ```sh
 node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data.json
@@ -48,6 +48,7 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | [shop.csv](data/shop.csv) | 상점에서 살 수 있는 모든 물건과 가격. 책의 스킬 가격도 여기서 읽음 |
 | [monsters.csv](data/monsters.csv) · [bosses.csv](data/bosses.csv) · [field_bosses.csv](data/field_bosses.csv) | 지상·동굴 일반 몹과 지상·층 보스의 능력치·패턴·보상 |
 | [zones.csv](data/zones.csv) · [floors.csv](data/floors.csv) · [spawns.csv](data/spawns.csv) | 지상 4구역 권장 레벨·배율·보스, 동굴 10층 연결, 지상(96×96)·동굴(40×40) 출현 좌표 |
+| [hideout_sections.csv](data/hideout_sections.csv) · [hideout_spawns.csv](data/hideout_spawns.csv) | 강도 소굴 구간 경계·권장 레벨·색·인식 거리, 보초·무리·두목 출현 위치 |
 | [drops.csv](data/drops.csv) · [drop_extensions.csv](data/drop_extensions.csv) | 몹별 독립 추첨과 해당 층에서 추가되는 대체 장비 |
 | [jobs.csv](data/jobs.csv) | 직업별 기본 스탯·성장·시작 장비 |
 | [skills.csv](data/skills.csv) · [morphs.csv](data/morphs.csv) · [buffs.csv](data/buffs.csv) | 스킬 비용·효과, 변신별 전투 값, 가속 물약 단계 |
@@ -111,11 +112,16 @@ node --import tsx scripts/data-snapshot.ts | cmp - tests/fixtures/edition13-data
 | floors | `depth`, `map`, `name`, `level` | 1부터 연속인 층 번호, 고정 맵 ID, 표시 이름, 권장 레벨 | 양의 정수, 고유 ID, 문자열, 1~level_cap |
 | floors | `stats`, `rewards` | 몹 전투 능력치 배율, EXP·금화 배율 | 양수 |
 | floors | `prefix`, `color`, `stone`, `boss` | 몹 이름 접두어, 보스 색, 이동석, 보스 | 문자열, #RRGGBB, 해당 맵행 이동석과 bosses 참조 |
+| hideout_sections | `id`, `name`, `minY` | 구간 ID와 이름, 시작 y좌표 | store/camp/guard, 문자열, 0~39 고유 정수. 현재 y 이하에서 가장 큰 경계 사용 |
+| hideout_sections | `minLevel`, `maxLevel`, `sight`, `color` | 권장 레벨 범위, 일반 강도의 출현 구간 인식 거리, 바닥·미니맵 구간 색 | 1~level_cap, 최소≤최대, 정수≥0(칸), #RRGGBB |
+| hideout_spawns | `monster`, `x`, `y`, `pack` | 독립 맵 hideout의 출현 종류, 칸, 함께 반응할 무리 ID | 일반 2종·두목 참조, 내부 1~38의 서로 다른 설 수 있는 칸. pack 빈 칸은 단독, 같은 ID는 같은 구간의 2~3명. 두목은 단독 1명 |
 | spawns | `map`, `monster`, `x`, `y` | 출현 맵·종류와 최종 맵 좌표(좌상단부터 칸) | field 또는 층 맵, 몹·보스 참조, 지상 0~95/동굴 0~39 정수 |
 | drops | `monster`, `item`, `chance`, `alternatives` | 목록 주인, 원품, 독립 당첨 확률, 같은 추첨의 대체 장비 | 몹·보스 참조, 전체 아이템 참조, 확률, 선택 장비 ID 목록 |
 | drop_extensions | `item`, `minDepth`, `maxDepth`, `alternatives` | 기존 대체 풀이 있는 원품, 시작·끝 층(포함), 덧붙일 장비 | 장비 참조, 유효 층 정수, 장비 ID 목록. 같은 원품의 구간은 겹칠 수 없음 |
 
-외형 키는 `mossling`, `thornback`, `cinderKnight`, `caveBat`, `silkSpider`, `stoneBear`, `skeletonSoldier`, `skeletonKnight`, `poisonToad`, `darkCaster`, `scarecrow`, `tiller_machine`, `forest_wolf`, `goblin_slinger`, `treant`, `treant_root`, `zombie`, `skeleton_archer`, `necromancer`, `shield_trooper`, `spear_trooper`, `rebel_archer`입니다.
+외형 키는 `mossling`, `thornback`, `cinderKnight`, `caveBat`, `silkSpider`, `stoneBear`, `skeletonSoldier`, `skeletonKnight`, `poisonToad`, `darkCaster`, `scarecrow`, `tiller_machine`, `forest_wolf`, `goblin_slinger`, `treant`, `treant_root`, `zombie`, `skeleton_archer`, `necromancer`, `shield_trooper`, `spear_trooper`, `rebel_archer`, `bandit_blade`, `bandit_slinger`, `bandit_chief`입니다.
+
+소굴 일반 강도의 시야는 출현 구간의 `sight`, 두목은 `monsters.sight`를 씁니다. 두목의 확정 주머니 액수는 `monsters.gold`, 금귀걸이 기본 확률은 `drops.chance`입니다. `rules.gold_earring_bonus`는 기본 드랍 확률에 곱할 상대 증가분(0~1), `bandit_volley_cooldown`은 탄착 재사용(ms, 양의 정수), `bandit_volley_power`는 탄착 공격 배율(양수)입니다. 경고 시간과 반경은 기존 탄착 규칙을 공유합니다.
 
 기본 드랍은 행마다 한 번 추첨합니다. 성공한 행에 대체품이 있으면 같은 난수에서 `original_share`만큼 원품을 유지하고 나머지 구간을 대체품이 균등하게 나눕니다. 이동석·층 보스 전용품·지상 보스 소모품/희귀 장비·경험치 물약은 별도 추첨입니다. 해당 확률은 `rules.csv`와 `field_bosses.csv`에서 편집합니다. 특정 층 보스만 주는 보너스 아이템과 확률은 `bosses.csv`에서 정합니다. 층 보스가 공통으로 쓰는 평타·시야·추격 한도·경험치 기본값은 `rules.csv`의 `boss_attack_ms`, `boss_sight`, `boss_leash`, `boss_xp`를 따릅니다.
 

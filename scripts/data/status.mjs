@@ -7,8 +7,8 @@ import { COMBAT, RACE_NAMES } from '../../shared/src/combat.ts'
 import { FLOORS, dungeonFloor, PATTERN_NAMES } from '../../shared/src/floors.ts'
 import { FIELD_BOSSES, ZONES, ZONE_BY_ID } from '../../shared/src/zones.ts'
 import { ENHANCEMENT, GEAR_SLOTS, GEAR_ITEMS } from '../../shared/src/gear.ts'
-import { GROWTH, LOCAL_TIER_IDS, RULES } from '../../shared/src/generated/tables.ts'
-import { TOWN_NAME, MAPS, fieldZone } from '../../shared/src/map.ts'
+import { GROWTH, HIDEOUT_SECTIONS, LOCAL_TIER_IDS, RULES } from '../../shared/src/generated/tables.ts'
+import { TOWN_NAME, MAPS, fieldZone, hideoutSection } from '../../shared/src/map.ts'
 import { SIZE_NAMES } from '../../shared/src/melee.ts'
 import { MORPHS } from '../../shared/src/morph.ts'
 import { JOBS, SKILL_IDS, SKILLS, skillDescription } from '../../shared/src/skills.ts'
@@ -16,7 +16,7 @@ import { DEFAULT_AUTO } from '../../shared/src/auto.ts'
 import { itemName, itemSections } from './status-items.mjs'
 import { locations, named, percent, table } from './status-format.mjs'
 
-const maps = ['field', ...FLOORS.map(f => f.map)]
+const maps = Object.keys(MAPS)
 const mobs = Object.keys(MONSTERS)
 const jobs = Object.entries(JOBS)
 const mobName = (kind, map) => named(monsterName(kind, map), kind)
@@ -32,8 +32,8 @@ function overview() {
     ['레벨', `상한 ${RULES.level_cap} · ${RULES.xp_knee}레벨까지 필요 경험치가 이차식으로 증가하고 이후 레벨마다 ×${RULES.xp_factor}`],
     ['장비', `${GEAR_SLOTS.length}칸 · 무기, 투구, 갑옷, 장갑, 각반, 부츠, 방패, 벨트, 목걸이, 양쪽 귀걸이·반지`],
     ['가방', `기본 ${BAG_SLOTS}칸 + 벨트 보너스. 미착용 장비는 사본당 1칸, 비장비는 종류당 1칸에 최대 ${STACK_LIMIT}개`],
-    ['맵', `${named(TOWN_NAME + '·지상 ' + ZONES.length + '구역', 'field')} + 바위 동굴 ${FLOORS.length}개 층`],
-    ['몬스터', `일반 몹 ${mobs.length - bossCount}종 + 보스 ${bossCount}종 (지상 ${fieldBossCount} · 층 보스 ${FLOORS.length}) = ${mobs.length}종 · 고유 ID 기준`],
+    ['맵', `${named(TOWN_NAME + '·지상 ' + ZONES.length + '구역', 'field')} + 강도 소굴 단층 + 바위 동굴 ${FLOORS.length}개 층`],
+    ['몬스터', `일반 몹 ${mobs.length - bossCount}종 + 보스 ${bossCount}종 (지상 ${fieldBossCount} · 강도 두목 1 · 층 보스 ${FLOORS.length}) = ${mobs.length}종 · 고유 ID 기준`],
     ['아이템', `장비 ${gearCount}종 + 소모품·재료·책 ${itemCount - gearCount}종 = ${itemCount}종`],
   ])
 }
@@ -63,7 +63,12 @@ function mapTable() {
       spawnList(false), spawnList(true), itemName(floor.stone)]
   })
   return table(['맵·구역', '권장 Lv.', '능력치 / 보상', '일반 몹 · 크기 / 종족 / 마릿수', '보스 · 크기 / 종족 / 마릿수', '도착 이동석'],
-    [...fieldRows, ...floorRows])
+    [...fieldRows, ...HIDEOUT_SECTIONS.map(section => {
+      const spawns = MAP_COMBAT.hideout.spawns.filter(s => hideoutSection(s.at).id === section.id)
+      const list = boss => [...new Set(spawns.map(s => s.kind))].filter(id => isBoss(id) === boss)
+        .map(id => `${mobName(id,'hideout')} · ${SIZE_NAMES[MONSTERS[id].size]} / 인간형 / ${spawns.filter(s => s.kind === id).length}`).join('\n') || '—'
+      return ['강도 소굴 · ' + section.name, `${section.minLevel}~${section.maxLevel}`, '×1 / ×1', list(false), list(true), '—']
+    }), ...floorRows])
 }
 
 function monsterTable() {
@@ -118,7 +123,10 @@ function bossTable() {
         ...(floor.bonusItem ? [`${itemName(floor.bonusItem)} (${percent(floor.bonusChance)})`] : [])].join('\n')]
   }
   return table(['위치', '보스', '종족', '패턴', 'HP', '공격', '방어', '재출현', '전용·보스 보상'],
-    [...ZONES.map(fieldRow), ...FLOORS.map(floorRow)])
+    [...ZONES.map(fieldRow), ['강도 소굴 · 두목 방', mobName('bandit_chief','hideout'), RACE_NAMES.humanoid,
+      named(PATTERN_NAMES.volley,'volley'), MONSTERS.bandit_chief.hp, MONSTERS.bandit_chief.attack, MONSTERS.bandit_chief.defense,
+      MONSTERS.bandit_chief.respawnMs / 1000 + '초', `금화 주머니 ${MONSTERS.bandit_chief.gold}금화 · ${MONSTERS.bandit_chief.loot.map(([id,chance]) => itemName(id) + ' (' + percent(chance) + ')').join(', ')}`],
+      ...FLOORS.map(floorRow)])
 }
 
 function ruleSections() {
@@ -169,6 +177,7 @@ function render() {
     table(['변경 대상', '수정 위치', '작업 범위'], [
       ['이름·수치·가격', 'design/data의 직업·몹·장비·아이템 표, shop.csv, rules.csv 등', 'CSV에서 기존 값 수정'],
       ['지상 구역·보스', 'zones.csv, field_bosses.csv, monsters.csv, spawns.csv, drops.csv', 'CSV에서 구역 권장 레벨·배율·보스 보상·출현 수정'],
+      ['강도 소굴', 'hideout_sections.csv, hideout_spawns.csv, monsters.csv, drops.csv, rules.csv', '구간·무리 배치·보상과 두목 탄착 수치'],
       ['층 테마·보스 교체', 'floors.csv, bosses.csv, spawns.csv, items.csv', 'CSV에서 층 이름·접두어·배율, 기존 패턴·보스·이동석 연결 및 출현을 함께 수정'],
       ['드랍·전리품', 'drops.csv, drop_extensions.csv, bosses.csv, field_bosses.csv', 'CSV에서 기본 드랍·층별 대체품·보스 전용품 수정'],
       ['새 패턴·스킬 동작·전투 규칙', 'shared/src, server/src', '개발에서 판정·행동과 시험 추가'],

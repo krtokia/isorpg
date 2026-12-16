@@ -20,6 +20,6 @@ export function floorTable<K extends string, V>(rows: readonly (readonly [K, V])
   return Object.fromEntries(rows) as Record<K, V>
 }
 export const FLOOR_BY_MAP = floorTable(FLOORS.map(f => [f.map, f] as const))
-export function dungeonFloor(map: 'field' | DungeonMap) {
-  return map === 'field' ? undefined : FLOOR_BY_MAP[map]
+export function dungeonFloor(map: 'field' | 'hideout' | DungeonMap) {
+  return map === 'field' || map === 'hideout' ? undefined : FLOOR_BY_MAP[map]
 }

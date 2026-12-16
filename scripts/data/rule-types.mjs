@@ -10,7 +10,7 @@ export const ruleTypes = {
     'boss_summon_cooldown', 'boss_cooldown', 'boss_warning_ms', 'boss_attack_ms',
     'food_hp_duration_ms', 'revive_stone_cooldown_ms', 'plow_slam_length',
     'treant_heal_interval_ms', 'treant_heal_ticks', 'necro_revive_ms', 'necro_aoe_range',
-    'knight_bash_stun_ms',
+    'knight_bash_stun_ms', 'bandit_volley_cooldown',
   ],
   uint: [
     'buff_warning_ms', 'xp_linear', 'xp_quadratic', 'damage_offset',
@@ -24,11 +24,11 @@ export const ruleTypes = {
     'experience_multiplier', 'xp_factor', 'soft_mid_divisor', 'soft_high_divisor',
     'growth_divisor', 'resource_factor', 'slow_factor', 'haste_cap',
     'hp_regen_divisor', 'mp_regen_divisor', 'magic_slow_factor', 'combat_crit_multiplier',
-    'boss_pattern_power', 'boss_rage_interval',
+    'bandit_volley_power', 'boss_pattern_power', 'boss_rage_interval',
     'plow_slam_power', 'necro_aoe_power', 'knight_bash_power',
   ],
   probability: [
-    'death_xp_loss', 'default_miss', 'boss_potion_base', 'boss_potion_depth',
+    'gold_earring_bonus', 'death_xp_loss', 'default_miss', 'boss_potion_base', 'boss_potion_depth',
     'mob_potion_base', 'mob_potion_depth', 'boss_stone', 'last_boss_stone',
     'mob_stone', 'boss_next_stone', 'mob_next_stone', 'trophy_chance',
     'original_share', 'block_cap', 'mage_block_factor', 'hit_cap',

@@ -489,6 +489,35 @@ function thornback(pen: Pen, direction: number, eyeColor: string) {
   }
 }
 
+function bandit(pen: Pen, direction: number, shape: 'bandit_blade' | 'bandit_slinger' | 'bandit_chief') {
+  const chief = shape === 'bandit_chief'
+  if (chief) pen.scale(1.18, 1.18)
+  const aim = directionVector(direction)
+  if (aim.x < 0) pen.scale(-1, 1)
+  oval(pen, '#221c2180', 0,1,17,6)
+  for (const foot of [-6,6]) {
+    line(pen, '#39332e', [[foot,-19],[foot-1,-4],[foot+4,-2]], 7)
+    line(pen, '#9a7850', [[foot-3,-9],[foot+2,-9]], 2)
+  }
+  poly(pen, chief ? '#78392f' : '#654f41', [[-8,-38],[5,-39],[13,-30],[11,-14],[2,-10],[-12,-14],[-14,-27]], '#312923')
+  line(pen, '#cc9761', [[-9,-33],[6,-17]], 4)
+  line(pen, '#453224', [[-10,-19],[0,-17],[10,-20]], 4)
+  oval(pen, '#463930', 0,-41,10,11)
+  if (aim.y >= -.25) {
+    poly(pen, '#ba9369', [[-5,-44],[9,-44],[10,-39],[-4,-38]])
+    line(pen, '#322c26', [[3,-42],[7,-42]], 1.6)
+  }
+  line(pen, chief ? '#d2a64d' : '#ad654b', [[-9,-45],[-2,-46],[8,-45]], 3)
+  if (shape === 'bandit_slinger') {
+    line(pen, '#d5b187', [[12,-26],[20,-40],[24,-40],[15,-24]], 1.8)
+    oval(pen, '#8d8c83', 22,-40,4,3)
+    oval(pen, '#a5835e', -10,-17,5,6)
+  } else {
+    poly(pen, chief ? '#d9b66d' : '#c2c4af', [[13,-25],[17,-25],[28,-43],[21,-39]], '#5a5950')
+    line(pen, '#976d43', [[12,-22],[17,-29]], 4)
+  }
+}
+
 function knight(pen: Pen, direction: number, eyeColor: string) {
   const aim = directionVector(direction)
   const lean = aim.x * 7
@@ -563,6 +592,7 @@ export function drawActor(kind: MonsterKind | 'self' | 'other' | 'merchant', dir
       if (tone === 'crypt') pen.filter = 'saturate(.48) hue-rotate(105deg) brightness(.70)'
       if (floor && floor.depth > 2) pen.filter = `saturate(.70) hue-rotate(${floor.depth * 24}deg) brightness(.82)`
       switch (shape) {
+        case 'bandit_blade': case 'bandit_slinger': case 'bandit_chief': bandit(pen, direction, shape); break
         case 'poisonToad': poisonToad(pen, direction); break
         case 'darkCaster': shadowCaster(pen, direction); break
         case 'skeletonSoldier': skeleton(pen, direction); break
@@ -762,14 +792,14 @@ function drawIconBody(pen: Pen, icon: Icon) {
   } else if (icon === 'necklace') {
     line(pen, '#e1b878', [[-11,-9],[-9,0],[-5,5],[0,8],[6,4],[10,-2],[11,-10]], 2)
     diamond(pen, '#8cd1c0', 0, 8, 4, 5, '#e5cd96')
-  } else if (icon === 'earring' || icon === 'ruby' || icon === 'ring') {
+  } else if (icon === 'gold_earring' || icon === 'earring' || icon === 'ruby' || icon === 'ring') {
     const earring = icon !== 'ring'
     pen.beginPath()
     pen.ellipse(0, earring ? -4 : 2, earring ? 5 : 8, earring ? 6 : 9, .35, 0, Math.PI * 2)
     pen.strokeStyle = '#e5bf73'
     pen.lineWidth = 2.5
     pen.stroke()
-    diamond(pen, icon === 'ruby' ? '#e86055' : earring ? '#95d0c4' : '#ce836c', earring ? -1 : 3, earring ? 7 : -6, 4.5, 5, '#f4d696')
+    diamond(pen, icon === 'ruby' ? '#e86055' : icon === 'gold_earring' ? '#f4c754' : earring ? '#95d0c4' : '#ce836c', earring ? -1 : 3, earring ? 7 : -6, 4.5, 5, '#f4d696')
   } else if (icon === 'morphScroll' || icon === 'bladeScript' || icon === 'coatScript') {
     poly(pen, '#d7b77f', [[-9, -10], [8, -12], [11, -7], [8, -4], [8, 10], [-7, 12],
       [-10, 9], [-8, 5]], '#50422d')

@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it('15판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
+it('16판 기준 전체 수치·추첨 순서·상점·레벨표를 유지한다', () => {
   const before = readFileSync('tests/fixtures/edition13-data.json', 'utf8')
   expect(snapshotJson()).toBe(before)
   expect(SHOP_IDS).toEqual(JSON.parse(before).shop)
@@ -31,6 +31,9 @@ function edit(file, before, after) {
 }
 const check = () => validate(readTables(dir))
 it.each([
+  ['hideout_spawns','bandit_blade,7,32,','bandit_blade,7,32,chain',/hideout_spawns.csv:2.*단독/],
+  ['hideout_spawns','bandit_slinger,16,34,','bandit_slinger,7,32,',/hideout_spawns.csv:4.*중복/],
+  ['hideout_sections','camp,안쪽 숙영지,15,15,20','camp,안쪽 숙영지,15,21,20',/hideout_sections.csv:3.*범위/],
   ['shop','waystone1,8','dewInk,8',/shop.csv:3.*중복/],
   ['shop','waystone1,8','missing,8',/shop.csv:2.*참조/],
   ['drops','mossling,emberTonic','missing,emberTonic',/drops.csv:2.*참조/],

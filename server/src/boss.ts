@@ -66,16 +66,17 @@ export function bossAction(monster: Monster, target: Player, map: MapId, area: A
   const boss = monster.boss!
   const walk = (p: Point) => isMonsterWalkable(p, map) && distance(p, monster.home) <= monster.spec.leash
   const floor = dungeonFloor(map)
-  if (!floor) {
+  const chief = monster.kind === 'bandit_chief'
+  if (!floor && !chief) {
     if (!isFieldBoss(monster.kind)) return false
     return fieldBossAction(monster, target, map, area, now, walk, hit, summon)
   }
-  const pattern = floor.pattern
+  const pattern = floor?.pattern ?? 'volley'
   if (boss.cast) {
     if (now < boss.cast.until) return true
     const { at, radius } = boss.cast.warning
     boss.cast = undefined
-    boss.readyAt = now + (pattern === 'summon' ? RULES.boss_summon_cooldown : RULES.boss_cooldown)
+    boss.readyAt = now + (chief ? RULES.bandit_volley_cooldown : pattern === 'summon' ? RULES.boss_summon_cooldown : RULES.boss_cooldown)
     area.events.push({ kind: 'bossCast', pattern, target: monster.id, from: monster.tile, at })
     if (pattern === 'rage') boss.enraged = true
     if (pattern === 'blink') monster.tile = at
@@ -88,7 +89,7 @@ export function bossAction(monster: Monster, target: Player, map: MapId, area: A
       monster.attackAt = now + monster.spec.attackMs
       for (const player of area.players.values()) {
         if (Math.hypot(at.x - player.tile.x, at.y - player.tile.y) <= radius && lineClear(at, player.tile, walk)) {
-          hit(player, Math.round(monster.spec.attack * RULES.boss_pattern_power), pattern === 'volley' ? 'magic' : 'pattern')
+          hit(player, Math.round(monster.spec.attack * (chief ? RULES.bandit_volley_power : RULES.boss_pattern_power)), pattern === 'volley' ? 'magic' : 'pattern')
         }
       }
     }

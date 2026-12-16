@@ -22,7 +22,7 @@ import { maintainsBuff } from '../../shared/src/auto.js'
 import type { AutoAction } from '../../shared/src/auto.js'
 import type { Binding, BuffId, BuffTimes, ConsumableId, ItemId, MonsterKind } from '../../shared/src/content.js'
 import {
-  floorEntrance, distance, exitAt, facing, FIELD_MAP, isHideoutAt, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
+  floorEntrance, distance, exitAt, facing, FIELD_MAP, hideoutSection, isMonsterWalkable, isSafe, isWalkable, MAP_IDS, MERCHANT, samePoint, SPAWN,
 } from '../../shared/src/map.js'
 import type { MapId, Point } from '../../shared/src/map.js'
 import { canStep, findPath, findPathToAny, lineClear, neighbors } from '../../shared/src/path.js'
@@ -31,7 +31,7 @@ import type { BossWarning, GameMessage, DropView, GameEvent, MonsterView, Player
 import { arrive, position, stepTo } from './motion.js'
 import type { Motion } from './motion.js'
 import { autoDrops, autoSupplies, autoTargets, autoWalkable } from './auto.js'
-import { addToBag, bagCapacity, bagSlots, canAddToBag, consume, equippedGear, removeGear } from './bag.js'
+import { addToBag, bagCapacity, bagSlots, canAddToBag, consume, equippedGear, wearsGoldEarring, removeGear } from './bag.js'
 import { restoreBag } from './progress.js'
 import type { Progress } from './progress.js'
 
@@ -61,6 +61,7 @@ export interface Monster extends Motion {
   id: string
   kind: MonsterKind
   spec: ReturnType<typeof monsterStats>
+  pack?: string
   home: Point
   hp: number
   attackAt: number
@@ -130,21 +131,22 @@ export class World {
         players: new Map(), monsters: new Map(), drops: new Map(), events: [],
         view: { players: [], monsters: [], drops: [] },
       }
-      for (const { kind, at } of MAP_COMBAT[map].spawns) {
-        this.spawn(area, map, kind, at)
+      for (const { kind, at, pack } of MAP_COMBAT[map].spawns) {
+        this.spawn(area, map, kind, at, undefined, undefined, pack)
       }
       this.areas.set(map, area)
     }
   }
 
-  private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string, retinue?: boolean): string {
+  private spawn(area: Area, map: MapId, kind: MonsterKind, at: Point, summoner?: string, retinue?: boolean, pack?: string): string {
     const id = this.id('m')
     const spec = monsterStats(kind, map)
+    if (map === 'hideout' && kind !== 'bandit_chief') spec.sight = hideoutSection(at).sight
     if (summoner && !retinue && kind !== 'treant_root') spec.hp = Math.round(spec.hp * RULES.boss_summon_hp)
     const monster: Monster = {
-      id, kind, spec, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
+      id, kind, spec, pack, home: at, tile: at, direction: 2, hp: spec.hp, returning: false, stunnedUntil: 0, slowedUntil: 0,
       boss: isBoss(kind) ? { readyAt: 0, enraged: false } : undefined, summoner, retinue,
-      attackAt: 0, respawnAt: 0, roamAt: this.now + this.roamDelay(),
+      attackAt: 0, respawnAt: 0, roamAt: this.nextRoamAt(map),
     }
     area.monsters.set(id, monster)
     if (kind === 'necromancer' && !summoner) this.spawnRetinue(monster, area, map)
@@ -320,7 +322,7 @@ export class World {
         const target = { x: message.x, y: message.y }
         const start = player.step?.to ?? player.tile
         const walkable = (point: Point) => isWalkable(point, player.map)
-          && ((!exitAt(point, player.map) && !isHideoutAt(point, player.map)) || samePoint(point, start) || samePoint(point, target))
+          && (!exitAt(point, player.map) || samePoint(point, start) || samePoint(point, target))
         const path = findPath(start, target, walkable)
         if (path) player.intent = { type: 'move', path }
         break
@@ -715,11 +717,6 @@ export class World {
         this.changeMap(player, exit.to, exit.arrival)
         return
       }
-      if (isHideoutAt(player.tile, player.map)) {
-        player.intent = undefined
-        this.emit(player, { kind: 'notice', target: player.id, at: player.tile, text: '강도 소굴은 준비 중입니다.' })
-        return
-      }
     }
 
     const area = this.area(player.map)
@@ -948,7 +945,7 @@ export class World {
     this.leech(player, Math.min(monster.hp, damage), stats.maxHp)
     monster.hp = Math.max(0, monster.hp - damage)
     if (monster.hp > 0) {
-      if (player.map === FIELD_MAP && !monster.target && !monster.spec.immobile
+      if ((player.map === FIELD_MAP || player.map === 'hideout') && !monster.target && !monster.spec.immobile
         && !(monster.kind === 'necromancer' && monster.returning) && isMonsterWalkable(player.tile, player.map)
         && distance(player.tile, monster.home) <= monster.spec.leash) {
         monster.target = player.id
@@ -957,6 +954,7 @@ export class World {
       }
       return
     }
+    if (monster.pack) this.alertPack(monster, player, player.map, area)
     this.killMonster(player, monster, area)
   }
 
@@ -978,7 +976,7 @@ export class World {
     }
     if (monster.boss) {
       const floor = dungeonFloor(player.map)
-      const place = floor ? `바위 동굴 ${floor.depth}층` : monster.spec.zone ? ZONE_BY_ID[monster.spec.zone].name : '지상'
+      const place = floor ? `바위 동굴 ${floor.depth}층` : monster.spec.zone ? ZONE_BY_ID[monster.spec.zone].name : player.map === 'hideout' ? '강도 소굴' : '지상'
       this.announcements.push({ text: `${player.name} 님이 ${place}의 ${monster.spec.name} 처치에 성공했습니다.` })
       resetBoss(monster, area, true)
     }
@@ -991,7 +989,13 @@ export class World {
       this.emit(player, { kind: 'level', target: player.id, at: player.tile })
     }
     Object.assign(player, progress)
-    for (const [pileIndex, loot] of rollLoot(monster.kind, this.lootRandom, player.map).entries()) {
+    const wearing = wearsGoldEarring(player)
+    for (const [pileIndex, loot] of rollLoot(monster.kind, this.lootRandom, player.map, wearing).entries()) {
+      if (monster.kind === 'bandit_chief' && loot.kind === 'gold') {
+        player.gold += loot.amount
+        this.emit(player, { kind: 'notice', target: player.id, at: monster.tile, text: `두목의 금화 주머니에서 금화 ${loot.amount}개를 얻었습니다.` })
+        continue
+      }
       const id = this.id('d')
       area.drops.set(id, { view: { ...monster.tile, ...loot, id, pileIndex }, expiresAt: this.now + DROP_LIFETIME_MS })
     }
@@ -999,10 +1003,12 @@ export class World {
   }
 
   private alertPack(monster: Monster, player: Player, map: MapId, area: Area) {
-    if (monster.spec.packRadius) {
+    if (monster.pack || monster.spec.packRadius) {
       for (const ally of area.monsters.values()) {
-        if (ally === monster || !ally.hp || ally.kind !== monster.kind || ally.target || ally.returning) continue
-        if (distance(monster.tile, ally.tile) > monster.spec.packRadius) continue
+        if (ally === monster || !ally.hp || ally.target || ally.returning) continue
+        const samePack = monster.pack ? monster.pack === ally.pack
+          : ally.kind === monster.kind && distance(monster.tile, ally.tile) <= (monster.spec.packRadius ?? 0)
+        if (!samePack) continue
         if (isMonsterWalkable(player.tile, map) && distance(player.tile, ally.home) <= ally.spec.leash) {
           ally.target = player.id
         }
@@ -1033,8 +1039,9 @@ export class World {
       ? `금화 ${view.amount}개를 주웠습니다.` : `${ITEMS[view.item].name} ${view.amount}개를 주웠습니다.` })
   }
 
-  private roamDelay() {
-    return 2200 + this.random() * 3600
+  private nextRoamAt(map: MapId) {
+    // Guards hold their posts between fights so a patrol never merges two camps.
+    return map === 'hideout' ? Infinity : this.now + (2200 + this.random() * 3600)
   }
 
   private updateMonster(monster: Monster, map: MapId, area: Area) {
@@ -1043,7 +1050,7 @@ export class World {
       if (this.now >= monster.respawnAt) {
         Object.assign(monster, {
           hp: spec.hp, tile: monster.home, step: undefined, target: undefined, returning: false, stunnedUntil: 0, slowedUntil: 0,
-          attackAt: this.now, roamAt: this.now + this.roamDelay(),
+          attackAt: this.now, roamAt: this.nextRoamAt(map),
         })
         if (monster.kind === 'necromancer' && !monster.summoner) this.spawnRetinue(monster, area, map)
       }
@@ -1069,7 +1076,7 @@ export class World {
     const stepMs = monster.slowedUntil > this.now ? spec.stepMs * MAGIC.slowFactor : spec.stepMs
     const withinLeash = (point: Point) => isMonsterWalkable(point, map) && distance(point, monster.home) <= spec.leash
     const target = monster.target ? area.players.get(monster.target) : undefined
-    if (monster.target && (!target || !withinLeash(target.tile) || distance(monster.tile, target.tile) > spec.sight + 2)) {
+    if (monster.target && (!target || !withinLeash(target.tile) || (map !== 'hideout' && distance(monster.tile, target.tile) > spec.sight + 2))) {
       monster.target = undefined
       monster.returning = true
       if (monster.kind === 'necromancer') resetBoss(monster, area)
@@ -1081,7 +1088,7 @@ export class World {
         resetBoss(monster, area)
         if (monster.kind === 'necromancer' && !monster.summoner) this.spawnRetinue(monster, area, map)
         monster.hp = spec.hp
-        monster.roamAt = this.now + this.roamDelay()
+        monster.roamAt = this.nextRoamAt(map)
       } else {
         const to = findPath(monster.tile, monster.home, withinLeash)?.[0]
         if (to) stepTo(monster, to, since, stepMs)
@@ -1090,7 +1097,8 @@ export class World {
     }
 
     const nearby = [...area.players.values()]
-      .filter(player => withinLeash(player.tile) && distance(monster.tile, player.tile) <= spec.sight)
+      .filter(player => withinLeash(player.tile) && distance(monster.tile, player.tile) <= spec.sight
+        && (map !== 'hideout' || lineClear(monster.tile, player.tile, withinLeash)))
       .sort((a, b) => distance(monster.tile, a.tile) - distance(monster.tile, b.tile))
     const candidates = monster.target && target ? [target] : nearby
     const atkKind: AttackType = spec.race === 'caster' ? 'magic' : (spec.attackKind ?? 'melee')
@@ -1132,7 +1140,7 @@ export class World {
       const choices = neighbors(monster.tile, point => isMonsterWalkable(point, map) && distance(point, monster.home) <= 2)
       const to = choices[Math.floor(choices.length * this.random())]
       if (to) stepTo(monster, to, this.now, stepMs)
-      monster.roamAt = this.now + this.roamDelay()
+      monster.roamAt = this.nextRoamAt(map)
     }
   }
 

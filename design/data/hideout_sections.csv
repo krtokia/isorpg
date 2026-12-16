@@ -1,0 +1,4 @@
+id,name,minY,minLevel,maxLevel,sight,color
+store,약탈품 창고,26,10,15,2,#a78b50
+camp,안쪽 숙영지,15,15,20,3,#877052
+guard,두목 방 앞,0,20,25,4,#955b4c

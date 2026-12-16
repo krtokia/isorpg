@@ -24,6 +24,10 @@ function itemSources() {
     for (const kind of new Set(spawns.map(s => s.kind))) {
       for (const [id, chance, alternatives] of monsterStats(kind, map).loot) {
         if (!chance) continue
+        if (kind === 'bandit_chief' && id === 'gold_earring') {
+          sources.get(id).push('강도 소굴 ' + named(MONSTERS[kind].name,kind))
+          continue
+        }
         if (kind === floor?.boss && id === floor.bonusItem) {
           sources.get(id).push(`${floor.depth}층 ${named(floor.name, kind)}`)
           continue
@@ -62,10 +66,11 @@ const bonuses = { ...STAT_NAMES, maxHp: '최대 HP', maxMp: '최대 MP', hpRegen
   extraHit: '추가 타격', bagBonus: '가방 칸' }
 const rates = { crit: '물리 치명타', spellCrit: '마법 치명타', undeadBonus: '언데드 피해', mr: 'MR',
   poisonResist: '중독 저항', potionBonus: '물약 회복량', hitBonus: '명중', block: '기사 막기', reflect: '막기 반사' }
-function traits(g) {
+function traits(g, id) {
   const result = []
   for (const [key, name] of Object.entries(bonuses)) if (g[key]) result.push(`${name} +${g[key]}`)
   for (const [key, name] of Object.entries(rates)) if (g[key]) result.push(`${name} +${percent(g[key])}`)
+  if (id === 'gold_earring') result.push(`강화 주문서·보스 고유 장비 드랍 확률 상대 +${percent(RULES.gold_earring_bonus)} (중복 안 됨)`)
   if (g.job || g.heavy) result.push(JOBS[g.job ?? 'keeper'].name + ' 전용')
   if (g.stun) result.push(`기절 ${percent(COMBAT.stunChance)} · ${COMBAT.stunMs / 1000}초 (보스 면역)`)
   if (g.safeLevel !== undefined) result.push('안전 강화 +' + g.safeLevel)
@@ -97,14 +102,14 @@ export function itemSections() {
   const source = itemSources()
   const gear = Object.entries(GEAR_ITEMS)
   const worn = (slots) => table(['부위', '이름', '방어', '특성', '획득처'], slots.flatMap(slot =>
-    gear.filter(([, g]) => g.slot === slot).map(([id, g]) => [GEAR_TYPES[slot].name, itemName(id), g.power, traits(g), source(id)])))
+    gear.filter(([, g]) => g.slot === slot).map(([id, g]) => [GEAR_TYPES[slot].name, itemName(id), g.power, traits(g, id), source(id)])))
   return [
     '## 장비', '### 무기', '공격 수치는 미강화 기준이다. 지팡이는 두 크기에 같은 공격력을 쓴다.',
     table(['이름', '계열', '손', '작은 몹 / 큰 몹', '공속', '특성', '획득처'],
       gear.filter(([, g]) => g.slot === 'weapon').map(([id, g]) => {
         const m = g.melee
         return [itemName(id), m ? named(m.name, m.family) : '지팡이', m?.hands === 2 ? '양손' : '한손',
-          `${m?.small ?? g.power} / ${m?.large ?? g.power}`, `${m?.pace ?? '보통'} ×${m?.speed ?? 1}`, traits(g), source(id)]
+          `${m?.small ?? g.power} / ${m?.large ?? g.power}`, `${m?.pace ?? '보통'} ×${m?.speed ?? 1}`, traits(g, id), source(id)]
       })),
     '### 방어구', worn(['helm', 'armor', 'gloves', 'greaves', 'boots']),
     '### 장신구', worn(['belt', 'necklace', 'earring', 'ring']), '### 방패', worn(['shield']),

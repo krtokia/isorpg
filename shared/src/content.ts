@@ -1,4 +1,4 @@
-import { CONSUMABLES, SPEED_BUFFS, FOOD_ITEMS, RULES, MONSTERS as monsters, LOCAL_TIER_IDS, SPAWNS, DROP_EXTENSIONS, SHOP_IDS } from './generated/tables.js'
+import { HIDEOUT_SPAWNS, CONSUMABLES, SPEED_BUFFS, FOOD_ITEMS, RULES, MONSTERS as monsters, LOCAL_TIER_IDS, SPAWNS, DROP_EXTENSIONS, SHOP_IDS } from './generated/tables.js'
 import { COMBAT } from './combat.js'
 import type { AttackType, Race } from './combat.js'
 import type { MonsterSize } from './melee.js'
@@ -77,6 +77,7 @@ export type MonsterShape = 'mossling' | 'thornback' | 'cinderKnight' | 'caveBat'
   | 'skeletonSoldier' | 'skeletonKnight' | 'poisonToad' | 'darkCaster'
   | 'scarecrow' | 'tiller_machine' | 'forest_wolf' | 'goblin_slinger' | 'treant' | 'treant_root'
   | 'zombie' | 'skeleton_archer' | 'necromancer' | 'shield_trooper' | 'spear_trooper' | 'rebel_archer'
+  | 'bandit_blade' | 'bandit_slinger' | 'bandit_chief'
 
 interface MonsterSpec {
   race: Race
@@ -126,7 +127,7 @@ export function isDungeonBoss(kind: MonsterKind): kind is DungeonBoss {
 }
 
 export function isBoss(kind: MonsterKind): boolean {
-  return isFieldBoss(kind) || isDungeonBoss(kind)
+  return kind === 'bandit_chief' || isFieldBoss(kind) || isDungeonBoss(kind)
 }
 
 export function monsterName(kind: MonsterKind, map: MapId) {
@@ -138,10 +139,11 @@ export function monsterName(kind: MonsterKind, map: MapId) {
   return MONSTERS[kind].name
 }
 
-type Spawn = { kind: MonsterKind; at: Point }
+type Spawn = { kind: MonsterKind; at: Point; pack?: string }
 
 export const MAP_COMBAT: Record<MapId, { stats: number; rewards: number; spawns: readonly Spawn[] }> = {
   field: { stats: 1, rewards: 1, spawns: SPAWNS.field },
+  hideout: { stats: 1, rewards: 1, spawns: HIDEOUT_SPAWNS },
   ...floorTable(FLOORS.map(f => [f.map, { stats: f.stats, rewards: f.rewards, spawns: SPAWNS[f.map] }] as const)),
 }
 
@@ -154,7 +156,7 @@ export function monsterStats(kind: MonsterKind, map: MapId) {
     habitat = floor.depth === 1 ? (large ? MONSTERS.shaleTusk : MONSTERS.sootMoss)
       : (large ? MONSTERS.basaltTusk : MONSTERS.flintMoss)
   }
-  const zone = !floor && spec.zone ? ZONE_BY_ID[spec.zone] : undefined
+  const zone = map === 'field' && spec.zone ? ZONE_BY_ID[spec.zone] : undefined
   const stats = floor ? MAP_COMBAT[map].stats : (zone && !isFieldBoss(kind) ? zone.stats : 1)
   const rewards = floor ? MAP_COMBAT[map].rewards : (zone && !isFieldBoss(kind) ? zone.rewards : 1)
   const local = habitat !== spec
@@ -216,13 +218,19 @@ export function experiencePotionChance(kind: MonsterKind, map: MapId) {
     : RULES.mob_potion_base + RULES.mob_potion_depth * depth
 }
 
-export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = 'field'): Loot[] {
+export function earringChance(base: number, wearing: boolean) {
+  return wearing ? Math.min(1, base * (1 + RULES.gold_earring_bonus)) : base
+}
+
+export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = 'field', wearingGoldEarring = false): Loot[] {
   const { gold, goldChance, loot: items } = monsterStats(kind, map)
   const floor = dungeonFloor(map)
   const loot: Loot[] = []
   // A guaranteed reward skips the probability roll.
   if (gold > 0 && (goldChance === 1 || random() < goldChance)) loot.push({ kind: 'gold', amount: gold })
-  for (const [item, chance, alternatives] of items as MonsterSpec['loot']) {
+  for (const [item, baseChance, alternatives] of items as MonsterSpec['loot']) {
+    const eligible = isScroll(item) || (kind === 'bandit_chief' && item === 'gold_earring')
+    const chance = earringChance(baseChance, eligible && wearingGoldEarring)
     const roll = random()
     if (roll < chance) {
       const fraction = roll / chance
@@ -245,8 +253,9 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
     }
     if (fb.rareChance > 0 && fb.rareItems.length > 0) {
       const roll = random()
-      if (roll < fb.rareChance) {
-        const index = Math.min(fb.rareItems.length - 1, Math.floor(roll / (fb.rareChance / fb.rareItems.length)))
+      const chance = earringChance(fb.rareChance, wearingGoldEarring)
+      if (roll < chance) {
+        const index = Math.min(fb.rareItems.length - 1, Math.floor(roll / (chance / fb.rareItems.length)))
         loot.push({ kind: 'item', item: fb.rareItems[index], amount: 1 })
       }
     }
@@ -259,9 +268,10 @@ export function rollLoot(kind: MonsterKind, random: () => number, map: MapId = '
     if (next && random() < (boss ? RULES.boss_next_stone : RULES.mob_next_stone)) loot.push({ kind: 'item', item: next.stone, amount: 1 })
     if (boss) {
       const roll = random()
-      if (roll < RULES.trophy_chance) {
+      const chance = earringChance(RULES.trophy_chance, wearingGoldEarring)
+      if (roll < chance) {
         const trophies = TROPHIES[floor.boss]
-        const index = Math.floor(roll / (RULES.trophy_chance / trophies.length))
+        const index = Math.floor(roll / (chance / trophies.length))
         loot.push({ kind: 'item', item: trophies[index], amount: 1 })
       }
     }

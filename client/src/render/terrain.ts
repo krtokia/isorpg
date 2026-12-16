@@ -1,5 +1,5 @@
 import { dungeonFloor } from '../../../shared/src/floors.js'
-import { FIELD_MAP, fieldZone, getTile, HIDEOUT, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { FIELD_MAP, fieldZone, getTile, hideoutSection, inChiefRoom, MAPS, samePoint, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { Feature, MapId, Point } from '../../../shared/src/map.js'
 import { HALF_H, HALF_W, project } from './geometry.js'
 
@@ -78,7 +78,16 @@ function groundTile(pen: Pen, x: number, y: number, map: MapId) {
   pen.translate(px, py)
   diamond(pen, color, 0, 0, HALF_W + 0.5, HALF_H + 0.4)
 
-  if (tile.ground === 'stone') {
+  if (map === 'hideout') {
+    const section = hideoutSection({ x, y })
+    diamond(pen, (inChiefRoom({ x, y }) ? '#a24329' : section.color) + '72', 0, 0, HALF_W, HALF_H)
+    if (section.id === 'store') {
+      for (const d of [-8, 0, 8]) line(pen, '#352b2090', [[-16+d, -8-d/2], [16+d, 8-d/2]])
+      if (tone > .7) line(pen, '#ccaf6b83', [[-8,-1],[-2,-3],[3,-2]])
+    } else if (tone > .35) {
+      line(pen, '#382e2770', [[-22,1],[-10,-2],[-6,0],[1,-1]])
+    }
+  } else if (tile.ground === 'stone') {
     line(pen, '#504e3e91', [[-32, 0], [0, 16], [32, 0]])
     line(pen, '#a39a7860', [[-30, 0], [0, -15], [30, 0]])
     if (tone < .72) line(pen, '#5d5d4a88', [[-15, -7.5], [16, 8]])
@@ -189,7 +198,7 @@ export function drawTerrainChunks(map: MapId): TerrainChunk[] {
         for (let y = 0; y < size; y++) {
           for (let x = 0; x < size; x++) {
             const feature = getTile({ x, y }, map)?.feature
-            if (feature !== 'torch' && feature !== 'gate' && feature !== 'stairsDown' && feature !== 'stairsUp') continue
+            if (feature !== 'campfire' && feature !== 'torch' && feature !== 'gate' && feature !== 'stairsDown' && feature !== 'stairsUp') continue
             const point = project({ x, y })
             if (point.x + 110 < ox || point.x - 110 > ox + w || point.y + 70 < oy || point.y - 70 > oy + h) continue
             pen.save()
@@ -454,11 +463,63 @@ function stairs(pen: Pen, down: boolean) {
   diamond(pen, '#dbac69', 0, down ? -16 : -30, 3, 2)
 }
 
+function stores(pen: Pen, gold: boolean) {
+  const colors = gold ? ['#bd9051','#88653b','#60452d'] : ['#ab8154','#805837','#60422d']
+  prism(pen, 0, 0, 24, 12, 19, colors)
+  for (const x of [-15, 12]) line(pen, '#513a28', [[x,-19-Math.abs(x)/3],[x+9,-15],[x+9,4]], 3)
+  line(pen, '#ceb087', [[-20,-16],[-3,4]], 2)
+  if (gold) for (const [x,y] of [[-8,-21],[4,-21],[1,-24],[8,-19]]) oval(pen, '#edc364', x,y,5,2.6)
+}
+
+function grain(pen: Pen) {
+  for (const [x,y] of [[-9,0],[8,4]]) {
+    oval(pen, '#655033', x,y-8,11,12)
+    oval(pen, '#bb995d', x-1,y-11,10,13)
+    poly(pen, '#c3a36a', [[x-4,y-21],[x-7,y-29],[x+3,y-26],[x+6,y-28],[x+3,y-20]])
+    line(pen, '#675037', [[x-5,y-21],[x+4,y-20]], 3)
+    line(pen, '#dbbe80', [[x-6,y-14],[x-7,y-8]], 2)
+  }
+}
+
+function tent(pen: Pen) {
+  poly(pen, '#78553b', [[-29,4],[-12,-33],[14,-40],[32,-5],[7,8]], '#3e3428')
+  poly(pen, '#ac8255', [[-12,-33],[14,-40],[32,-5],[7,8]], '#4d3d2a')
+  poly(pen, '#332d25', [[-23,4],[-12,-21],[-4,6]])
+  line(pen, '#d6bb83', [[-34,8],[-12,-34],[14,-41],[36,0]])
+  line(pen, '#8f6947', [[0,-36],[18,3]], 1.8)
+  line(pen, '#cfaa78', [[-8,-27],[5,1]], 1.5)
+  for (const x of [-34,36]) line(pen, '#665443', [[x,5],[x+1,-2]], 2)
+}
+
+function campfire(pen: Pen) {
+  const glow = pen.createRadialGradient(0,-8,2,0,-8,26)
+  glow.addColorStop(0,'#ffbd4a9c')
+  glow.addColorStop(1,'#ed963000')
+  oval(pen, glow, 0,-8,26,26)
+  oval(pen, '#332b25', 0,2,17,8)
+  for (const [x,y] of [[-14,-2],[-8,4],[1,6],[11,4],[15,-1]]) oval(pen, '#807465', x,y,4,2.5)
+  for (const x of [-9,9]) line(pen, '#82523a', [[x,5],[-x,-4]], 5)
+  poly(pen, '#dc6432', [[-10,0],[-9,-14],[-3,-10],[0,-28],[6,-13],[9,-17],[10,0],[0,4]])
+  poly(pen, '#ffcd69', [[-5,0],[-4,-9],[0,-6],[3,-16],[6,-1],[0,2]])
+}
+
 export function drawFeature(feature: Feature, variant: number, map: MapId) {
   const texture = canvas(108, 132)
   const pen = texture.getContext('2d')!
   pen.translate(54, 107)
   switch (feature) {
+    case 'standard':
+      dungeonWall(pen, map, variant)
+      line(pen, '#513b2e', [[0,-28],[0,-66]], 4)
+      line(pen, '#bf9859', [[-11,-61],[12,-61]], 3)
+      poly(pen, '#813f36', [[-9,-60],[10,-60],[10,-38],[4,-42],[-1,-37],[-9,-39]], '#422b25')
+      diamond(pen, '#d7af67', 0,-51,4,6)
+      break
+    case 'grain': grain(pen); break
+    case 'crate': stores(pen, false); break
+    case 'hoard': stores(pen, true); break
+    case 'tent': tent(pen); break
+    case 'campfire': campfire(pen); break
     case 'cedar': cedar(pen, variant); break
     case 'dead_tree': deadTree(pen, variant); break
     case 'fence': fence(pen); break
@@ -511,19 +572,18 @@ export function drawMinimapBase(width: number, height: number, map: MapId) {
           : zone === 'forest' ? (tile.feature === 'cedar' ? '#3f5a3e' : '#2d472e')
           : zone === 'deadlands' ? (tile.ground === 'mire' ? '#7a6258' : '#5d544a')
           : tile.ground === 'stone' ? '#7a6c5a' : '#63453c'
+      } else if (map === 'hideout') {
+        pen.fillStyle = (tile.feature === 'wall' || tile.feature === 'standard') ? '#242424' : tile.feature === 'campfire' ? '#ffcc72'
+          : inChiefRoom({ x, y }) ? '#be7151' : hideoutSection({ x, y }).color
       } else {
         pen.fillStyle = tile.feature === 'wall' ? '#282b2a' : tile.feature === 'torch' ? '#93805e' : '#565951'
       }
       pen.fillRect(p.x - dot / 2, p.y - dot / 2, dot, dot)
     }
   }
-  if (map === FIELD_MAP) {
-    const h = minimapPoint(HIDEOUT.at, width, height, map)
-    diamond(pen, '#df9c55', h.x, h.y, 2.8, 2.8, '#3f2715')
-  }
   for (const exit of exits) {
     const p = minimapPoint(exit.at, width, height, map)
-    diamond(pen, '#85c2bb', p.x, p.y, 3, 3, '#2c4a40')
+    diamond(pen, exit.feature === 'hideout' ? '#df9c55' : '#85c2bb', p.x, p.y, 3, 3, '#2c4a40')
   }
   return texture
 }

@@ -44,7 +44,7 @@ function strongProgress(job: 'keeper' | 'weaver', level: number, tile: { x: numb
 }
 
 describe('14판 지상 4구역 · 구역 보스 4 · 재방문 보상', () => {
-  it('지상 4구역 이름·경계·바위 동굴 입구·강도 소굴 안내·지상 출현 정리를 검증한다', () => {
+  it('지상 4구역 이름·경계·바위 동굴 입구·강도 소굴 입구·지상 출현 정리를 검증한다', () => {
     expect(MAPS.field.size).toBe(96)
     expect(ZONES.map(z => z.id)).toEqual(['farmland', 'forest', 'deadlands', 'outpost'])
     expect(areaName('field', SPAWN)).toBe('변방 마을')
@@ -80,19 +80,7 @@ describe('14판 지상 4구역 · 구역 보스 4 · 재방문 보상', () => {
       if ('zone' in spec && spec.zone) expect(fieldZone(spawn.at)).toBe(spec.zone)
     }
 
-    // Walking onto Bandit Hideout shows "준비 중" notice and stays on field
-    const world = new World(() => .5)
-    const id = world.addPlayer('탐험가', strongProgress('keeper', 5, { x: HIDEOUT.at.x - 1, y: HIDEOUT.at.y }))
-    world.input(id, { type: 'move', ...HIDEOUT.at })
-    let sawNotice = false
-    for (let t = 100; t <= 1500; t += 100) {
-      world.tick(t)
-      const s = world.state(id)!
-      if (s.events.some(e => e.kind === 'notice' && e.text.includes('준비 중'))) sawNotice = true
-      expect(s.map).toBe(FIELD_MAP)
-      world.clearEvents()
-    }
-    expect(sawNotice).toBe(true)
+    expect(MAPS.field.exits.find(e => samePoint(e.at,HIDEOUT.at))?.to).toBe('hideout')
   })
 
   it('지상 해골 병사와 바위 곰의 조정이 동굴 행동 수치에 적용되지 않는다', () => {

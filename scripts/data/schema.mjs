@@ -8,7 +8,7 @@ const bonus = {
 const gear = { id: 'id', order: 'positiveInt', name: 'text', icon: 'key', sell: 'uint', power: 'uint' }
 const race = 'slime|beast|undead|poison|caster|construct|humanoid|plant'
 const shape = 'mossling|thornback|cinderKnight|caveBat|silkSpider|stoneBear|skeletonSoldier|skeletonKnight|poisonToad|darkCaster'
-  + '|scarecrow|tiller_machine|forest_wolf|goblin_slinger|treant|treant_root|zombie|skeleton_archer|necromancer|shield_trooper|spear_trooper|rebel_archer'
+  + '|scarecrow|tiller_machine|forest_wolf|goblin_slinger|treant|treant_root|zombie|skeleton_archer|necromancer|shield_trooper|spear_trooper|rebel_archer|bandit_blade|bandit_slinger|bandit_chief'
 
 export const schemas = {
   items: { id: 'id', name: 'text', kind: 'mana|heal|speed|experience|food|revive|material|morph|return|enhance|waystone|book',
@@ -33,6 +33,8 @@ export const schemas = {
     prefix: 'text', color: 'color', stone: 'key', boss: 'key' },
   bosses: { id: 'id', name: 'text', race, pattern: 'slam|volley|summon|rage|blink', hp: 'positiveInt', attack: 'nonnegative',
     defense: 'uint', stepMs: 'positiveInt', respawnMs: 'positiveInt', gold: 'uint', lootGroup: 'key', trophies: 'keys', bonusItem: 'key?', bonusChance: 'probability?' },
+  hideout_sections: { id: 'store|camp|guard', name: 'text', minY: 'uint', minLevel: 'positiveInt', maxLevel: 'positiveInt', sight: 'uint', color: 'color' },
+  hideout_spawns: { monster: 'key', x: 'uint', y: 'uint', pack: 'key?' },
   spawns: { map: 'key', monster: 'key', x: 'uint', y: 'uint' },
   drops: { monster: 'key', item: 'key', chance: 'probability', alternatives: 'keys?' },
   drop_extensions: { item: 'key', minDepth: 'positiveInt', maxDepth: 'positiveInt', alternatives: 'keys' },

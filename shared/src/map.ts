@@ -1,4 +1,4 @@
-import { MAP_NAMES, SPAWNS } from './generated/tables.js'
+import { HIDEOUT_SECTIONS, MAP_NAMES, SPAWNS } from './generated/tables.js'
 import { FLOORS, floorTable } from './floors.js'
 import type { DungeonMap, Floor } from './floors.js'
 import { ZONE_BY_ID } from './zones.js'
@@ -10,6 +10,7 @@ export type Ground = 'grass' | 'path' | 'stone' | 'water' | 'mire' | 'cave' | 'c
 export type Feature = 'cedar' | 'wall' | 'house' | 'hall' | 'rock' | 'lantern' | 'marker' | 'shrine'
   | 'torch' | 'gate' | 'stairsUp' | 'stairsDown'
   | 'fence' | 'gravestone' | 'dead_tree' | 'palisade' | 'fort_gate' | 'barracks' | 'hideout'
+  | 'grain' | 'crate' | 'tent' | 'campfire' | 'hoard' | 'standard'
 
 export interface Tile {
   ground: Ground
@@ -243,8 +244,8 @@ for (let y = 0; y < MAP_SIZE; y++) {
   }
 }
 
-// Ensure Bandit Hideout placeholder tile is placed cleanly in Zone 1
-tiles[HIDEOUT.at.y][HIDEOUT.at.x] = { ground: 'path', safe: false, feature: 'hideout' }
+const hideoutReturn = { x: HIDEOUT.at.x - 1, y: HIDEOUT.at.y }
+tiles[hideoutReturn.y][hideoutReturn.x] = { ground: 'path', safe: false }
 
 // Guarantee every field spawn tile is clean and walkable
 for (const { at } of SPAWNS.field) {
@@ -255,14 +256,14 @@ for (const { at } of SPAWNS.field) {
 }
 
 export const FIELD_MAP = 'field'
-export type MapId = 'field' | DungeonMap
+export type MapId = 'field' | 'hideout' | DungeonMap
 
 interface Exit {
   at: Point
   to: MapId
   arrival: Point
   name: string
-  feature: 'gate' | 'stairsUp' | 'stairsDown'
+  feature: 'gate' | 'stairsUp' | 'stairsDown' | 'hideout'
 }
 
 interface MapSpec {
@@ -340,12 +341,42 @@ function floorMap(floor: Floor): MapSpec {
   return { name: MAP_NAMES[floor.map], size: DUNGEON_SIZE, ground, exits }
 }
 
+export function hideoutSection(point: Point) {
+  return HIDEOUT_SECTIONS.find(section => point.y >= section.minY)!
+}
+
+export function inChiefRoom(point: Point) {
+  return point.x > 27 && point.y < 14
+}
+
+function hideoutMap(): MapSpec {
+  const ground = dungeon('cave', [
+    [1, 26, 3, 26], [34, 26, 38, 26], [1, 15, 2, 15], [22, 15, 25, 15],
+    [27, 1, 27, 5], [27, 10, 27, 14], [28, 14, 38, 14],
+  ], [[3, 35], [10, 27], [24, 25], [26, 6], [26, 9], [32, 2], [37, 12]])
+  const props: Partial<Record<Feature, [number, number][]>> = {
+    grain: [[4,34],[5,35],[10,32],[12,37],[17,31],[23,36],[29,29],[35,35]],
+    crate: [[4,33],[9,32],[13,37],[18,31],[24,36],[30,29],[36,35]],
+    campfire: [[5,22],[18,23],[32,22]],
+    tent: [[4,18],[7,18],[18,18],[21,20],[31,18],[34,19]],
+    hoard: [[34,3],[36,4],[36,10]],
+    standard: [[5,0],[15,0],[24,0],[27,5],[27,10]],
+  }
+  for (const [feature, spots] of Object.entries(props)) {
+    for (const [x,y] of spots) ground[y][x].feature = feature as Feature
+  }
+  return { name: '강도 소굴', size: ground.length, ground,
+    exits: [{ at: { x: 3, y: 37 }, to: FIELD_MAP, arrival: hideoutReturn, name: '경작지로', feature: 'stairsUp' }] }
+}
+
 export const MAPS: Record<MapId, MapSpec> = {
   field: {
     name: WORLD_NAME, size: MAP_SIZE, ground: tiles,
-    exits: [{ at: CAVE_ENTRANCE, to: 'hollow', arrival: floorEntrance(FLOORS[0]), name: '바위 동굴 입구', feature: 'gate' }],
+    exits: [{ at: CAVE_ENTRANCE, to: 'hollow', arrival: floorEntrance(FLOORS[0]), name: '바위 동굴 입구', feature: 'gate' },
+      { at: HIDEOUT.at, to: 'hideout', arrival: { x: 4, y: 37 }, name: HIDEOUT.name, feature: 'hideout' }],
   },
   ...floorTable(FLOORS.map(f => [f.map, floorMap(f)] as const)),
+  hideout: hideoutMap(),
 }
 
 export const MAP_IDS = Object.keys(MAPS) as MapId[]
@@ -384,7 +415,7 @@ export function isWalkable(point: Point, map: MapId = FIELD_MAP): boolean {
 }
 
 export function isMonsterWalkable(point: Point, map: MapId = FIELD_MAP): boolean {
-  return isWalkable(point, map) && !isSafe(point, map) && !exitAt(point, map) && !isHideoutAt(point, map)
+  return isWalkable(point, map) && !isSafe(point, map) && !exitAt(point, map)
 }
 
 export const DIRECTIONS = [

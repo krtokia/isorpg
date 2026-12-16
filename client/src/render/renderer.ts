@@ -4,7 +4,7 @@ import { isSkill, SKILLS } from '../../../shared/src/skills.js'
 import Phaser from 'phaser'
 import { GroundWalk } from '../ground-walk.js'
 import { isBoss, isDungeonBoss, isFieldBoss, monsterName, MONSTERS } from '../../../shared/src/content.js'
-import { FIELD_MAP, getTile, HIDEOUT, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
+import { FIELD_MAP, getTile, MAPS, MERCHANT, SPAWN, tileNoise } from '../../../shared/src/map.js'
 import type { MapId, Point } from '../../../shared/src/map.js'
 import type { ClientMessage, DropView, GameEvent, MonsterView, PlayerView, ServerMessage } from '../../../shared/src/protocol.js'
 import { ACTOR_ORIGIN, drawActor, drawIcon, itemIcon, ICONS } from './actors.js'
@@ -47,18 +47,17 @@ const actorHeights = {
   self: 56, other: 56, skeletonSoldier: 55, skeletonKnight: 65, darkCaster: 61, poisonToad: 27,
   mossling: 31, caveBat: 40, silkSpider: 22, stoneBear: 58, thornback: 53, cinderKnight: 77,
   scarecrow: 62, forest_wolf: 44, goblin_slinger: 45, zombie: 54, skeleton_archer: 56,
-  shield_trooper: 61, spear_trooper: 59, rebel_archer: 58, treant_root: 34,
+  shield_trooper: 61, bandit_blade: 52, bandit_slinger: 52, bandit_chief: 63, spear_trooper: 59, rebel_archer: 58, treant_root: 34,
   tiller_machine: 72, treant: 80, necromancer: 80,
 }
 const actorWidths = {
   self: 19, other: 19, skeletonSoldier: 19, skeletonKnight: 23, darkCaster: 18, poisonToad: 22,
   mossling: 19, caveBat: 23, silkSpider: 20, stoneBear: 27, thornback: 23, cinderKnight: 28,
   scarecrow: 22, forest_wolf: 24, goblin_slinger: 18, zombie: 19, skeleton_archer: 20,
-  shield_trooper: 24, spear_trooper: 22, rebel_archer: 20, treant_root: 18,
+  shield_trooper: 24, bandit_blade: 22, bandit_slinger: 20, bandit_chief: 25, spear_trooper: 22, rebel_archer: 20, treant_root: 18,
   tiller_machine: 34, treant: 34, necromancer: 30,
 }
 const merchantPoint = project(MERCHANT)
-const hideoutPoint = project(HIDEOUT.at)
 
 function monsterView(actor: Actor): actor is MonsterView {
   return 'kind' in actor
@@ -204,10 +203,9 @@ export class Renderer extends Phaser.Scene {
       this.scenery.push(this.add.image(merchantPoint.x, merchantPoint.y, 'merchant')
         .setOrigin(ACTOR_ORIGIN.x, ACTOR_ORIGIN.y).setDepth(merchantPoint.y + .2))
       this.mapLabel(merchantPoint, 67, MERCHANT.name)
-      this.mapLabel(hideoutPoint, 56, HIDEOUT.name)
     }
     for (const exit of exits) {
-      this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : -19, exit.name)
+      this.mapLabel(project(exit.at), exit.feature === 'gate' ? 77 : exit.feature === 'hideout' ? 56 : -19, exit.name)
     }
     this.miniBase = drawMinimapBase(this.minimap.width, this.minimap.height, map)
   }
@@ -516,20 +514,13 @@ export class Renderer extends Phaser.Scene {
     const exit = MAPS[this.map].exits.find(({ at, feature }) => {
       const portal = project(at)
       const gate = feature === 'gate'
-      return Math.abs(portal.x - point.x) <= (gate ? 34 : 27) && point.y >= portal.y - (gate ? 82 : 42)
+      return Math.abs(portal.x - point.x) <= (gate ? 34 : 27) && point.y >= portal.y - (gate ? 82 : feature === 'hideout' ? 60 : 42)
         && point.y <= portal.y + 8
     })
     if (exit) {
       this.aim = undefined
       this.marker = { point: exit.at, at: performance.now() }
       this.onInput({ type: 'move', ...exit.at }, tile)
-      return
-    }
-    if (this.map === FIELD_MAP && Math.abs(hideoutPoint.x - point.x) <= 30
-      && point.y >= hideoutPoint.y - 60 && point.y <= hideoutPoint.y + 8) {
-      this.aim = undefined
-      this.marker = { point: HIDEOUT.at, at: performance.now() }
-      this.onInput({ type: 'move', ...HIDEOUT.at }, tile)
       return
     }
     const choices = [
@@ -638,6 +629,20 @@ export class Renderer extends Phaser.Scene {
       fontFamily: FONT, fontSize: event.kind === 'hit' && event.damage ? (event.critical ? '32px' : event.reflect || event.reduced ? '17px' : '22px') : '12px', fontStyle: 'bold',
       color, stroke: '#282019', strokeThickness: 3, resolution: 2,
     }).setOrigin(.5, 1).setDepth(2001)
+    if (this.map === 'hideout') {
+      // Leave the whole rising number clear of the stacked names in a crowded pack.
+      const bounds = label.getBounds()
+      bounds.y -= 29
+      bounds.height += 29
+      const occupied = [...this.figures.values()].filter(f => f.label.visible).map(f => f.label.getBounds())
+      for (const effect of this.effectArt) {
+        if (effect instanceof Phaser.GameObjects.Text) occupied.push(effect.getBounds())
+      }
+      for (const other of occupied.sort((a,b) => b.bottom - a.bottom)) {
+        if (Phaser.Geom.Intersects.RectangleToRectangle(bounds, other)) bounds.bottom = other.top - 2
+      }
+      label.y = bounds.bottom
+    }
     this.effectArt.add(label)
     this.tweens.add({ targets: label, y: label.y - 29, alpha: 0, duration: 860, ease: 'Sine.easeIn',
       onComplete: () => this.finishEffect(label) })

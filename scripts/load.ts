@@ -21,6 +21,8 @@ const duration = 60_000
 const fieldSpawns: Point[] = [{ x: 39, y: 32 }, { x: 46, y: 32 }]
 
 function scenario(index: number) {
+  if (index >= 18) return { map: 'hideout' as const, tile: index === 18 ? { x: 17, y: 21 } : { x: 14, y: 8 },
+    auto: index % 2 === 0, name: `부하${index + 1}` }
   const floor = index < 2 ? undefined : FLOORS[(index - 2) % FLOORS.length]
   const map: MapId = floor?.map ?? 'field'
   const tile = floor ? (index % 2 === 0 ? floorPoint(floor, 8, 7) : floorEntrance(floor)) : fieldSpawns[index]
@@ -193,7 +195,7 @@ async function runBots() {
     if (connected !== botCount) throw new Error(`부하 중 연결 종료: ${connected}/${botCount}`)
     const maps: Partial<Record<MapId, number>> = {}
     for (const map of observedMaps.values()) maps[map] = (maps[map] ?? 0) + 1
-    if (Object.keys(maps).length !== 11 || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
+    if (Object.keys(maps).length !== Object.keys(MAPS).length || !autoStates) throw new Error('던전 또는 자동사냥 봇의 상태를 수신하지 못했습니다.')
     if (!casts.spindle || !casts.rattle) throw new Error('직업별 스킬 시전 누락')
     if (morphed.size !== 7) throw new Error('변신 봇 수 불일치')
     if (experienceBuffed.size !== 5) throw new Error('경험치 물약 자동 유지 봇 수 불일치')

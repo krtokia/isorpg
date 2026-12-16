@@ -46,6 +46,8 @@ export function generate(t) {
     SHOP_IDS: t.shop.map(r => r.item),
     TROPHIES: index(t.bosses,r => r.trophies),
     ZONES: t.zones,
+    HIDEOUT_SECTIONS: [...t.hideout_sections].sort((a,b) => b.minY - a.minY),
+    HIDEOUT_SPAWNS: t.hideout_spawns.map(({ monster, x, y, pack }) => ({ kind: monster, at: { x, y }, pack })),
     FIELD_BOSSES: index(t.field_bosses, ({ id, ...fb }) => fb),
     FLOORS: floors,
     MAP_NAMES: Object.fromEntries(t.floors.map(r => [r.map,r.name])),
