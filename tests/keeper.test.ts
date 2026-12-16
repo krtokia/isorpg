@@ -79,7 +79,7 @@ it('투혼은 실제 힘과 파생 능력치를 올리고 철벽과 함께 정�
     allocated: { ...base.allocated, strength: base.allocated.strength + 3 } })
   expect(state().self).toMatchObject({ attack: reference.attack, hit: reference.hit })
   expect(reference.attack).toBeGreaterThan(base.attack)
-  expect(reference.hit).toBe(base.hit)
+  expect(reference.hit).toBeGreaterThan(base.hit)
   use(1)
   world.tick(1900)
   expect(state().self).toMatchObject({ defense: base.defense + 22, wards: { kilnHide: 300000 } })
